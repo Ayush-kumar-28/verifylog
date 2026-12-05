@@ -1,0 +1,411 @@
+import { useState, type FormEvent } from 'react';
+import { LogOut, Save } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { ApiError, apiRequest } from '../lib/api';
+import type { AvailabilityStatus, ClientProfile, ClientType, FreelancerProfile } from '../types/auth';
+
+export function ProfileSetupPage() {
+  const { user, profile, refreshSession, logout } = useAuth();
+  const isClient = user?.primaryRole === 'CLIENT';
+  const clientData = isClient ? (profile as ClientProfile | null) : null;
+  const freelancerData = !isClient ? (profile as FreelancerProfile | null) : null;
+
+  // Client state
+  const [clientType, setClientType] = useState<ClientType>(clientData?.clientType ?? 'STARTUP');
+  const [companyName, setCompanyName] = useState(clientData?.companyName ?? '');
+  const [industry, setIndustry] = useState(clientData?.industry ?? '');
+  const [website, setWebsite] = useState(clientData?.website ?? '');
+  const [country, setCountry] = useState(clientData?.country ?? '');
+  const [clientBio, setClientBio] = useState(clientData?.bio ?? '');
+  const [preferredBudgetRange, setPreferredBudgetRange] = useState(clientData?.preferredBudgetRange ?? '');
+  const [projectPreferencesNote, setProjectPreferencesNote] = useState(clientData?.projectPreferencesNote ?? '');
+
+  // Freelancer state
+  const [headline, setHeadline] = useState(freelancerData?.headline ?? '');
+  const [freelancerBio, setFreelancerBio] = useState(freelancerData?.bio ?? '');
+  const [skillsText, setSkillsText] = useState(freelancerData?.skills?.join(', ') ?? '');
+  const [experienceYears, setExperienceYears] = useState(String(freelancerData?.experienceYears ?? 2));
+  const [hourlyRateMin, setHourlyRateMin] = useState(String(freelancerData?.hourlyRateMin ?? 30));
+  const [hourlyRateMax, setHourlyRateMax] = useState(String(freelancerData?.hourlyRateMax ?? 60));
+  const [availabilityStatus, setAvailabilityStatus] = useState<AvailabilityStatus>(
+    freelancerData?.availabilityStatus ?? 'AVAILABLE',
+  );
+  const [weeklyHours, setWeeklyHours] = useState(String(freelancerData?.weeklyHours ?? 30));
+  const [portfolioUrl, setPortfolioUrl] = useState(freelancerData?.portfolioUrl ?? '');
+  const [githubUsername, setGithubUsername] = useState(freelancerData?.githubUsername ?? '');
+  const [githubUrl, setGithubUrl] = useState(freelancerData?.githubUrl ?? '');
+  const [location, setLocation] = useState(freelancerData?.location ?? '');
+
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      if (isClient) {
+        await apiRequest('/profiles/client', {
+          method: 'PUT',
+          body: JSON.stringify({
+            clientType,
+            companyName,
+            industry,
+            website,
+            country,
+            bio: clientBio,
+            preferredBudgetRange,
+            projectPreferencesNote,
+          }),
+        });
+      } else {
+        const skills = skillsText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        await apiRequest('/profiles/freelancer', {
+          method: 'PUT',
+          body: JSON.stringify({
+            headline,
+            bio: freelancerBio,
+            skills,
+            experienceYears: Number(experienceYears),
+            hourlyRateMin: Number(hourlyRateMin),
+            hourlyRateMax: Number(hourlyRateMax),
+            currency: 'USD',
+            availabilityStatus,
+            weeklyHours: Number(weeklyHours),
+            portfolioUrl,
+            githubUsername,
+            githubUrl,
+            location,
+          }),
+        });
+      }
+      await refreshSession();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const detail = err.details ? Object.values(err.details).flat()[0] : null;
+        setError(detail ?? err.message);
+      } else {
+        setError('Could not save profile');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 py-10 px-6">
+      <div className="max-w-2xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs uppercase tracking-wider text-indigo-400 font-semibold">
+              Step 3 of Onboarding — {isClient ? 'Client Profile' : 'Freelancer Profile'}
+            </p>
+            <h1 className="text-2xl font-bold text-white mt-1">
+              Complete your {isClient ? 'Client' : 'Freelancer'} Profile
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign out
+          </button>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4"
+        >
+          {isClient ? (
+            <>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Client Type</label>
+                  <select
+                    value={clientType}
+                    onChange={(e) => setClientType(e.target.value as ClientType)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  >
+                    <option value="INDIVIDUAL">Individual</option>
+                    <option value="STARTUP">Startup</option>
+                    <option value="BUSINESS">Business</option>
+                    <option value="ORGANIZATION">Organization</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Country *</label>
+                  <input
+                    required
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    placeholder="India / United States"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Company / Organization
+                  </label>
+                  <input
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Acme Labs"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Industry</label>
+                  <input
+                    value={industry}
+                    onChange={(e) => setIndustry(e.target.value)}
+                    placeholder="FinTech, SaaS, E-commerce"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Website</label>
+                  <input
+                    type="url"
+                    value={website}
+                    onChange={(e) => setWebsite(e.target.value)}
+                    placeholder="https://example.com"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Preferred Budget Range
+                  </label>
+                  <input
+                    value={preferredBudgetRange}
+                    onChange={(e) => setPreferredBudgetRange(e.target.value)}
+                    placeholder="$2,000 - $10,000"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  About Your Goals *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={clientBio}
+                  onChange={(e) => setClientBio(e.target.value)}
+                  placeholder="Describe the products or initiatives you plan to build..."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Collaboration Preferences
+                </label>
+                <textarea
+                  rows={2}
+                  value={projectPreferencesNote}
+                  onChange={(e) => setProjectPreferencesNote(e.target.value)}
+                  placeholder="Preferred timezone overlap, review cadence, documentation style..."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Professional Headline *
+                </label>
+                <input
+                  required
+                  value={headline}
+                  onChange={(e) => setHeadline(e.target.value)}
+                  placeholder="Full-Stack TypeScript & PostgreSQL Engineer"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Bio *</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={freelancerBio}
+                  onChange={(e) => setFreelancerBio(e.target.value)}
+                  placeholder="Summarize your core strengths, project delivery experience, and domain focus..."
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Skills (comma-separated) *
+                </label>
+                <input
+                  required
+                  value={skillsText}
+                  onChange={(e) => setSkillsText(e.target.value)}
+                  placeholder="React, TypeScript, Node.js, PostgreSQL, Prisma"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Experience (Years) *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={60}
+                    required
+                    value={experienceYears}
+                    onChange={(e) => setExperienceYears(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Min Rate (USD/hr) *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={hourlyRateMin}
+                    onChange={(e) => setHourlyRateMin(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Max Rate (USD/hr) *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={hourlyRateMax}
+                    onChange={(e) => setHourlyRateMax(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Availability *
+                  </label>
+                  <select
+                    value={availabilityStatus}
+                    onChange={(e) => setAvailabilityStatus(e.target.value as AvailabilityStatus)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  >
+                    <option value="AVAILABLE">Available</option>
+                    <option value="PARTIALLY_AVAILABLE">Partially Available</option>
+                    <option value="UNAVAILABLE">Unavailable</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Weekly Hours *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={80}
+                    required
+                    value={weeklyHours}
+                    onChange={(e) => setWeeklyHours(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Location *</label>
+                  <input
+                    required
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="Bengaluru, India"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    Portfolio URL
+                  </label>
+                  <input
+                    type="url"
+                    value={portfolioUrl}
+                    onChange={(e) => setPortfolioUrl(e.target.value)}
+                    placeholder="https://portfolio.dev"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    GitHub Username
+                  </label>
+                  <input
+                    value={githubUsername}
+                    onChange={(e) => setGithubUsername(e.target.value)}
+                    placeholder="octocat"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                    GitHub Profile URL
+                  </label>
+                  <input
+                    type="url"
+                    value={githubUrl}
+                    onChange={(e) => setGithubUrl(e.target.value)}
+                    placeholder="https://github.com/octocat"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {error && (
+            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+              {error}
+            </div>
+          )}
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-6 py-2.5 text-sm font-semibold text-white"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? 'Saving Profile...' : 'Save & Enter Dashboard'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

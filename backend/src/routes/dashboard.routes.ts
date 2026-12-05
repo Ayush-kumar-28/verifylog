@@ -1,0 +1,66 @@
+import { Router } from 'express';
+import { RoleType } from '@prisma/client';
+import { prisma } from '../lib/prisma.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+
+const router = Router();
+
+router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const [profile, recentAuditLogs] = await Promise.all([
+      prisma.clientProfile.findUnique({ where: { userId } }),
+      prisma.auditLog.findMany({
+        where: { actorUserId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { id: true, action: true, entityType: true, createdAt: true },
+      }),
+    ]);
+
+    res.json({
+      role: RoleType.CLIENT,
+      profileCompleted: Boolean(profile?.isCompleted),
+      profile,
+      stats: {
+        activeProjects: 0,
+        pendingAgreements: 0,
+        milestonesAwaitingReview: 0,
+      },
+      recentActivity: recentAuditLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (req, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const [profile, recentAuditLogs] = await Promise.all([
+      prisma.freelancerProfile.findUnique({ where: { userId } }),
+      prisma.auditLog.findMany({
+        where: { actorUserId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { id: true, action: true, entityType: true, createdAt: true },
+      }),
+    ]);
+
+    res.json({
+      role: RoleType.FREELANCER,
+      profileCompleted: Boolean(profile?.isCompleted),
+      profile,
+      stats: {
+        matchedJobs: 0,
+        activeApplications: 0,
+        activeMilestones: 0,
+      },
+      recentActivity: recentAuditLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
