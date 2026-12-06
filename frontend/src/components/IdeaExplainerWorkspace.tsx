@@ -125,6 +125,16 @@ const STATUS_BADGE: Record<IdeaStatus, { label: string; className: string }> = {
   },
 };
 
+const OFF_SCOPE_QUICK_REPLY_REGEX =
+  /\b(?:(?:export|download|print|save(?:\s+as)?|email|send|share|generate)\s+(?:the\s+|this\s+|my\s+)?(?:project\s+)?(?:brief|blueprint|summary|plan)(?:\s+(?:as\s+)?(?:a\s+)?(?:pdf|doc|docx|word|markdown|file))?|(?:export|download|print|generate|save)\s+(?:a\s+|the\s+)?pdf(?:\s+(?:of|for)\s+(?:the\s+)?brief)?|(?:post|publish|submit)\s+(?:this\s+)?(?:project|job)|(?:find|hire|match|invite)\s+(?:a\s+|the\s+)?freelancers?|(?:create|generate|draft)\s+(?:a\s+|the\s+)?contract)\b/i;
+
+const APPROVED_PROJECT_QUICK_REPLIES = [
+  'Refine my project idea & summary.',
+  'Suggest optional features for v1.',
+  'Explain Milestone 2 deliverables.',
+  'Adjust the timeline or budget estimate.',
+];
+
 function formatPlatformLabel(platform: string): string {
   if (platform === 'mobile_app') return 'Mobile App';
   if (platform === 'website') return 'Website';
@@ -414,6 +424,23 @@ export function IdeaExplainerWorkspace({
     }
     return null;
   }, [activeSession]);
+
+  const visibleQuickReplies = useMemo(() => {
+    const raw = lastAssistantMessage?.suggestedQuestions ?? [];
+    const filtered = raw.filter(
+      (prompt) =>
+        !OFF_SCOPE_QUICK_REPLY_REGEX.test(prompt) &&
+        !(
+          !memory?.platforms?.includes('mobile_app') &&
+          /^\s*(?:also\s+)?add\s+(?:a\s+)?mobile\s*app[.!?]*\s*$/i.test(prompt)
+        ),
+    );
+    if (filtered.length > 0) return filtered;
+    if (activeSession?.status === 'APPROVED' || lastAssistantMessage?.responseType === 'PROJECT_BRIEF') {
+      return APPROVED_PROJECT_QUICK_REPLIES;
+    }
+    return [];
+  }, [activeSession?.status, lastAssistantMessage, memory?.platforms]);
 
   return (
     <div className="space-y-4">
@@ -829,25 +856,17 @@ export function IdeaExplainerWorkspace({
               {/* Interactive Quick Replies & Chat Composer */}
               <div className="border-t border-[#3B4063] bg-[#202338] p-4 space-y-3 shrink-0">
                 <div className="flex flex-wrap gap-2">
-                  {lastAssistantMessage?.suggestedQuestions
-                    .filter(
-                      (prompt) =>
-                        !(
-                          !memory?.platforms?.includes('mobile_app') &&
-                          /^\s*(?:also\s+)?add\s+(?:a\s+)?mobile\s*app[.!?]*\s*$/i.test(prompt)
-                        ),
-                    )
-                    .map((prompt) => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        disabled={sendingMessage}
-                        onClick={() => sendChatMessage(prompt)}
-                        className="rounded-xl border border-[#454B73] bg-[#181B2C] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-xs font-medium text-[#E2E5FA] transition cursor-pointer disabled:opacity-50"
-                      >
-                        {prompt}
-                      </button>
-                    ))}
+                  {visibleQuickReplies.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      disabled={sendingMessage}
+                      onClick={() => sendChatMessage(prompt)}
+                      className="rounded-xl border border-[#454B73] bg-[#181B2C] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-xs font-medium text-[#E2E5FA] transition cursor-pointer disabled:opacity-50"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
                   {!memory?.platforms?.includes('mobile_app') && (
                     <button
                       type="button"

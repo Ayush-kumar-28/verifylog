@@ -131,6 +131,7 @@ function normalizeMemory(raw) {
 export async function buildOrchestrationContext({
   sessionId = null,
   clientUserId = null,
+  sessionStatus = null,
   title,
   rawIdea,
   category,
@@ -160,6 +161,7 @@ export async function buildOrchestrationContext({
   ]);
 
   return {
+    sessionStatus,
     title,
     rawIdea,
     category: category ?? null,

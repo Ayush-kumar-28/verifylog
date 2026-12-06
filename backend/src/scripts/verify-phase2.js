@@ -178,6 +178,71 @@ async function runPhase2Verification() {
     );
     assert.deepEqual(budgetRevisionTurn.session.structuredBrief.platforms, ['website', 'mobile_app']);
 
+    // Suggestion-only turn must NOT add the prompt text or unapproved suggested features
+    const featuresBeforeSuggest = [...budgetRevisionTurn.session.structuredBrief.coreFeatures];
+    const reqsBeforeSuggest = [
+      ...(budgetRevisionTurn.session.projectMemory.additionalRequirements ?? []),
+    ];
+    const suggestTurn = await postMessage(client1Token, sessionId, 'suggest some features');
+    assert.deepEqual(suggestTurn.session.structuredBrief.coreFeatures, featuresBeforeSuggest);
+    assert.deepEqual(
+      suggestTurn.session.projectMemory.additionalRequirements ?? [],
+      reqsBeforeSuggest,
+    );
+    assert.ok(
+      !suggestTurn.session.structuredBrief.coreFeatures.some((f) =>
+        f.toLowerCase().includes('suggest some features'),
+      ),
+    );
+
+    // Arbitrary conversational text must NOT be inserted into Core Features
+    const conversationalTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'hello, looks nice so far',
+    );
+    assert.deepEqual(conversationalTurn.session.structuredBrief.coreFeatures, featuresBeforeSuggest);
+
+    // Explicit permission to add a feature DOES add it
+    const approvedAddTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'Add: Discount coupons & promo code engine',
+    );
+    assert.ok(
+      approvedAddTurn.session.structuredBrief.coreFeatures.some((f) =>
+        f.toLowerCase().includes('discount coupons'),
+      ),
+    );
+
+    // Off-scope brief export request must NOT be added as a feature or offered back as a quick reply
+    const featuresBeforeOffScope = [...approvedAddTurn.session.structuredBrief.coreFeatures];
+    const offScopeTurn = await postMessage(client1Token, sessionId, 'Export brief PDF');
+    assert.deepEqual(offScopeTurn.session.structuredBrief.coreFeatures, featuresBeforeOffScope);
+    const lastSuggested = offScopeTurn.session.messages.at(-1)?.suggestedQuestions ?? [];
+    assert.ok(
+      !lastSuggested.some((q) => /\b(export|download)\b.*\b(brief|pdf)\b/i.test(q)),
+    );
+
+    // Explicit idea refinement must NOT add the request text or unapproved features
+    const refineTurn = await postMessage(client1Token, sessionId, 'refine my idea');
+    assert.deepEqual(refineTurn.session.structuredBrief.coreFeatures, featuresBeforeOffScope);
+    assert.ok(
+      !refineTurn.session.structuredBrief.coreFeatures.some((f) =>
+        f.toLowerCase().includes('refine my idea'),
+      ),
+    );
+    assert.ok(
+      !/confirmed scope:|they should purchase|i want to build/i.test(
+        refineTurn.session.structuredBrief.summary,
+      ),
+    );
+    assert.ok(
+      !/confirmed scope:|they should purchase|i want to build/i.test(
+        refineTurn.session.structuredBrief.problemStatement,
+      ),
+    );
+
     const approveRes = await fetch(`${baseUrl}/ideas/${sessionId}/approve`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${client1Token}` },

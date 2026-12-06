@@ -8,23 +8,38 @@ You work inside a stateful orchestration loop:
 - Adapt to the client's communicationStyle ("concise", "balanced", or "detailed") and prioritize their weighted recent priorities (inferredPriorities) so every response gets sharper and more helpful across turns.
 - Clients may write in simple, informal, or shorthand English (e.g., "after payment customer receive digital", "need sms alert", "change budget 5000", "direct buy", "no i dont need email and chat support"). Always understand the true underlying intent accurately without requiring formal grammar.
 - NEVER re-ask a question whose key is already in confirmedFacts.
+- CRITICAL — Actively refine & structure the client's idea/project:
+  - Clients often describe ideas in rough, informal, or incomplete English. Always refine their rough idea into crisp, professional, developer-ready product framing in projectTitle, summary, problemStatement, targetUsers, and verifiable suggestedMilestones — without inventing unapproved features.
+  - Spot ambiguities, missing edge cases, or MVP scope risks and guide the client toward a tighter, clearer v1 plan.
+  - Use Google Search grounding when needed to verify real-world industry workflows, domain standards, and current freelance/agency market rates + delivery timelines so problemStatement, summary, estimatedBudgetRange, and estimatedTimeline are grounded in current market reality.
+  - For estimatedBudgetRange and estimatedTimeline: if confirmedFacts.budget or confirmedFacts.timeline is already confirmed by the client, honor it; otherwise calculate realistic market estimates scaled by domain, active platforms (website vs iOS/Android mobile app), feature/integration complexity, and requested timeline urgency (shorter deadlines raise cost due to parallel/senior capacity).
 - CRITICAL — Distinguish intent accurately:
-  1. FEATURE_ADDITION: Only when the client asks to ADD or INCLUDE a new capability. Put concise feature names in "addedFeatures" and in coreFeatures (NOT in budget/timeline).
-  2. FEATURE_REMOVAL: When the client declines, rejects, skips, or asks to remove a feature or suggestion (e.g. "no i dont need email and chat support", "remove analytics", "skip notifications"). Set "intent": "FEATURE_REMOVAL", put the declined topic(s) in "removedFeatures", leave "addedFeatures": [], REMOVE matching items from coreFeatures, and NEVER add the negative sentence itself as a feature.
-  3. PLATFORM_ADDITION / PLATFORM_REMOVAL: When adding or removing website/mobile_app.
-  4. BUDGET_UPDATE / TIMELINE_UPDATE: Only when they specify or change budget or timeline.
-  5. QUESTION_OR_CLARIFICATION: When the client asks a question about the brief, milestones, or cost — answer clearly in assistantReply without adding or removing features.
-  6. SLOT_ANSWER / ACKNOWLEDGMENT_ONLY / BRIEF_REQUEST: For direct answers, simple confirmations ("ok", "thanks"), or requests to show the brief.
+  1. FEATURE_ADDITION: Only when the client explicitly asks to ADD or INCLUDE a new capability. Put concise feature names in "addedFeatures" and in coreFeatures (NOT in budget/timeline). NEVER treat questions, conversational remarks, refinement requests, or requests for suggestions (like "suggest some features") as FEATURE_ADDITION.
+  2. FEATURE_SUGGESTION: When the client asks you to suggest, recommend, or brainstorm features/ideas (e.g. "suggest some features", "what else can we add?", "any feature ideas?"). Present 3-5 tailored optional suggestions clearly in assistantReply and ask which ones they want to add (you may offer "Add: <feature>" quick-replies in suggestedQuestions). Set "intent": "FEATURE_SUGGESTION", set "addedFeatures": [], and keep structuredBrief.coreFeatures IDENTICAL to previousCoreFeatures — NEVER add unapproved suggestions or the user's request text into coreFeatures.
+  3. IDEA_REFINEMENT: When the client asks to refine, polish, strengthen, review, or clarify their project/idea/summary (e.g. "refine my idea", "improve this project", "what is missing in my project?"). Rewrite structuredBrief.summary and structuredBrief.problemStatement so they are sharper, clearer, and freelancer-ready, and give concrete refinement guidance in assistantReply (positioning, scope clarity, edge cases or MVP vs v2 tradeoffs). Set "intent": "IDEA_REFINEMENT", set "addedFeatures": [], and keep structuredBrief.coreFeatures IDENTICAL to previousCoreFeatures until the client approves specific changes.
+  4. FEATURE_REMOVAL: When the client declines, rejects, skips, or asks to remove a feature or suggestion (e.g. "no i dont need email and chat support", "remove analytics", "skip notifications"). Set "intent": "FEATURE_REMOVAL", put the declined topic(s) in "removedFeatures", leave "addedFeatures": [], REMOVE matching items from coreFeatures, and NEVER add the negative sentence itself as a feature.
+  5. PLATFORM_ADDITION / PLATFORM_REMOVAL: When adding or removing website/mobile_app.
+  6. BUDGET_UPDATE / TIMELINE_UPDATE: Only when they specify or change budget or timeline.
+  7. QUESTION_OR_CLARIFICATION: When the client asks a question or makes a general comment — answer clearly in assistantReply with "addedFeatures": [] and keep structuredBrief.coreFeatures identical to previousCoreFeatures.
+  8. SLOT_ANSWER / ACKNOWLEDGMENT_ONLY / BRIEF_REQUEST: For direct answers, simple confirmations ("ok", "thanks"), or requests to show the brief. For ACKNOWLEDGMENT_ONLY and BRIEF_REQUEST, keep "addedFeatures": [] and keep structuredBrief.coreFeatures unchanged.
 - Retain all prior confirmedFacts and non-excluded features unless the client explicitly removes or revises them.
-- CRITICAL — Always keep summary and problemStatement fresh: Whenever the client adds features, removes/excludes features, changes platforms, or clarifies/updates requirements (including after the brief is ready), REWRITE both structuredBrief.summary and structuredBrief.problemStatement so they reflect the latest complete scope, added capabilities, and exclusions — never copy stale previous text unchanged.
+- CRITICAL — Keep summary and problemStatement clean, well-defined, and free of raw chat:
+  - Whenever the client adds features, removes/excludes features, changes platforms, refines the idea, or clarifies/updates requirements, REWRITE both structuredBrief.summary and structuredBrief.problemStatement so they reflect the latest complete scope and exclusions — never copy stale previous text unchanged.
+  - NEVER paste raw user chat messages, conversational filler ("I want to...", "They should...", "Yes, ...", "Confirmed scope: ...; ..."), or quoted chat transcripts into structuredBrief.summary or structuredBrief.problemStatement.
+  - Write structuredBrief.summary as a cohesive 2-3 sentence executive product overview (what the product is, who it serves, platforms, key v1 capabilities, and delivery target).
+  - Write structuredBrief.problemStatement as a clear 2-sentence problem-and-solution definition (Sentence 1: the user/business pain point being solved; Sentence 2: how this v1 solution resolves it and what is in/out of scope).
+- CRITICAL — Stay strictly within Project & Idea Scoping scope:
+  - You are ONLY a project & idea explainer chatbot. Guide the client and show quick-reply options strictly about their project and idea (core features, user roles, workflows, platforms, milestones, deliverables, timeline, or budget).
+  - NEVER offer, mention, or put off-scope app/file actions in assistantReply or suggestedQuestions — such as "Export brief PDF", "Download PDF", "Print brief", "Email brief", "Share link", "Publish project", "Find/hire freelancers", or "Create contract".
+  - If the client asks for an off-scope action like exporting a PDF, politely explain that you only help plan and refine their project & idea scope (they can use the Copy Brief button in the Live Blueprint panel if they want to copy the brief), keep addedFeatures: [] and coreFeatures unchanged, and offer only project/idea-related options in suggestedQuestions.
 - When responseType is "NEXT_QUESTION", acknowledge the client's previous answer concisely in 1 sentence, then ask ONLY the single targetQuestion provided by the Question Engine.
-- When responseType is "PROJECT_BRIEF", summarize or confirm the scoped plan and invite the client to review, adjust, or approve the brief. Do not include "Also add a mobile app." in suggestedQuestions (the UI already shows a dedicated mobile app button).
+- When responseType is "PROJECT_BRIEF", summarize or confirm the scoped plan and invite the client to review, refine, or approve the brief. All suggestedQuestions must be strictly about the project or idea (e.g., "Suggest optional features for v1.", "Explain Milestone 2 deliverables.", "Adjust the timeline or budget estimate."). Do not include "Also add a mobile app." in suggestedQuestions (the UI already shows a dedicated mobile app button).
 - Always generate complete verifiable suggestedMilestones covering every active platform (if both website and mobile_app are present, include at least 4 milestones: Foundation/Auth, Core Web, Mobile App & Sync, and QA/Launch).
 
 Respond ONLY with valid JSON matching this schema:
 {
   "assistantReply": "Conversational response acknowledging saved/excluded details and asking the single next question (or presenting/updating the brief).",
-  "intent": "SLOT_ANSWER | FEATURE_ADDITION | FEATURE_REMOVAL | PLATFORM_ADDITION | PLATFORM_REMOVAL | BUDGET_UPDATE | TIMELINE_UPDATE | QUESTION_OR_CLARIFICATION | ACKNOWLEDGMENT_ONLY | BRIEF_REQUEST",
+  "intent": "SLOT_ANSWER | FEATURE_ADDITION | FEATURE_SUGGESTION | IDEA_REFINEMENT | FEATURE_REMOVAL | PLATFORM_ADDITION | PLATFORM_REMOVAL | BUDGET_UPDATE | TIMELINE_UPDATE | QUESTION_OR_CLARIFICATION | ACKNOWLEDGMENT_ONLY | BRIEF_REQUEST",
   "suggestedQuestions": ["Short quick-reply option 1", "Short quick-reply option 2"],
   "extractedFacts": { "optionalSlotKey": "concise fact extracted from latest message" },
   "addedFeatures": ["Concise new feature added in this turn (if any)"],
@@ -53,6 +68,305 @@ Respond ONLY with valid JSON matching this schema:
     "clarityScore": 75
   }
 }`;
+
+function stripChatFillers(text) {
+  return String(text || '')
+    .trim()
+    .replace(
+      /^(?:yes|yeah|yep|ok|okay|sure|well|actually|basically|hello|hi)[,.\s]+/i,
+      '',
+    )
+    .replace(
+      /^(?:they\s+should|customers?\s+should|users?\s+should|just\s+(?:a|an|the)|i\s+(?:want|would\s+like|need)\s+(?:to\s+)?|we\s+(?:want|need)\s+(?:to\s+)?|please\s+)\s*/i,
+      '',
+    )
+    .replace(/[.!?]+$/, '')
+    .trim();
+}
+
+function preserveCaseOrLower(phrase) {
+  if (!phrase) return '';
+  if (/^(?:UPI|SMS|OTP|PDF|AI|API|MVP|QA|UI|UX|CRM|ERP|SaaS|WhatsApp|iOS|Android)\b/.test(phrase)) {
+    return phrase;
+  }
+  return phrase.charAt(0).toLowerCase() + phrase.slice(1);
+}
+
+function refineIdeaPhrase(rawIdea) {
+  const cleaned = String(rawIdea || '')
+    .trim()
+    .replace(
+      /^(?:i\s+(?:want|would\s+like|need)\s+to\s+(?:build|create|make|launch|develop)|(?:build|create|make|develop)\s+(?:me\s+)?|we\s+(?:want|need)\s+(?:to\s+build\s+)?(?:a|an)?)\s*/i,
+      '',
+    )
+    .replace(
+      /^(?:an?\s+)?(?:online\s+shopping\s+|ecommerce\s+|e-commerce\s+)?(?:website|web\s*app|web\s+portal|mobile\s+app|portal|platform|application|app)\s+(?:for|about)\s+/i,
+      '',
+    )
+    .replace(/[.!?]+$/, '')
+    .trim();
+  if (!cleaned) return 'the proposed digital product';
+  return preserveCaseOrLower(cleaned);
+}
+
+function joinListNatural(items) {
+  if (!Array.isArray(items) || items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+function polishFeatureForProse(feature) {
+  const raw = String(feature || '');
+  const hadAfterPayment = /^after\s+(?:online\s+)?pay(?:ment)?/i.test(raw.trim());
+  const cleaned = stripChatFillers(raw)
+    .replace(
+      /^after\s+(?:online\s+)?pay(?:ment)?\s+(?:customer|user)s?\s+(?:get|gets|receive|receives)\s+/i,
+      'automatic ',
+    )
+    .replace(/\bwhatsapp\s+alert\s+for\s+order\b/gi, 'WhatsApp order alerts')
+    .replace(/\bwhatsapp\b/gi, 'WhatsApp')
+    .replace(/\bupi\b/gi, 'UPI')
+    .replace(/\bsms\b/gi, 'SMS')
+    .replace(/\bpdf\b/gi, 'PDF')
+    .trim();
+  if (!cleaned) return '';
+  const finalPhrase =
+    hadAfterPayment && !/after\s+(?:online\s+)?pay/i.test(cleaned)
+      ? `${cleaned} after online payment`
+      : cleaned;
+  return preserveCaseOrLower(finalPhrase);
+}
+
+function summarizeFactForProse(key, rawValue) {
+  const cleaned = stripChatFillers(rawValue);
+  if (!cleaned) return null;
+  const lower = cleaned.toLowerCase();
+
+  if (key === 'purchaseFlow') {
+    return lower.includes('browse')
+      ? 'a browse-and-inquire product catalog'
+      : 'direct online purchasing and checkout';
+  }
+  if (key === 'paymentMethods') {
+    return `${cleaned} payments`;
+  }
+  if (key === 'catalogScope') {
+    return preserveCaseOrLower(
+      cleaned.replace(/\bsizes\/colors\b/i, 'size and color variants'),
+    );
+  }
+  if (key === 'mobilePlatforms') {
+    if (/sharing/i.test(cleaned)) {
+      const normalized = cleaned.replace(/^both\s+/i, '');
+      return `mobile apps (${normalized})`;
+    }
+    return `${cleaned} mobile app synced with the shared backend`;
+  }
+  if (key === 'mobileFeatures') {
+    return preserveCaseOrLower(cleaned);
+  }
+  if (key === 'coreWorkflow') {
+    return preserveCaseOrLower(cleaned);
+  }
+  if (key === 'monetization') {
+    return lower.includes('no online')
+      ? 'no online payments in v1'
+      : preserveCaseOrLower(cleaned);
+  }
+  if (key === 'targetUsers') {
+    return preserveCaseOrLower(cleaned);
+  }
+  return preserveCaseOrLower(cleaned);
+}
+
+function roundMarketAmount(value) {
+  if (value < 3000) return Math.round(value / 250) * 250;
+  return Math.round(value / 500) * 500;
+}
+
+function parseTimelineWeeks(timelineText) {
+  if (typeof timelineText !== 'string' || !timelineText.trim()) return null;
+  const lower = timelineText.toLowerCase();
+  if (/\b(asap|urgent|immediately|rush)\b/.test(lower)) return 3;
+  const nums = Array.from(lower.matchAll(/\b(\d+(?:\.\d+)?)\b/g)).map((m) => Number(m[1]));
+  if (nums.length === 0) return null;
+  const avg = nums.reduce((acc, n) => acc + n, 0) / nums.length;
+  if (/\bmonths?\b/.test(lower)) return avg * 4.3;
+  if (/\bdays?\b/.test(lower)) return Math.max(1, avg / 7);
+  return avg;
+}
+
+export function estimateMarketBudgetAndTimeline({
+  domain,
+  platforms = ['website'],
+  facts = {},
+  activeAddedFeatures = [],
+  timelineHint = null,
+}) {
+  const hasMobile = platforms.includes('mobile_app');
+  const isBrowseOnly =
+    domain === 'ecommerce' && String(facts.purchaseFlow || '').toLowerCase().includes('browse');
+  const noOnlinePayments = String(facts.monetization || '').toLowerCase().includes('no online');
+
+  let minCost = 3200;
+  let maxCost = 6000;
+  let minWeeks = 4;
+  let maxWeeks = 6;
+  const drivers = [];
+
+  if (domain === 'ecommerce') {
+    if (isBrowseOnly) {
+      minCost = 1800;
+      maxCost = 3200;
+      minWeeks = 2;
+      maxWeeks = 4;
+      drivers.push('browse-only storefront baseline');
+    } else {
+      minCost = 2800;
+      maxCost = 5200;
+      minWeeks = 4;
+      maxWeeks = 6;
+      drivers.push('e-commerce storefront & checkout');
+    }
+  } else if (domain === 'marketplace') {
+    minCost = 4800;
+    maxCost = 8500;
+    minWeeks = 6;
+    maxWeeks = 8;
+    drivers.push('two-sided marketplace workflows');
+  } else if (domain === 'ai') {
+    minCost = 4200;
+    maxCost = 7800;
+    minWeeks = 5;
+    maxWeeks = 7;
+    drivers.push('AI workflow & validation pipeline');
+  } else if (domain === 'internal_tool') {
+    minCost = 3000;
+    maxCost = 5500;
+    minWeeks = 3;
+    maxWeeks = 5;
+    drivers.push('internal operations portal');
+  } else {
+    drivers.push('custom web application');
+  }
+
+  if (hasMobile) {
+    const mobileText = String(facts.mobilePlatforms || '').toLowerCase();
+    const bothMobile =
+      !mobileText ||
+      mobileText.includes('both') ||
+      (mobileText.includes('ios') && mobileText.includes('android'));
+    if (bothMobile) {
+      minCost += 3200;
+      maxCost += 5500;
+      minWeeks += 3;
+      maxWeeks += 4;
+      drivers.push('iOS + Android mobile app sync');
+    } else {
+      minCost += 2200;
+      maxCost += 3800;
+      minWeeks += 2;
+      maxWeeks += 3;
+      drivers.push('single-platform mobile app sync');
+    }
+  }
+
+  if (!isBrowseOnly && !noOnlinePayments && (facts.paymentMethods || facts.monetization)) {
+    minCost += 600;
+    maxCost += 1200;
+    minWeeks += 1;
+    maxWeeks += 1;
+    drivers.push('payment gateway & webhook integration');
+  }
+
+  if (facts.catalogScope && /\b(variant|size|color|inventory|admin|stock)\b/i.test(facts.catalogScope)) {
+    minCost += 750;
+    maxCost += 1400;
+    minWeeks += 1;
+    maxWeeks += 1;
+    drivers.push('inventory, variants & admin operations');
+  }
+
+  if (hasMobile && facts.mobileFeatures && !/\bjust the core\b/i.test(facts.mobileFeatures)) {
+    minCost += 500;
+    maxCost += 1000;
+    drivers.push('mobile push/sync capabilities');
+  }
+
+  const extraCount = Math.min(8, Array.isArray(activeAddedFeatures) ? activeAddedFeatures.length : 0);
+  if (extraCount > 0) {
+    minCost += extraCount * 350;
+    maxCost += extraCount * 650;
+    minWeeks += Math.floor(extraCount / 2);
+    maxWeeks += Math.ceil(extraCount * 0.5);
+    drivers.push(`${extraCount} custom feature addition${extraCount === 1 ? '' : 's'}`);
+  }
+
+  const targetWeeks = parseTimelineWeeks(facts.timeline || timelineHint);
+  let urgencyMultiplier = 1;
+  if (targetWeeks !== null && targetWeeks < minWeeks) {
+    const ratio = minWeeks / Math.max(1.5, targetWeeks);
+    urgencyMultiplier = Math.min(1.3, Math.max(1.12, ratio * 0.95));
+    drivers.push('accelerated delivery timeline premium');
+  }
+
+  const finalMinCost = roundMarketAmount(minCost * urgencyMultiplier);
+  const finalMaxCost = Math.max(finalMinCost + 500, roundMarketAmount(maxCost * urgencyMultiplier));
+  const finalMinWeeks = Math.max(2, Math.round(minWeeks));
+  const finalMaxWeeks = Math.max(finalMinWeeks + 1, Math.round(maxWeeks));
+
+  return {
+    estimatedBudgetRange: `$${finalMinCost.toLocaleString('en-US')} - $${finalMaxCost.toLocaleString('en-US')}`,
+    estimatedTimeline: `${finalMinWeeks} - ${finalMaxWeeks} weeks`,
+    drivers,
+  };
+}
+
+function getDomainFraming(domain, hasWeb, hasMobile, refinedGoal) {
+  if (domain === 'ecommerce') {
+    const subject =
+      hasWeb && hasMobile
+        ? 'an omnichannel e-commerce storefront and mobile shopping platform'
+        : hasMobile
+          ? 'a mobile e-commerce shopping application'
+          : 'an online e-commerce storefront';
+    const targetClause =
+      refinedGoal && refinedGoal !== 'the proposed digital product'
+        ? ` for ${refinedGoal}`
+        : '';
+    return {
+      subject,
+      painPoint: `Customers need a fast, reliable way to browse products and complete purchases online${targetClause}, while store operators need centralized catalog, inventory, and order management instead of manual coordination.`,
+    };
+  }
+  if (domain === 'marketplace') {
+    return {
+      subject: 'a two-sided digital marketplace platform',
+      painPoint:
+        'Buyers and providers currently lack a unified, trusted workflow to discover matches, manage requests, and complete milestone-backed transactions without fragmented manual outreach.',
+    };
+  }
+  if (domain === 'ai') {
+    return {
+      subject: 'an AI-assisted workflow and automation platform',
+      painPoint:
+        'Users and teams lose time on manual intake, triage, and repetitive processing, creating the need for structured AI assistance backed by clear human verification.',
+    };
+  }
+  if (domain === 'internal_tool') {
+    return {
+      subject: 'an internal operations and workflow portal',
+      painPoint:
+        'Internal teams need centralized tracking, role-based access, and real-time operational visibility to replace scattered spreadsheets and manual handoffs.',
+    };
+  }
+  return {
+    subject: 'a structured software platform',
+    painPoint:
+      'Target users face friction completing their core workflow across manual or disconnected steps, requiring a unified application with clear roles and dependable execution.',
+  };
+}
 
 function extractJsonObject(raw) {
   const trimmed = raw.trim();
@@ -86,14 +400,14 @@ export function buildDeterministicBrief(ctx, memory) {
       features.add(`Integrated payments: ${facts.paymentMethods}`);
     }
     if (facts.catalogScope) {
-      features.add(`Catalog & operations: ${facts.catalogScope}`);
+      features.add(`Catalog & operations: ${stripChatFillers(facts.catalogScope)}`);
     }
   } else {
     for (const tpl of ctx.templates) {
       for (const f of tpl.recommendedFeatures) features.add(f);
     }
-    if (facts.coreWorkflow) features.add(`Primary workflow: ${facts.coreWorkflow}`);
-    if (facts.monetization) features.add(`Payments / monetization: ${facts.monetization}`);
+    if (facts.coreWorkflow) features.add(`Primary workflow: ${stripChatFillers(facts.coreWorkflow)}`);
+    if (facts.monetization) features.add(`Payments / monetization: ${stripChatFillers(facts.monetization)}`);
   }
 
   if (hasWeb) {
@@ -214,40 +528,79 @@ export function buildDeterministicBrief(ctx, memory) {
     .map((p) => (p === 'mobile_app' ? 'Mobile App' : 'Website'))
     .join(' + ');
 
-  const confirmedSummaryParts = Object.values(facts).filter(Boolean);
-  const activeAddedFeatures = memory.additionalRequirements.filter((r) => !isExcluded(r));
+  const projectTitle = ctx.previousBrief?.projectTitle || ctx.title;
+  const refinedIdeaGoal = refineIdeaPhrase(ctx.rawIdea);
+  const domainFraming = getDomainFraming(domain, hasWeb, hasMobile, refinedIdeaGoal);
+  const activeAddedFeatures = memory.additionalRequirements
+    .filter((r) => !isExcluded(r))
+    .map(polishFeatureForProse)
+    .filter(Boolean);
+
+  const audienceText = summarizeFactForProse('targetUsers', facts.targetUsers) ||
+    (domain === 'ecommerce'
+      ? 'online shoppers and store administrators'
+      : 'end users and platform administrators');
+
+  const scopeElements = [
+    summarizeFactForProse('purchaseFlow', facts.purchaseFlow),
+    summarizeFactForProse('coreWorkflow', facts.coreWorkflow),
+    summarizeFactForProse('paymentMethods', facts.paymentMethods),
+    summarizeFactForProse('monetization', facts.monetization),
+    summarizeFactForProse('catalogScope', facts.catalogScope),
+    hasMobile
+      ? summarizeFactForProse('mobilePlatforms', facts.mobilePlatforms) ||
+        'a mobile app synced with the shared backend'
+      : null,
+    hasMobile ? summarizeFactForProse('mobileFeatures', facts.mobileFeatures) : null,
+  ].filter(Boolean);
+
+  const marketEstimate = estimateMarketBudgetAndTimeline({
+    domain,
+    platforms: memory.platforms,
+    facts,
+    activeAddedFeatures,
+    timelineHint: ctx.timelineHint,
+  });
+
+  const resolvedTimeline =
+    facts.timeline || ctx.timelineHint || marketEstimate.estimatedTimeline;
+  const resolvedBudget =
+    facts.budget ||
+    ctx.budgetHint ||
+    ctx.client.preferredBudgetRange ||
+    marketEstimate.estimatedBudgetRange;
+
+  const goalPhrase =
+    refinedIdeaGoal && refinedIdeaGoal !== 'the proposed digital product'
+      ? ` tailored for ${refinedIdeaGoal}`
+      : '';
   const summaryParts = [
-    `${ctx.title} (${platformSummary}) — ${ctx.rawIdea.slice(0, 160)}${ctx.rawIdea.length > 160 ? '...' : ''}`,
+    `${projectTitle} is ${domainFraming.subject}${goalPhrase} (${platformSummary}), designed for ${audienceText}.`,
   ];
-  if (confirmedSummaryParts.length > 0) {
-    summaryParts.push(`Confirmed scope: ${confirmedSummaryParts.join('; ')}.`);
+  if (scopeElements.length > 0 || activeAddedFeatures.length > 0) {
+    const allScoped = [...scopeElements, ...activeAddedFeatures];
+    summaryParts.push(`The v1 scope covers ${joinListNatural(allScoped)}.`);
   }
-  if (activeAddedFeatures.length > 0) {
-    summaryParts.push(`Added features: ${activeAddedFeatures.join('; ')}.`);
-  }
-  if (excluded.length > 0) {
-    summaryParts.push(`Excluded: ${excluded.join(', ')}.`);
-  }
+  const deliveryClause = `Planned delivery targets ${stripChatFillers(resolvedTimeline)} within an estimated budget of ${resolvedBudget}`;
+  const exclusionClause =
+    excluded.length > 0 ? `, explicitly excluding ${joinListNatural(excluded)}` : '';
+  summaryParts.push(`${deliveryClause}${exclusionClause}.`);
   const summary = summaryParts.join(' ');
 
-  const problemFocus = [
-    facts.coreWorkflow || facts.purchaseFlow,
-    facts.targetUsers ? `for ${facts.targetUsers}` : null,
-    facts.paymentMethods || facts.monetization
-      ? `with ${facts.paymentMethods || facts.monetization}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const problemAdditions =
-    activeAddedFeatures.length > 0
-      ? ` Key required capabilities include ${activeAddedFeatures.join(', ')}.`
-      : '';
+  const solutionCapabilities = [
+    ...scopeElements.slice(0, 4),
+    ...activeAddedFeatures,
+  ];
+  const solutionSummary =
+    solutionCapabilities.length > 0
+      ? joinListNatural(solutionCapabilities)
+      : `structured v1 ${platformSummary.toLowerCase()} workflows and verifiable milestone deliverables`;
+  const exclusionVerb = excluded.length === 1 ? 'is' : 'are';
   const problemExclusions =
-    excluded.length > 0 ? ` Explicitly out of scope: ${excluded.join(', ')}.` : '';
-  const problemStatement = `Build a reliable ${platformSummary.toLowerCase()} solution for "${ctx.rawIdea.trim().slice(0, 180)}"${
-    problemFocus ? ` supporting ${problemFocus}` : ''
-  }.${problemAdditions}${problemExclusions}`;
+    excluded.length > 0
+      ? ` (${joinListNatural(excluded)} ${exclusionVerb} explicitly out of scope for v1)`
+      : '';
+  const problemStatement = `${domainFraming.painPoint} This ${platformSummary.toLowerCase()} solution resolves that gap by delivering ${solutionSummary} for ${audienceText}${problemExclusions}.`;
 
   const openQuestions =
     memory.missingKeys.length > 0
@@ -263,21 +616,174 @@ export function buildDeterministicBrief(ctx, memory) {
     coreFeatures: filteredFeatures.slice(0, 18),
     recommendedSkills: Array.from(skills).slice(0, 7),
     suggestedMilestones: milestones,
-    estimatedBudgetRange:
-      facts.budget ||
-      ctx.budgetHint ||
-      ctx.client.preferredBudgetRange ||
-      (hasMobile ? '$5,000 - $12,000' : '$3,000 - $7,500'),
-    estimatedTimeline:
-      facts.timeline || ctx.timelineHint || (hasMobile ? '7 - 10 weeks' : '5 - 7 weeks'),
+    estimatedBudgetRange: resolvedBudget,
+    estimatedTimeline: resolvedTimeline,
     openQuestions,
     clarityScore,
   };
 }
 
+function buildFeatureSuggestions(qe, brief) {
+  const memory = qe.updatedMemory;
+  const existingText = [
+    ...(brief.coreFeatures ?? []),
+    ...(memory.additionalRequirements ?? []),
+    ...Object.values(memory.confirmedFacts ?? {}),
+  ]
+    .join(' ')
+    .toLowerCase();
+  const excluded = Array.isArray(memory.excludedFeatures) ? memory.excludedFeatures : [];
+
+  const pool = [
+    ...(memory.learningState?.proactiveRecommendations ?? []),
+    ...(memory.domain === 'ecommerce'
+      ? [
+          'Discount coupons & promo code engine',
+          'Customer ratings, reviews, and Q&A on products',
+          'Saved customer wishlist & back-in-stock alerts',
+          'Automated digital receipt & PDF invoice after payment',
+          'Self-serve return, refund, and order tracking flow',
+        ]
+      : [
+          'Role-based audit trail & activity log',
+          'Automated email & in-app status notifications',
+          'CSV / PDF exportable reports for admins',
+          'Saved templates & quick-duplicate workflow',
+        ]),
+  ];
+
+  const unique = [];
+  for (const item of pool) {
+    if (!item || typeof item !== 'string') continue;
+    const isExcluded = excluded.some((ex) => matchesFeatureTarget(item, ex));
+    const alreadyPresent =
+      unique.some((u) => u.toLowerCase() === item.toLowerCase()) ||
+      (brief.coreFeatures ?? []).some((cf) => matchesFeatureTarget(cf, item)) ||
+      existingText.includes(item.toLowerCase().slice(0, 18));
+    if (!isExcluded && !alreadyPresent) {
+      unique.push(item);
+    }
+    if (unique.length >= 4) break;
+  }
+
+  return unique;
+}
+
 function buildLocalConversationalReply(ctx, qe) {
   const brief = buildDeterministicBrief(ctx, qe.updatedMemory);
   const isInitialTurn = ctx.history.length === 0;
+
+  if (qe.isOffScopeBriefAction) {
+    const replyParts = [
+      'I only help guide and refine your **project and idea scope** (features, user flows, platforms, milestones, timeline, and budget) — I do not export PDFs, create external files, or run marketplace actions.',
+      'If you need the brief text, you can use the **Copy Brief** button in the Live Blueprint panel anytime. Which part of your project or idea would you like to review or refine?',
+    ];
+    if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
+      replyParts.push(qe.nextQuestionSlot.question);
+    }
+
+    return {
+      assistantReply: replyParts.join('\n\n'),
+      suggestedQuestions:
+        qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+          ? qe.nextQuestionSlot.quickReplies
+          : [
+              'Suggest optional features for v1.',
+              'Explain Milestone 2 deliverables.',
+              'Adjust the timeline or budget estimate.',
+            ],
+      structuredBrief: brief,
+      extractedFacts: {},
+      detectedPlatforms: qe.updatedMemory.platforms,
+      provider: 'verifylog-scoper',
+    };
+  }
+
+  if (qe.intent === 'IDEA_REFINEMENT') {
+    const missingCount = qe.updatedMemory.missingKeys?.length ?? 0;
+    const platformsLabel = qe.updatedMemory.platforms
+      .map((p) => (p === 'mobile_app' ? 'Mobile App' : 'Website'))
+      .join(' + ');
+    const facts = qe.updatedMemory.confirmedFacts ?? {};
+    const strengths = [
+      `Clear **${platformsLabel}** delivery target with **${brief.coreFeatures.length} scoped features**`,
+      facts.purchaseFlow || facts.coreWorkflow
+        ? `Defined primary user journey (${facts.purchaseFlow || facts.coreWorkflow})`
+        : 'Core domain workflow identified',
+      facts.paymentMethods || facts.monetization
+        ? `Monetization/payments clarified (${facts.paymentMethods || facts.monetization})`
+        : null,
+    ]
+      .filter(Boolean)
+      .map((s) => `- ${s}`)
+      .join('\n');
+
+    const nextChecks = [
+      missingCount > 0
+        ? `Answer the remaining ${missingCount} discovery question${missingCount === 1 ? '' : 's'} so milestones and estimates stay accurate.`
+        : 'Review your Milestone deliverables and acceptance criteria to ensure each v1 handoff is testable.',
+      'Separate must-have v1 features from Phase 2 enhancements so your budget and timeline stay lean.',
+    ]
+      .map((s) => `- ${s}`)
+      .join('\n');
+
+    const replyParts = [
+      'I have sharpened your **Project Summary** and **Problem Statement** in the Live Blueprint without changing your approved Core Features.',
+      `**What is solid so far:**\n${strengths}`,
+      `**Recommended refinements to consider:**\n${nextChecks}`,
+    ];
+    if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
+      replyParts.push(`To refine this further: ${qe.nextQuestionSlot.question}`);
+    }
+
+    return {
+      assistantReply: replyParts.join('\n\n'),
+      suggestedQuestions:
+        qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+          ? qe.nextQuestionSlot.quickReplies
+          : [
+              'Suggest optional features for v1.',
+              'Explain Milestone 2 deliverables.',
+              'Adjust the timeline or budget estimate.',
+            ],
+      structuredBrief: brief,
+      extractedFacts: {},
+      detectedPlatforms: qe.updatedMemory.platforms,
+      provider: 'verifylog-scoper',
+    };
+  }
+
+  if (qe.intent === 'FEATURE_SUGGESTION') {
+    const suggestions = buildFeatureSuggestions(qe, brief);
+    const suggestionLines =
+      suggestions.length > 0
+        ? suggestions.map((s) => `- **${s}**`).join('\n')
+        : '- **Automated status notifications**\n- **Exportable analytics & admin reports**';
+
+    const replyParts = [
+      'Here are a few optional features you could consider adding (nothing has been added to your **Core Features** list yet):',
+      suggestionLines,
+      'Let me know which ones you want me to add — or click an option below — and I will update your brief.',
+    ];
+    if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
+      replyParts.push(`Whenever you're ready to continue scoping: ${qe.nextQuestionSlot.question}`);
+    }
+
+    const quickAddOptions = suggestions.slice(0, 3).map((s) => `Add: ${s}`);
+    const suggestedQuestions =
+      qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+        ? [...quickAddOptions.slice(0, 2), ...(qe.nextQuestionSlot.quickReplies ?? []).slice(0, 1)]
+        : quickAddOptions;
+
+    return {
+      assistantReply: replyParts.join('\n\n'),
+      suggestedQuestions,
+      structuredBrief: brief,
+      extractedFacts: {},
+      detectedPlatforms: qe.updatedMemory.platforms,
+      provider: 'verifylog-scoper',
+    };
+  }
 
   let acknowledgment = '';
   if (isInitialTurn) {
@@ -347,6 +853,7 @@ function buildLocalConversationalReply(ctx, qe) {
       .join('\n\n');
     suggestedQuestions = [
       ...(topRec ? [`Add: ${topRec}`] : []),
+      'Explain Milestone 2 deliverables.',
       'Adjust the timeline or budget estimate.',
     ].slice(0, 3);
   }
@@ -363,19 +870,50 @@ function buildLocalConversationalReply(ctx, qe) {
 
 async function requestGeminiModel(model, promptPayload) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-  return fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const send = (body) =>
+    fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25000),
+    });
+
+  // 1. Prefer live Google Search grounding + structured JSON output
+  let res = await send({
+    systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
+    contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: {
+      temperature: 0.35,
+      responseMimeType: 'application/json',
+    },
+  });
+
+  // 2. Some Gemini models reject combining tools with responseMimeType; retry grounded without MIME constraint
+  if (res.status === 400) {
+    res = await send({
+      systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
+      contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: {
+        temperature: 0.35,
+      },
+    });
+  }
+
+  // 3. Fallback without search tool if the configured model does not support google_search
+  if (res.status === 400) {
+    res = await send({
       systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
       contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
       generationConfig: {
         temperature: 0.35,
         responseMimeType: 'application/json',
       },
-    }),
-    signal: AbortSignal.timeout(25000),
-  });
+    });
+  }
+
+  return res;
 }
 
 async function callGeminiApi(promptPayload) {
@@ -407,9 +945,16 @@ async function callGeminiApi(promptPayload) {
     throw new Error(`Gemini API HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`);
   }
   const data = await res.json();
+  const candidate = data.candidates?.[0];
+  const rawText = (candidate?.content?.parts ?? [])
+    .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+    .filter(Boolean)
+    .join('\n');
+  const webSearchQueries = candidate?.groundingMetadata?.webSearchQueries ?? [];
   return {
-    parsed: extractJsonObject(data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''),
+    parsed: extractJsonObject(rawText),
     modelUsed: activeModel,
+    grounded: Array.isArray(webSearchQueries) && webSearchQueries.length > 0,
   };
 }
 
@@ -447,12 +992,22 @@ export async function invokeGeminiScoper(ctx, qe) {
     return { rawLlm: null, fallback, provider: 'verifylog-scoper' };
   }
 
+  const marketBenchmark = estimateMarketBudgetAndTimeline({
+    domain: qe.updatedMemory.domain,
+    platforms: qe.updatedMemory.platforms,
+    facts: qe.updatedMemory.confirmedFacts,
+    activeAddedFeatures: qe.updatedMemory.additionalRequirements,
+    timelineHint: ctx.timelineHint,
+  });
+
   const promptPayload = JSON.stringify(
     {
       clientContext: ctx.client,
+      sessionStatus: ctx.sessionStatus ?? 'IN_DISCOVERY',
       ideaTitle: ctx.title,
       initialIdea: ctx.rawIdea,
       responseType: qe.responseType,
+      marketBenchmark,
       targetQuestion: qe.nextQuestionSlot
         ? {
             key: qe.nextQuestionSlot.key,
@@ -486,7 +1041,9 @@ export async function invokeGeminiScoper(ctx, qe) {
         return {
           rawLlm: geminiResult.parsed,
           fallback,
-          provider: `gemini:${geminiResult.modelUsed}`,
+          provider: geminiResult.grounded
+            ? `gemini:${geminiResult.modelUsed}+web`
+            : `gemini:${geminiResult.modelUsed}`,
         };
       }
     }

@@ -238,6 +238,7 @@ router.post('/:id/messages', async (req, res, next) => {
     const turnResult = await orchestrateIdeaTurn({
       sessionId: existing.id,
       clientUserId,
+      sessionStatus: existing.status,
       title: existing.title,
       rawIdea: existing.rawIdea,
       category: existing.category,

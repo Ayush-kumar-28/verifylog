@@ -1,5 +1,5 @@
 const GREETING_OR_ACK_REGEX =
-  /^(?:ok|okay|k|kk|thanks|thank\s*you|thx|cool|great|good|nice|awesome|perfect|yes|yep|yeah|no|nope|done|fine|alright|sounds\s+good|looks\s+good)[.!?\s]*$/i;
+  /^(?:hi|hello|hey|ok|okay|k|kk|thanks|thank\s*you|thx|cool|great|good|nice|awesome|perfect|yes|yep|yeah|no|nope|done|fine|alright|sure|got\s+it|understood|noted|makes\s+sense|sounds\s+good|looks\s+good)[.!?\s]*$/i;
 
 const REJECTION_OR_REMOVAL_REGEX =
   /\b(don'?t\s+(?:need|want|include|add)|do\s+not\s+(?:need|want|include|add)|dont\s+(?:need|want|include|add)|no\s+need(?:\s+for)?|not\s+(?:needed|required|necessary|wanted)|no\s+thanks|skip(?:\s+(?:this|that|it))?|exclude|remove|drop|delete|without|leave\s+out|omit|cancel)\b/i;
@@ -11,8 +11,20 @@ const LEADING_NO_TARGET_REGEX = /^(?:no|nah|nope)\b[\s,.-]+(.+)$/i;
 const QUESTION_START_REGEX =
   /^(?:what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|will|explain|tell\s+me|clarify)\b/i;
 
+const EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX =
+  /^(?:(?:yes|yeah|yep|ok|okay|sure|please)[,.\s]+)?(?:add:|(?:add|include|enable|integrate)\s+(?:the\s+)?(?:suggested|recommended|above|first|second|third|all|these|those|this|that)\b)/i;
+
+const SUGGESTION_REQUEST_REGEX =
+  /\b(suggest(?:ions?)?|recommend(?:ations?)?|propose|brainstorm|any\s+(?:more\s+)?(?:suggestions?|recommendations?|ideas?|extra\s+features?)|what\s+(?:else|other|more|additional)\s+(?:features?|options?|things?|capabilities?)|which\s+(?:other\s+)?features?|what\s+(?:can|could|should|would)\s+(?:we|i|you)\s+(?:add|include|suggest|recommend|build\s+next)|give\s+(?:me\s+)?(?:some\s+)?(?:feature\s+)?(?:suggestions?|recommendations?|ideas?)|show\s+(?:me\s+)?(?:some\s+)?(?:feature\s+)?(?:suggestions?|recommendations?|ideas?)|ideas?\s+(?:for|to\s+add))\b/i;
+
+const OFF_SCOPE_BRIEF_ACTION_REGEX =
+  /\b(?:(?:export|download|print|save(?:\s+as)?|email|send|share|generate)\s+(?:the\s+|this\s+|my\s+)?(?:project\s+)?(?:brief|blueprint|summary|plan)(?:\s+(?:as\s+)?(?:a\s+)?(?:pdf|doc|docx|word|markdown|file))?|(?:export|download|print|generate|save)\s+(?:a\s+|the\s+)?pdf(?:\s+(?:of|for)\s+(?:the\s+)?brief)?|(?:post|publish|submit)\s+(?:this\s+)?(?:project|job)|(?:find|hire|match|invite)\s+(?:a\s+|the\s+)?freelancers?|(?:create|generate|draft)\s+(?:a\s+|the\s+)?contract)\b/i;
+
+const IDEA_REFINEMENT_REGEX =
+  /\b(?:(?:refine|polish|sharpen|strengthen|improve|review|critique|tighten|clarify)\s+(?:my\s+|this\s+|the\s+)?(?:idea|project|brief|scope|concept|summary|problem\s+statement|plan)|make\s+(?:my\s+|this\s+|the\s+)?(?:idea|project|brief|scope)\s+(?:better|clearer|stronger|sharper)|what(?:'s|\s+is)\s+missing\s+(?:in|from)\s+(?:my\s+|this\s+|the\s+)?(?:idea|project|brief|scope))\b/i;
+
 const FEATURE_START_OR_CUE_REGEX =
-  /\b(one\s+more(\s+thing)?|want\s+(?:to\s+)?add|would\s+like\s+(?:to\s+)?add|also\s+add|also\s+need|also\s+want|i\s+need|need\s+(?:one|a|an|to)|add\s+(?:a|an|new|more|this)?|another\s+(?:thing|feature|option)|new\s+feature|additionally|after\s+(?:online\s+)?pay(?:ment)?|customer\s+(?:get|gets|receive|receives|can|should)|user\s+(?:get|gets|receive|receives|can|should)|send\s+(?:sms|email|whatsapp|otp|bill|receipt|invoice)|pdf|receipt|invoice|digital|whatsapp|sms|otp|notification|alert|coupon|discount|wishlist|review|rating|tracking|refund|return)\b/i;
+  /\b(one\s+more(\s+thing)?|want\s+(?:to\s+)?add|would\s+like\s+(?:to\s+)?add|also\s+add|also\s+need|also\s+want|i\s+need|need\s+(?:one|a|an|to)|add\s+(?:a|an|new|more|this)?|please\s+(?:add|include|enable)|another\s+(?:thing|feature|option)|new\s+feature|additionally|after\s+(?:online\s+)?pay(?:ment)?|customer\s+(?:get|gets|receive|receives|can|should)|user\s+(?:get|gets|receive|receives|can|should)|send\s+(?:sms|email|whatsapp|otp|bill|receipt|invoice)|pdf|receipt|invoice|digital|whatsapp|sms|otp|notification|alert|coupon|discount|wishlist|review|rating|tracking|refund|return)\b/i;
 
 const WEBSITE_REGEX = /\b(web|website|web\s*app|portal|browser|online\s+shop|online\s+store|saas)\b/;
 const MOBILE_REGEX = /\b(mobile\s*app|ios|android|phone\s*app|apk|play\s*store|app\s*store|react\s*native|flutter|app\s+too)\b/;
@@ -146,8 +158,33 @@ export function cleanRejectedTarget(text) {
   return stripped.length >= 2 ? stripped : text.trim();
 }
 
+export function isOffScopeBriefAction(text) {
+  if (typeof text !== 'string') return false;
+  return OFF_SCOPE_BRIEF_ACTION_REGEX.test(text.trim());
+}
+
+export function isFeatureSuggestionRequest(text) {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (isRejectionOrRemoval(trimmed, null)) return false;
+  if (EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX.test(trimmed)) return false;
+  return SUGGESTION_REQUEST_REGEX.test(trimmed);
+}
+
+export function isIdeaRefinementRequest(text) {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (!trimmed || isRejectionOrRemoval(trimmed, null) || isOffScopeBriefAction(trimmed)) {
+    return false;
+  }
+  return IDEA_REFINEMENT_REGEX.test(trimmed);
+}
+
 export function isExplicitFeatureAddition(text) {
   if (isRejectionOrRemoval(text, null)) return false;
+  if (isFeatureSuggestionRequest(text)) return false;
+  if (isOffScopeBriefAction(text)) return false;
+  if (isIdeaRefinementRequest(text)) return false;
   return FEATURE_START_OR_CUE_REGEX.test(text.toLowerCase());
 }
 
@@ -374,10 +411,34 @@ export function classifyClientTurn({
     };
   }
 
+  if (isOffScopeBriefAction(trimmed)) {
+    return {
+      ...baseResult,
+      intent: 'QUESTION_OR_CLARIFICATION',
+      isOffScopeBriefAction: true,
+    };
+  }
+
+  if (isFeatureSuggestionRequest(trimmed)) {
+    return {
+      ...baseResult,
+      intent: 'FEATURE_SUGGESTION',
+    };
+  }
+
+  if (isIdeaRefinementRequest(trimmed)) {
+    return {
+      ...baseResult,
+      intent: 'IDEA_REFINEMENT',
+    };
+  }
+
   if (
-    lastQuestionKey === null &&
     (trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
-    !isExplicitFeatureAddition(trimmed)
+    !isExplicitFeatureAddition(trimmed) &&
+    (!lastQuestionKey ||
+      (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
+      (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed)))
   ) {
     return {
       ...baseResult,
@@ -389,18 +450,18 @@ export function classifyClientTurn({
     (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
     (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed));
 
-  const postBriefSubstantiveMessage =
-    lastQuestionKey === null && trimmed.length >= 4 && !GREETING_OR_ACK_REGEX.test(trimmed);
-
-  if (
-    isExplicitFeatureAddition(trimmed) ||
-    invalidForActiveDeliverySlot ||
-    postBriefSubstantiveMessage
-  ) {
+  if (isExplicitFeatureAddition(trimmed)) {
     return {
       ...baseResult,
       intent: 'FEATURE_ADDITION',
       cleanedFeature: cleanFeatureSentence(trimmed),
+    };
+  }
+
+  if (lastQuestionKey === null || invalidForActiveDeliverySlot) {
+    return {
+      ...baseResult,
+      intent: 'QUESTION_OR_CLARIFICATION',
     };
   }
 

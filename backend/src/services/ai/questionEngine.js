@@ -2,6 +2,7 @@ import { detectDomain } from './contextBuilder.js';
 import {
   classifyClientTurn,
   detectPlatformsInText,
+  extractProactiveFacts,
   looksLikeBudgetText,
   looksLikeTimelineText,
   matchesFeatureTarget,
@@ -365,6 +366,7 @@ export function runQuestionEngine(
     responseType,
     nextQuestionSlot,
     intent: classification.intent,
+    isOffScopeBriefAction: Boolean(classification.isOffScopeBriefAction),
     newlyCapturedFacts,
     newlyAddedPlatforms,
     newlyRemovedPlatforms,
@@ -388,7 +390,17 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
   }
 
   const llmIntent = typeof llmData.intent === 'string' ? llmData.intent : null;
+  const effectiveIntent =
+    qe.isOffScopeBriefAction
+      ? 'QUESTION_OR_CLARIFICATION'
+      : qe.intent === 'FEATURE_SUGGESTION'
+        ? 'FEATURE_SUGGESTION'
+        : qe.intent === 'IDEA_REFINEMENT'
+          ? 'IDEA_REFINEMENT'
+          : llmIntent;
   const nonAdditionIntents = new Set([
+    'FEATURE_SUGGESTION',
+    'IDEA_REFINEMENT',
     'FEATURE_REMOVAL',
     'FEATURE_REJECTION',
     'PLATFORM_REMOVAL',
@@ -396,16 +408,17 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
     'ACKNOWLEDGMENT_ONLY',
     'BUDGET_UPDATE',
     'TIMELINE_UPDATE',
+    'BRIEF_REQUEST',
   ]);
 
   const confirmedFacts = { ...base.confirmedFacts };
   if (llmData.extractedFacts && typeof llmData.extractedFacts === 'object') {
     const allowedLlmFactKeys = new Set();
-    if (ctx.lastQuestionKey && llmIntent === 'SLOT_ANSWER') {
+    if (ctx.lastQuestionKey && effectiveIntent === 'SLOT_ANSWER') {
       allowedLlmFactKeys.add(ctx.lastQuestionKey);
     }
-    if (llmIntent === 'BUDGET_UPDATE') allowedLlmFactKeys.add('budget');
-    if (llmIntent === 'TIMELINE_UPDATE') allowedLlmFactKeys.add('timeline');
+    if (effectiveIntent === 'BUDGET_UPDATE') allowedLlmFactKeys.add('budget');
+    if (effectiveIntent === 'TIMELINE_UPDATE') allowedLlmFactKeys.add('timeline');
 
     for (const [k, v] of Object.entries(llmData.extractedFacts)) {
       if (!allowedLlmFactKeys.has(k)) continue;
@@ -413,6 +426,11 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
       const val = v.trim();
       if (k === 'budget' && !looksLikeBudgetText(val)) continue;
       if (k === 'timeline' && !looksLikeTimelineText(val)) continue;
+      if (k === 'paymentMethods') {
+        const normalizedPayment = extractProactiveFacts(val, base.domain, {}).paymentMethods;
+        confirmedFacts[k] = normalizedPayment ?? val;
+        continue;
+      }
       confirmedFacts[k] = val;
     }
   }
@@ -438,7 +456,7 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
   const platforms = Array.from(platformSet);
 
   let additionalRequirements =
-    llmIntent && nonAdditionIntents.has(llmIntent)
+    effectiveIntent && nonAdditionIntents.has(effectiveIntent)
       ? [...(prev?.additionalRequirements ?? [])]
       : [...base.additionalRequirements];
 
@@ -457,7 +475,10 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
     }
   }
 
-  if (Array.isArray(llmData.addedFeatures) && (!llmIntent || !nonAdditionIntents.has(llmIntent))) {
+  if (
+    Array.isArray(llmData.addedFeatures) &&
+    (!effectiveIntent || !nonAdditionIntents.has(effectiveIntent))
+  ) {
     for (const rawAdd of llmData.addedFeatures) {
       if (typeof rawAdd !== 'string' || !rawAdd.trim()) continue;
       const feat = rawAdd.trim();

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { buildDeterministicBrief } from './geminiClient.js';
-import { matchesFeatureTarget } from './intentClassifier.js';
+import { isOffScopeBriefAction, matchesFeatureTarget } from './intentClassifier.js';
 import { reconcileMemoryWithLlm } from './questionEngine.js';
 
 const milestoneSchema = z.object({
@@ -78,44 +78,135 @@ function didScopeChange(prevMemory, nextMemory) {
   );
 }
 
-function normalizeBriefWithFallback(candidate, fallback, memory, ctx) {
+const NON_FEATURE_EXPANDING_INTENTS = new Set([
+  'FEATURE_SUGGESTION',
+  'IDEA_REFINEMENT',
+  'QUESTION_OR_CLARIFICATION',
+  'ACKNOWLEDGMENT_ONLY',
+  'BUDGET_UPDATE',
+  'TIMELINE_UPDATE',
+  'BRIEF_REQUEST',
+  'FEATURE_REMOVAL',
+  'FEATURE_REJECTION',
+  'PLATFORM_REMOVAL',
+]);
+
+function looksLikeRawChatDump(text, rawIdea = '') {
+  if (typeof text !== 'string' || !text.trim()) return true;
+  if (/\b(?:confirmed\s+scope|added\s+features)\s*:/i.test(text)) return true;
+  if (/\b(?:i\s+want\s+to\s+build|they\s+should\s+purchase|yes,\s+sizes\/colors)\b/i.test(text)) {
+    return true;
+  }
+  if ((text.match(/;/g) || []).length >= 2) return true;
+  const snippet = String(rawIdea || '').trim().slice(0, 48);
+  if (snippet.length >= 16 && text.includes(`"${snippet}`)) {
+    return true;
+  }
+  return false;
+}
+
+function normalizeBriefWithFallback(candidate, fallback, memory, ctx, effectiveIntent = null) {
   const excludedFeatures = memory.excludedFeatures ?? [];
   const isNotExcluded = (feat) => !excludedFeatures.some((ex) => matchesFeatureTarget(feat, ex));
+  const previousFeatures = Array.isArray(ctx?.previousBrief?.coreFeatures)
+    ? ctx.previousBrief.coreFeatures
+    : [];
+  const scopeChanged = didScopeChange(ctx?.previousMemory, memory);
 
   const parsed = briefSchema.safeParse(candidate);
   if (!parsed.success) {
+    const safeFallbackFeatures =
+      previousFeatures.length > 0 && effectiveIntent && NON_FEATURE_EXPANDING_INTENTS.has(effectiveIntent)
+        ? Array.from(new Set([...previousFeatures, ...(memory.additionalRequirements ?? [])]))
+            .filter(isNotExcluded)
+            .slice(0, 18)
+        : fallback.coreFeatures.filter(isNotExcluded);
     return {
       ...fallback,
       platforms: memory.platforms,
-      coreFeatures: fallback.coreFeatures.filter(isNotExcluded),
+      coreFeatures: safeFallbackFeatures.length > 0 ? safeFallbackFeatures : fallback.coreFeatures.filter(isNotExcluded),
     };
   }
 
-  const combinedFeatures = Array.from(
-    new Set([...parsed.data.coreFeatures, ...(memory.additionalRequirements ?? [])]),
-  )
-    .filter(isNotExcluded)
-    .slice(0, 18);
+  let combinedFeatures;
+  if (
+    previousFeatures.length > 0 &&
+    effectiveIntent &&
+    NON_FEATURE_EXPANDING_INTENTS.has(effectiveIntent)
+  ) {
+    const baseFeatures =
+      effectiveIntent === 'PLATFORM_REMOVAL' && !memory.platforms.includes('mobile_app')
+        ? previousFeatures.filter((f) => !/\bmobile\s*app\b/i.test(f))
+        : previousFeatures;
+    combinedFeatures = Array.from(
+      new Set([...baseFeatures, ...(memory.additionalRequirements ?? [])]),
+    )
+      .filter(isNotExcluded)
+      .slice(0, 18);
+  } else if (previousFeatures.length > 0 && effectiveIntent === 'FEATURE_ADDITION') {
+    const allowedAdditions = memory.additionalRequirements ?? [];
+    const filteredParsedFeatures = parsed.data.coreFeatures.filter(
+      (feat) =>
+        previousFeatures.some((prev) => matchesFeatureTarget(feat, prev)) ||
+        allowedAdditions.some((req) => matchesFeatureTarget(feat, req)),
+    );
+    combinedFeatures = Array.from(
+      new Set([
+        ...(filteredParsedFeatures.length > 0 ? filteredParsedFeatures : previousFeatures),
+        ...allowedAdditions,
+      ]),
+    )
+      .filter(isNotExcluded)
+      .slice(0, 18);
+  } else {
+    combinedFeatures = Array.from(
+      new Set([...parsed.data.coreFeatures, ...(memory.additionalRequirements ?? [])]),
+    )
+      .filter(isNotExcluded)
+      .slice(0, 18);
+  }
 
-  const scopeChanged = didScopeChange(ctx?.previousMemory, memory);
   const prevSummary = ctx?.previousBrief?.summary;
   const prevProblem = ctx?.previousBrief?.problemStatement;
+  const allowRefinementRewrite = effectiveIntent === 'IDEA_REFINEMENT';
+
+  const summaryCandidate = looksLikeRawChatDump(parsed.data.summary, ctx?.rawIdea)
+    ? fallback.summary
+    : parsed.data.summary;
+  const problemCandidate = looksLikeRawChatDump(parsed.data.problemStatement, ctx?.rawIdea)
+    ? fallback.problemStatement
+    : parsed.data.problemStatement;
 
   const summary =
-    scopeChanged && prevSummary && parsed.data.summary.trim() === prevSummary.trim()
-      ? fallback.summary
-      : parsed.data.summary;
+    !scopeChanged && !allowRefinementRewrite && prevSummary
+      ? prevSummary
+      : (scopeChanged || allowRefinementRewrite) &&
+          prevSummary &&
+          summaryCandidate.trim() === prevSummary.trim()
+        ? fallback.summary
+        : summaryCandidate;
 
   const problemStatement =
-    scopeChanged && prevProblem && parsed.data.problemStatement.trim() === prevProblem.trim()
-      ? fallback.problemStatement
-      : parsed.data.problemStatement;
+    !scopeChanged && !allowRefinementRewrite && prevProblem
+      ? prevProblem
+      : (scopeChanged || allowRefinementRewrite) &&
+          prevProblem &&
+          problemCandidate.trim() === prevProblem.trim()
+        ? fallback.problemStatement
+        : problemCandidate;
 
   const suggestedMilestones =
-    memory.platforms.includes('mobile_app') &&
-    parsed.data.suggestedMilestones.length < fallback.suggestedMilestones.length
-      ? fallback.suggestedMilestones
-      : parsed.data.suggestedMilestones;
+    !scopeChanged &&
+    Array.isArray(ctx?.previousBrief?.suggestedMilestones) &&
+    ctx.previousBrief.suggestedMilestones.length > 0
+      ? ctx.previousBrief.suggestedMilestones
+      : memory.platforms.includes('mobile_app') &&
+          parsed.data.suggestedMilestones.length < fallback.suggestedMilestones.length
+        ? fallback.suggestedMilestones
+        : parsed.data.suggestedMilestones;
+
+  const confirmedBudget = memory.confirmedFacts?.budget?.trim();
+  const confirmedTimeline = memory.confirmedFacts?.timeline?.trim();
 
   return {
     ...parsed.data,
@@ -124,6 +215,42 @@ function normalizeBriefWithFallback(candidate, fallback, memory, ctx) {
     platforms: memory.platforms,
     coreFeatures: combinedFeatures.length > 0 ? combinedFeatures : fallback.coreFeatures,
     suggestedMilestones,
+    estimatedBudgetRange: confirmedBudget || parsed.data.estimatedBudgetRange || fallback.estimatedBudgetRange,
+    estimatedTimeline: confirmedTimeline || parsed.data.estimatedTimeline || fallback.estimatedTimeline,
+  };
+}
+
+const DEFAULT_PROJECT_IDEA_QUICK_REPLIES = [
+  'Refine my project idea & summary.',
+  'Suggest optional features for v1.',
+  'Explain Milestone 2 deliverables.',
+];
+
+function sanitizeSuggestedQuestions(rawList, platforms, fallbackList, responseType) {
+  const filterOne = (q) =>
+    typeof q === 'string' &&
+    q.trim().length > 0 &&
+    !(platforms.includes('mobile_app') && /\bmobile\s*app\b/i.test(q)) &&
+    !isOffScopeBriefAction(q);
+
+  const filtered = (Array.isArray(rawList) ? rawList : []).filter(filterOne);
+  if (filtered.length > 0) return filtered;
+
+  const filteredFallback = (Array.isArray(fallbackList) ? fallbackList : []).filter(filterOne);
+  if (filteredFallback.length > 0) return filteredFallback;
+
+  return responseType === 'PROJECT_BRIEF' ? DEFAULT_PROJECT_IDEA_QUICK_REPLIES : [];
+}
+function resolveFallbackBrief(ctx, fallback, safeMemory) {
+  if (ctx?.previousBrief && !didScopeChange(ctx.previousMemory, safeMemory)) {
+    return {
+      ...ctx.previousBrief,
+      platforms: safeMemory.platforms,
+    };
+  }
+  return {
+    ...fallback.structuredBrief,
+    platforms: safeMemory.platforms,
   };
 }
 
@@ -134,12 +261,14 @@ export function validateOrchestrationOutput({ ctx, qe, rawLlm, fallback, provide
       responseType: qe.responseType,
       assistantReply: fallback.assistantReply,
       activeQuestionKey: qe.nextQuestionSlot?.key ?? null,
-      suggestedQuestions: fallback.suggestedQuestions,
+      suggestedQuestions: sanitizeSuggestedQuestions(
+        fallback.suggestedQuestions,
+        safeMemory.platforms,
+        DEFAULT_PROJECT_IDEA_QUICK_REPLIES,
+        qe.responseType,
+      ),
       projectMemory: safeMemory,
-      structuredBrief: {
-        ...fallback.structuredBrief,
-        platforms: safeMemory.platforms,
-      },
+      structuredBrief: resolveFallbackBrief(ctx, fallback, safeMemory),
       provider: fallback.provider,
     };
   }
@@ -152,15 +281,26 @@ export function validateOrchestrationOutput({ ctx, qe, rawLlm, fallback, provide
       responseType: qe.responseType,
       assistantReply: fallback.assistantReply,
       activeQuestionKey: qe.nextQuestionSlot?.key ?? null,
-      suggestedQuestions: fallback.suggestedQuestions,
+      suggestedQuestions: sanitizeSuggestedQuestions(
+        fallback.suggestedQuestions,
+        safeMemory.platforms,
+        DEFAULT_PROJECT_IDEA_QUICK_REPLIES,
+        qe.responseType,
+      ),
       projectMemory: safeMemory,
-      structuredBrief: {
-        ...fallback.structuredBrief,
-        platforms: safeMemory.platforms,
-      },
+      structuredBrief: resolveFallbackBrief(ctx, fallback, safeMemory),
       provider: 'verifylog-scoper',
     };
   }
+
+  const effectiveIntent =
+    qe.isOffScopeBriefAction
+      ? 'QUESTION_OR_CLARIFICATION'
+      : qe.intent === 'FEATURE_SUGGESTION'
+        ? 'FEATURE_SUGGESTION'
+        : qe.intent === 'IDEA_REFINEMENT'
+          ? 'IDEA_REFINEMENT'
+          : (parsed.data.intent ?? qe.intent ?? null);
 
   const reconciledMemory = reconcileMemoryWithLlm({
     ctx,
@@ -174,19 +314,18 @@ export function validateOrchestrationOutput({ ctx, qe, rawLlm, fallback, provide
     refreshedFallback,
     safeMemory,
     ctx,
-  );
-
-  const rawSuggested =
-    parsed.data.suggestedQuestions && parsed.data.suggestedQuestions.length > 0
-      ? parsed.data.suggestedQuestions
-      : fallback.suggestedQuestions;
-
-  const suggestedQuestions = rawSuggested.filter(
-    (q) => !(safeMemory.platforms.includes('mobile_app') && /\bmobile\s*app\b/i.test(q)),
+    effectiveIntent,
   );
 
   const activeQuestionKey = safeMemory.lastQuestionKey ?? qe.nextQuestionSlot?.key ?? null;
   const responseType = activeQuestionKey ? 'NEXT_QUESTION' : 'PROJECT_BRIEF';
+
+  const suggestedQuestions = sanitizeSuggestedQuestions(
+    parsed.data.suggestedQuestions,
+    safeMemory.platforms,
+    fallback.suggestedQuestions,
+    responseType,
+  );
 
   return {
     responseType,
