@@ -1,22 +1,153 @@
 const GREETING_OR_ACK_REGEX =
-  /^(?:ok|okay|k|kk|thanks|thank\s*you|thx|cool|great|good|nice|awesome|perfect|yes|yep|yeah|no|nope|done|fine|alright)[.!?\s]*$/i;
+  /^(?:ok|okay|k|kk|thanks|thank\s*you|thx|cool|great|good|nice|awesome|perfect|yes|yep|yeah|no|nope|done|fine|alright|sounds\s+good|looks\s+good)[.!?\s]*$/i;
+
+const REJECTION_OR_REMOVAL_REGEX =
+  /\b(don'?t\s+(?:need|want|include|add)|do\s+not\s+(?:need|want|include|add)|dont\s+(?:need|want|include|add)|no\s+need(?:\s+for)?|not\s+(?:needed|required|necessary|wanted)|no\s+thanks|skip(?:\s+(?:this|that|it))?|exclude|remove|drop|delete|without|leave\s+out|omit|cancel)\b/i;
+
+const EXPLICIT_REMOVAL_VERB_REGEX = /\b(remove|exclude|drop|delete|leave\s+out|omit)\b/i;
+
+const LEADING_NO_TARGET_REGEX = /^(?:no|nah|nope)\b[\s,.-]+(.+)$/i;
+
+const QUESTION_START_REGEX =
+  /^(?:what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|will|explain|tell\s+me|clarify)\b/i;
 
 const FEATURE_START_OR_CUE_REGEX =
-  /\b(one\s+more(\s+thing)?|want\s+(to\s+)?add|would\s+like\s+(to\s+)?add|also\s+add|also\s+need|also\s+want|i\s+need|need\s+(one|a|an|to)|add\s+(a|an|new|more|this)?|another\s+(thing|feature|option)|new\s+feature|additionally|after\s+(online\s+)?pay(ment)?|customer\s+(get|gets|receive|receives|can|should)|user\s+(get|gets|receive|receives|can|should)|send\s+(sms|email|whatsapp|otp|bill|receipt|invoice)|pdf|receipt|invoice|digital|whatsapp|sms|otp|notification|alert|coupon|discount|wishlist|review|rating|tracking|refund|return)\b/i;
+  /\b(one\s+more(\s+thing)?|want\s+(?:to\s+)?add|would\s+like\s+(?:to\s+)?add|also\s+add|also\s+need|also\s+want|i\s+need|need\s+(?:one|a|an|to)|add\s+(?:a|an|new|more|this)?|another\s+(?:thing|feature|option)|new\s+feature|additionally|after\s+(?:online\s+)?pay(?:ment)?|customer\s+(?:get|gets|receive|receives|can|should)|user\s+(?:get|gets|receive|receives|can|should)|send\s+(?:sms|email|whatsapp|otp|bill|receipt|invoice)|pdf|receipt|invoice|digital|whatsapp|sms|otp|notification|alert|coupon|discount|wishlist|review|rating|tracking|refund|return)\b/i;
+
+const WEBSITE_REGEX = /\b(web|website|web\s*app|portal|browser|online\s+shop|online\s+store|saas)\b/;
+const MOBILE_REGEX = /\b(mobile\s*app|ios|android|phone\s*app|apk|play\s*store|app\s*store|react\s*native|flutter|app\s+too)\b/;
+
+const NEGATED_WEBSITE_REGEX =
+  /\b(?:no|not|without|don'?t\s+(?:need|want)|do\s+not\s+(?:need|want)|dont\s+(?:need|want)|remove|drop|exclude|skip)\s+(?:a\s+|an\s+|the\s+)?(?:web|website|web\s*app|portal)\b/i;
+const NEGATED_MOBILE_REGEX =
+  /\b(?:no|not|without|don'?t\s+(?:need|want)|do\s+not\s+(?:need|want)|dont\s+(?:need|want)|remove|drop|exclude|skip)\s+(?:a\s+|an\s+|the\s+)?(?:mobile\s*app|ios|android|phone\s*app|app)\b/i;
+
+const MATCH_STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'that',
+  'this',
+  'from',
+  'into',
+  'your',
+  'our',
+  'have',
+  'need',
+  'want',
+  'dont',
+  'not',
+  'support',
+  'feature',
+  'features',
+  'option',
+  'options',
+  'system',
+  'workflow',
+  'module',
+  'tool',
+  'app',
+  'web',
+  'website',
+  'user',
+  'users',
+  'admin',
+]);
+
+export function extractMeaningfulTokens(text) {
+  if (typeof text !== 'string') return [];
+  return Array.from(
+    new Set(
+      text
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 3 && !MATCH_STOPWORDS.has(t)),
+    ),
+  );
+}
+
+export function matchesFeatureTarget(candidateText, targetText) {
+  if (typeof candidateText !== 'string' || typeof targetText !== 'string') return false;
+  const candidateNorm = candidateText.toLowerCase().trim();
+  const targetNorm = targetText.toLowerCase().trim();
+  if (!candidateNorm || !targetNorm) return false;
+  if (candidateNorm.includes(targetNorm) || targetNorm.includes(candidateNorm)) {
+    return true;
+  }
+
+  const targetTokens = extractMeaningfulTokens(targetNorm);
+  if (targetTokens.length === 0) return false;
+  const candidateTokens = new Set(extractMeaningfulTokens(candidateNorm));
+  const overlapCount = targetTokens.filter((t) => candidateTokens.has(t)).length;
+
+  if (targetTokens.length === 1) {
+    return overlapCount === 1;
+  }
+  return overlapCount >= 1 && (/\b(and|or|&|\/)\b/.test(targetNorm) || overlapCount >= 2);
+}
 
 export function detectPlatformsInText(text) {
   const lower = text.toLowerCase();
   const detected = [];
-  if (/\b(web|website|web\s*app|portal|browser|online\s+shop|online\s+store|saas)\b/.test(lower)) {
+  if (WEBSITE_REGEX.test(lower) && !NEGATED_WEBSITE_REGEX.test(lower)) {
     detected.push('website');
   }
-  if (/\b(mobile\s*app|ios|android|phone\s*app|apk|play\s*store|app\s*store|react\s*native|flutter|app\s+too)\b/.test(lower)) {
+  if (MOBILE_REGEX.test(lower) && !NEGATED_MOBILE_REGEX.test(lower)) {
     detected.push('mobile_app');
   }
   return detected;
 }
 
+export function detectRemovedPlatformsInText(text) {
+  const lower = text.toLowerCase();
+  const removed = [];
+  if (NEGATED_WEBSITE_REGEX.test(lower)) {
+    removed.push('website');
+  }
+  if (NEGATED_MOBILE_REGEX.test(lower)) {
+    removed.push('mobile_app');
+  }
+  return removed;
+}
+
+export function isRejectionOrRemoval(text, lastQuestionKey = null) {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (EXPLICIT_REMOVAL_VERB_REGEX.test(trimmed)) return true;
+
+  // Preserve valid negative slot answers like "No online payments needed in v1."
+  if (lastQuestionKey && !['budget', 'timeline'].includes(lastQuestionKey)) {
+    return false;
+  }
+
+  if (REJECTION_OR_REMOVAL_REGEX.test(trimmed)) return true;
+  if (lastQuestionKey === null && LEADING_NO_TARGET_REGEX.test(trimmed)) return true;
+  return false;
+}
+
+export function cleanRejectedTarget(text) {
+  const stripped = text
+    .trim()
+    .replace(/^(?:no|nah|nope|actually|sorry|hey)[,.\s]+/i, '')
+    .replace(/^(?:i|we)\s+/i, '')
+    .replace(
+      /^(?:don'?t|do\s+not|dont)\s+(?:need|want|include|add)\s+(?:any\s+|the\s+|a\s+|an\s+|that\s+|this\s+)?/i,
+      '',
+    )
+    .replace(
+      /^(?:no\s+need(?:\s+for)?|not\s+(?:needed|required|necessary|wanted)|skip|exclude|remove|drop|delete|without|leave\s+out|omit|cancel)\s+(?:any\s+|the\s+|a\s+|an\s+|that\s+|this\s+)?/i,
+      '',
+    )
+    .replace(/^(?:the|a|an|any)\s+/i, '')
+    .replace(/[.!?]+$/, '')
+    .trim();
+  return stripped.length >= 2 ? stripped : text.trim();
+}
+
 export function isExplicitFeatureAddition(text) {
+  if (isRejectionOrRemoval(text, null)) return false;
   return FEATURE_START_OR_CUE_REGEX.test(text.toLowerCase());
 }
 
@@ -145,58 +276,63 @@ export function classifyClientTurn({
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
   const proactiveFacts = extractProactiveFacts(trimmed, domain, existingFacts);
+  const removedPlatforms = detectRemovedPlatformsInText(trimmed);
+
+  const baseResult = {
+    detectedPlatforms: newlyAddedPlatforms,
+    removedPlatforms,
+    proactiveFacts,
+    cleanedFeature: null,
+    rejectedTarget: null,
+    extractedBudget: null,
+    extractedTimeline: null,
+  };
 
   if (isInitialTurn) {
     return {
+      ...baseResult,
       intent: 'INITIAL_IDEA',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
-      cleanedFeature: null,
       extractedBudget: proactiveFacts.budget ?? null,
       extractedTimeline: proactiveFacts.timeline ?? null,
     };
   }
 
-  if (/\b(generate\s+brief|show\s+brief|finalize\s+brief|ready\s+for\s+brief|create\s+brief|make\s+brief)\b/i.test(lower)) {
+  if (
+    /\b(generate\s+brief|show\s+brief|finalize\s+brief|ready\s+for\s+brief|create\s+brief|make\s+brief)\b/i.test(
+      lower,
+    )
+  ) {
     return {
+      ...baseResult,
       intent: 'BRIEF_REQUEST',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
-      cleanedFeature: null,
-      extractedBudget: null,
-      extractedTimeline: null,
     };
   }
 
   const isPurePlatformAddition =
     newlyAddedPlatforms.length > 0 &&
+    !isRejectionOrRemoval(trimmed, lastQuestionKey) &&
     trimmed.split(/\s+/).length <= 12 &&
     /\b(add|also|plus|want|include|need)\b/i.test(lower);
 
   if (isPurePlatformAddition) {
     return {
+      ...baseResult,
       intent: 'PLATFORM_ADDITION',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
-      cleanedFeature: null,
-      extractedBudget: null,
-      extractedTimeline: null,
     };
   }
 
   const explicitBudgetChange =
-    /\b(change|update|make|set|revise)\b.*\bbudget\b|\bbudget\b.*\b(is|to|around|under)\b/i.test(lower);
+    /\b(change|update|make|set|revise)\b.*\bbudget\b|\bbudget\b.*\b(is|to|around|under)\b/i.test(
+      lower,
+    );
   if (
     (explicitBudgetChange && looksLikeBudgetText(trimmed)) ||
     (lastQuestionKey === 'budget' && looksLikeBudgetText(trimmed))
   ) {
     return {
+      ...baseResult,
       intent: 'BUDGET_UPDATE',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
-      cleanedFeature: null,
       extractedBudget: proactiveFacts.budget ?? trimmed,
-      extractedTimeline: null,
     };
   }
 
@@ -209,23 +345,43 @@ export function classifyClientTurn({
     (lastQuestionKey === 'timeline' && looksLikeTimelineText(trimmed))
   ) {
     return {
+      ...baseResult,
       intent: 'TIMELINE_UPDATE',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
-      cleanedFeature: null,
-      extractedBudget: null,
       extractedTimeline: proactiveFacts.timeline ?? trimmed,
     };
   }
 
   if (GREETING_OR_ACK_REGEX.test(trimmed) && !lastQuestionKey) {
     return {
+      ...baseResult,
       intent: 'ACKNOWLEDGMENT_ONLY',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
-      cleanedFeature: null,
-      extractedBudget: null,
-      extractedTimeline: null,
+    };
+  }
+
+  if (removedPlatforms.length > 0 && isRejectionOrRemoval(trimmed, lastQuestionKey)) {
+    return {
+      ...baseResult,
+      intent: 'PLATFORM_REMOVAL',
+      rejectedTarget: cleanRejectedTarget(trimmed),
+    };
+  }
+
+  if (isRejectionOrRemoval(trimmed, lastQuestionKey)) {
+    return {
+      ...baseResult,
+      intent: 'FEATURE_REJECTION',
+      rejectedTarget: cleanRejectedTarget(trimmed),
+    };
+  }
+
+  if (
+    lastQuestionKey === null &&
+    (trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
+    !isExplicitFeatureAddition(trimmed)
+  ) {
+    return {
+      ...baseResult,
+      intent: 'QUESTION_OR_CLARIFICATION',
     };
   }
 
@@ -242,20 +398,15 @@ export function classifyClientTurn({
     postBriefSubstantiveMessage
   ) {
     return {
+      ...baseResult,
       intent: 'FEATURE_ADDITION',
-      detectedPlatforms: newlyAddedPlatforms,
-      proactiveFacts,
       cleanedFeature: cleanFeatureSentence(trimmed),
-      extractedBudget: null,
-      extractedTimeline: null,
     };
   }
 
   return {
+    ...baseResult,
     intent: 'SLOT_ANSWER',
-    detectedPlatforms: newlyAddedPlatforms,
-    proactiveFacts,
-    cleanedFeature: null,
     extractedBudget: proactiveFacts.budget ?? null,
     extractedTimeline: proactiveFacts.timeline ?? null,
   };

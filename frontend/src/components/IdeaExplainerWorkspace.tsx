@@ -829,17 +829,25 @@ export function IdeaExplainerWorkspace({
               {/* Interactive Quick Replies & Chat Composer */}
               <div className="border-t border-[#3B4063] bg-[#202338] p-4 space-y-3 shrink-0">
                 <div className="flex flex-wrap gap-2">
-                  {lastAssistantMessage?.suggestedQuestions.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      disabled={sendingMessage}
-                      onClick={() => sendChatMessage(prompt)}
-                      className="rounded-xl border border-[#454B73] bg-[#181B2C] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-xs font-medium text-[#E2E5FA] transition cursor-pointer disabled:opacity-50"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
+                  {lastAssistantMessage?.suggestedQuestions
+                    .filter(
+                      (prompt) =>
+                        !(
+                          !memory?.platforms?.includes('mobile_app') &&
+                          /^\s*(?:also\s+)?add\s+(?:a\s+)?mobile\s*app[.!?]*\s*$/i.test(prompt)
+                        ),
+                    )
+                    .map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        disabled={sendingMessage}
+                        onClick={() => sendChatMessage(prompt)}
+                        className="rounded-xl border border-[#454B73] bg-[#181B2C] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-xs font-medium text-[#E2E5FA] transition cursor-pointer disabled:opacity-50"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
                   {!memory?.platforms?.includes('mobile_app') && (
                     <button
                       type="button"
@@ -1200,6 +1208,20 @@ export function IdeaExplainerWorkspace({
                         {addedFeatures.map((req) => (
                           <div key={req} className="text-xs text-[#E3FFF0]">
                             + {req}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Excluded Features */}
+                    {(memory?.excludedFeatures?.length ?? 0) > 0 && (
+                      <div className="rounded-xl border border-[#EA5455]/35 bg-[#2A1D24] p-4 space-y-2">
+                        <div className="text-xs font-bold text-[#FF8585]">
+                          Excluded From Scope ({memory!.excludedFeatures!.length})
+                        </div>
+                        {memory!.excludedFeatures!.map((ex) => (
+                          <div key={ex} className="text-xs text-[#FFD7D7]">
+                            − {ex}
                           </div>
                         ))}
                       </div>

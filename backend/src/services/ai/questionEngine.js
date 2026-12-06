@@ -4,6 +4,7 @@ import {
   detectPlatformsInText,
   looksLikeBudgetText,
   looksLikeTimelineText,
+  matchesFeatureTarget,
 } from './intentClassifier.js';
 import {
   buildAdaptiveQuestionText,
@@ -176,9 +177,13 @@ export function runQuestionEngine(
 
   const platforms = Array.from(platformSet);
   const confirmedFacts = { ...(prev?.confirmedFacts ?? {}) };
-  const additionalRequirements = [...(prev?.additionalRequirements ?? [])];
+  let additionalRequirements = [...(prev?.additionalRequirements ?? [])];
+  let excludedFeatures = [...(prev?.excludedFeatures ?? [])];
   const newlyCapturedFacts = [];
   const newlyAddedFeatures = [];
+  const newlyRemovedFeatures = [];
+  const newlyExcludedFeatures = [];
+  const newlyRemovedPlatforms = [];
 
   const recordFact = (key, value, allowUpdate = false) => {
     const trimmed = value.trim();
@@ -213,7 +218,44 @@ export function runQuestionEngine(
     recordFact('budget', classification.extractedBudget, true);
   } else if (classification.intent === 'TIMELINE_UPDATE' && classification.extractedTimeline) {
     recordFact('timeline', classification.extractedTimeline, true);
+  } else if (classification.intent === 'PLATFORM_REMOVAL') {
+    for (const rp of classification.removedPlatforms) {
+      if (platformSet.has(rp)) {
+        platformSet.delete(rp);
+        newlyRemovedPlatforms.push(rp);
+        if (rp === 'mobile_app') {
+          delete confirmedFacts.mobilePlatforms;
+          delete confirmedFacts.mobileFeatures;
+        }
+      }
+      const label = rp === 'mobile_app' ? 'mobile app' : 'website';
+      if (!excludedFeatures.some((ex) => matchesFeatureTarget(ex, label))) {
+        excludedFeatures.push(label);
+        newlyExcludedFeatures.push(label);
+      }
+    }
+    if (platformSet.size === 0) {
+      platformSet.add('website');
+    }
+  } else if (classification.intent === 'FEATURE_REJECTION') {
+    const target = classification.rejectedTarget || latestTrimmed;
+    const kept = [];
+    for (const req of additionalRequirements) {
+      if (matchesFeatureTarget(req, target)) {
+        newlyRemovedFeatures.push(req);
+      } else {
+        kept.push(req);
+      }
+    }
+    additionalRequirements = kept;
+    if (target && !excludedFeatures.some((ex) => matchesFeatureTarget(ex, target))) {
+      excludedFeatures.push(target);
+      newlyExcludedFeatures.push(target);
+    }
   } else if (classification.intent === 'FEATURE_ADDITION' && classification.cleanedFeature) {
+    excludedFeatures = excludedFeatures.filter(
+      (ex) => !matchesFeatureTarget(classification.cleanedFeature, ex),
+    );
     if (!additionalRequirements.includes(classification.cleanedFeature)) {
       additionalRequirements.push(classification.cleanedFeature);
       newlyAddedFeatures.push(classification.cleanedFeature);
@@ -243,7 +285,8 @@ export function runQuestionEngine(
     confirmedFacts.targetUsers = 'Online shoppers & store admin';
   }
 
-  const slots = getSlotCatalog(domain, platforms);
+  const finalPlatforms = Array.from(platformSet);
+  const slots = getSlotCatalog(domain, finalPlatforms);
   const answeredKeys = slots.filter((s) => Boolean(confirmedFacts[s.key])).map((s) => s.key);
   const missingSlots = slots.filter((s) => !confirmedFacts[s.key]);
 
@@ -261,6 +304,12 @@ export function runQuestionEngine(
       scopeAdditions.push(note);
     }
   }
+  for (const ex of newlyExcludedFeatures) {
+    const note = `Excluded: ${ex}`;
+    if (!scopeAdditions.includes(note)) {
+      scopeAdditions.push(note);
+    }
+  }
 
   const clientRequestedBrief = classification.intent === 'BRIEF_REQUEST';
   const rawNextSlot =
@@ -268,9 +317,10 @@ export function runQuestionEngine(
 
   const baseMemory = {
     domain,
-    platforms,
+    platforms: finalPlatforms,
     confirmedFacts,
     additionalRequirements,
+    excludedFeatures,
     answeredKeys,
     missingKeys: missingSlots.map((s) => s.key),
     scopeAdditions,
@@ -317,8 +367,140 @@ export function runQuestionEngine(
     intent: classification.intent,
     newlyCapturedFacts,
     newlyAddedPlatforms,
+    newlyRemovedPlatforms,
     newlyAddedFeatures,
+    newlyRemovedFeatures,
+    newlyExcludedFeatures,
     clientRequestedBrief,
     weightedTurns: fullLearning.weightedTurns,
+  };
+}
+
+/**
+ * Reconciles deterministic slot state with semantic decisions from the LLM so AI understanding
+ * overrides accidental regex guesses (e.g. rejections, removals, or questions).
+ */
+export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
+  const prev = ctx.previousMemory;
+  const base = qe.updatedMemory;
+  if (!llmData || typeof llmData !== 'object') {
+    return base;
+  }
+
+  const llmIntent = typeof llmData.intent === 'string' ? llmData.intent : null;
+  const nonAdditionIntents = new Set([
+    'FEATURE_REMOVAL',
+    'FEATURE_REJECTION',
+    'PLATFORM_REMOVAL',
+    'QUESTION_OR_CLARIFICATION',
+    'ACKNOWLEDGMENT_ONLY',
+    'BUDGET_UPDATE',
+    'TIMELINE_UPDATE',
+  ]);
+
+  const confirmedFacts = { ...base.confirmedFacts };
+  if (llmData.extractedFacts && typeof llmData.extractedFacts === 'object') {
+    const allowedLlmFactKeys = new Set();
+    if (ctx.lastQuestionKey && llmIntent === 'SLOT_ANSWER') {
+      allowedLlmFactKeys.add(ctx.lastQuestionKey);
+    }
+    if (llmIntent === 'BUDGET_UPDATE') allowedLlmFactKeys.add('budget');
+    if (llmIntent === 'TIMELINE_UPDATE') allowedLlmFactKeys.add('timeline');
+
+    for (const [k, v] of Object.entries(llmData.extractedFacts)) {
+      if (!allowedLlmFactKeys.has(k)) continue;
+      if (typeof v !== 'string' || !v.trim()) continue;
+      const val = v.trim();
+      if (k === 'budget' && !looksLikeBudgetText(val)) continue;
+      if (k === 'timeline' && !looksLikeTimelineText(val)) continue;
+      confirmedFacts[k] = val;
+    }
+  }
+
+  const platformSet = new Set(base.platforms);
+  if (Array.isArray(llmData.detectedPlatforms)) {
+    for (const p of llmData.detectedPlatforms) {
+      if (p === 'website' || p === 'mobile_app') platformSet.add(p);
+    }
+  }
+  if (Array.isArray(llmData.removedPlatforms)) {
+    for (const rp of llmData.removedPlatforms) {
+      platformSet.delete(rp);
+      if (rp === 'mobile_app') {
+        delete confirmedFacts.mobilePlatforms;
+        delete confirmedFacts.mobileFeatures;
+      }
+    }
+  }
+  if (platformSet.size === 0) {
+    platformSet.add('website');
+  }
+  const platforms = Array.from(platformSet);
+
+  let additionalRequirements =
+    llmIntent && nonAdditionIntents.has(llmIntent)
+      ? [...(prev?.additionalRequirements ?? [])]
+      : [...base.additionalRequirements];
+
+  let excludedFeatures = [...(base.excludedFeatures ?? [])];
+
+  if (Array.isArray(llmData.removedFeatures)) {
+    for (const rawRem of llmData.removedFeatures) {
+      if (typeof rawRem !== 'string' || !rawRem.trim()) continue;
+      const rem = rawRem.trim();
+      additionalRequirements = additionalRequirements.filter(
+        (req) => !matchesFeatureTarget(req, rem),
+      );
+      if (!excludedFeatures.some((ex) => matchesFeatureTarget(ex, rem))) {
+        excludedFeatures.push(rem);
+      }
+    }
+  }
+
+  if (Array.isArray(llmData.addedFeatures) && (!llmIntent || !nonAdditionIntents.has(llmIntent))) {
+    for (const rawAdd of llmData.addedFeatures) {
+      if (typeof rawAdd !== 'string' || !rawAdd.trim()) continue;
+      const feat = rawAdd.trim();
+      excludedFeatures = excludedFeatures.filter((ex) => !matchesFeatureTarget(feat, ex));
+      const alreadyCovered = additionalRequirements.some((req) => matchesFeatureTarget(req, feat));
+      if (!alreadyCovered) {
+        additionalRequirements.push(feat);
+      }
+    }
+  }
+
+  const slots = getSlotCatalog(base.domain, platforms);
+  const answeredKeys = slots.filter((s) => Boolean(confirmedFacts[s.key])).map((s) => s.key);
+  const missingSlots = slots.filter((s) => !confirmedFacts[s.key]);
+  const nextKey = qe.clientRequestedBrief || missingSlots.length === 0 ? null : missingSlots[0].key;
+
+  const updatedBase = {
+    ...base,
+    platforms,
+    confirmedFacts,
+    additionalRequirements,
+    excludedFeatures,
+    answeredKeys,
+    missingKeys: missingSlots.map((s) => s.key),
+    lastQuestionKey: nextKey,
+  };
+
+  const fullLearning = computeDynamicLearningState({
+    history: ctx.history,
+    latestUserMessage: ctx.latestUserMessage,
+    memory: updatedBase,
+    clientLearningProfile: ctx.clientLearningProfile,
+  });
+
+  return {
+    ...updatedBase,
+    learningState: {
+      turnCount: fullLearning.turnCount,
+      intelligenceScore: fullLearning.intelligenceScore,
+      communicationStyle: fullLearning.communicationStyle,
+      inferredPriorities: fullLearning.inferredPriorities,
+      proactiveRecommendations: fullLearning.proactiveRecommendations,
+      pastSessionsLearned: fullLearning.pastSessionsLearned,
+    },
   };
 }

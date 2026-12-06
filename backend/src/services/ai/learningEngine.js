@@ -1,4 +1,5 @@
 import { prisma } from '../../lib/prisma.js';
+import { matchesFeatureTarget } from './intentClassifier.js';
 
 const PRIORITY_SIGNALS = [
   { key: 'speed-to-launch', pattern: /\b(asap|fast|quick|urgent|mvp|\b[1-5]\s*weeks?\b)\b/i },
@@ -198,12 +199,17 @@ export function computeDynamicLearningState({
     }
   }
 
+  const excludedFeatures = Array.isArray(memory.excludedFeatures) ? memory.excludedFeatures : [];
+  const filteredSuggestions = suggestions.filter(
+    (s) => !excludedFeatures.some((ex) => matchesFeatureTarget(s, ex)),
+  );
+
   return {
     turnCount: totalTurns,
     intelligenceScore,
     communicationStyle,
     inferredPriorities,
-    proactiveRecommendations: Array.from(new Set(suggestions)).slice(0, 3),
+    proactiveRecommendations: Array.from(new Set(filteredSuggestions)).slice(0, 3),
     weightedTurns,
     pastSessionsLearned: pastCount,
   };

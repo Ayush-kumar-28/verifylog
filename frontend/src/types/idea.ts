@@ -31,6 +31,7 @@ export interface ProjectMemory {
   platforms: string[];
   confirmedFacts: Record<string, string>;
   additionalRequirements?: string[];
+  excludedFeatures?: string[];
   answeredKeys: string[];
   missingKeys: string[];
   scopeAdditions: string[];

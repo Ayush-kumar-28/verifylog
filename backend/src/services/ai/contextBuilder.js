@@ -94,6 +94,7 @@ function normalizeMemory(raw) {
     Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim().length > 0) : [];
 
   const additionalRequirements = toArr(raw.additionalRequirements);
+  const excludedFeatures = toArr(raw.excludedFeatures);
   const confirmedFacts = {};
   if (raw.confirmedFacts && typeof raw.confirmedFacts === 'object') {
     for (const [k, v] of Object.entries(raw.confirmedFacts)) {
@@ -117,6 +118,7 @@ function normalizeMemory(raw) {
     platforms: toArr(raw.platforms),
     confirmedFacts,
     additionalRequirements,
+    excludedFeatures,
     answeredKeys: toArr(raw.answeredKeys).filter((k) => Boolean(confirmedFacts[k])),
     missingKeys: toArr(raw.missingKeys),
     scopeAdditions: toArr(raw.scopeAdditions),
