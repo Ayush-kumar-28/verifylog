@@ -7,7 +7,7 @@ const router = Router();
 
 router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res, next) => {
   try {
-    const userId = req.user!.id;
+    const userId = req.user.id;
     const [profile, recentAuditLogs] = await Promise.all([
       prisma.clientProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -36,7 +36,7 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
 
 router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (req, res, next) => {
   try {
-    const userId = req.user!.id;
+    const userId = req.user.id;
     const [profile, recentAuditLogs] = await Promise.all([
       prisma.freelancerProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({

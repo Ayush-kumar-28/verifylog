@@ -39,8 +39,8 @@ const freelancerProfileSchema = z.object({
 
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const userId = req.user!.id;
-    const role = req.user!.primaryRole;
+    const userId = req.user.id;
+    const role = req.user.primaryRole;
 
     if (!role) {
       res.status(400).json({ error: 'Select a role before accessing profile details' });
@@ -66,7 +66,7 @@ router.put('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = req.user.id;
     const data = parsed.data;
 
     const profile = await prisma.clientProfile.upsert({
@@ -119,7 +119,7 @@ router.put('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       return;
     }
 
-    const userId = req.user!.id;
+    const userId = req.user.id;
     const data = parsed.data;
 
     const profile = await prisma.freelancerProfile.upsert({

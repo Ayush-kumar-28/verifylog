@@ -23,16 +23,7 @@ const selectRoleSchema = z.object({
   role: z.enum(['CLIENT', 'FREELANCER']),
 });
 
-function formatUserResponse(user: {
-  id: string;
-  email: string;
-  fullName: string;
-  primaryRole: RoleType | null;
-  createdAt: Date;
-  roles?: { role: RoleType }[];
-  clientProfile?: { isCompleted: boolean } | null;
-  freelancerProfile?: { isCompleted: boolean } | null;
-}) {
+function formatUserResponse(user) {
   const isProfileCompleted =
     user.primaryRole === RoleType.CLIENT
       ? Boolean(user.clientProfile?.isCompleted)
@@ -141,8 +132,8 @@ router.post('/role', requireAuth, async (req, res, next) => {
       return;
     }
 
-    const userId = req.user!.id;
-    const selectedRole = parsed.data.role as RoleType;
+    const userId = req.user.id;
+    const selectedRole = parsed.data.role;
 
     const existingUser = await prisma.user.findUnique({
       where: { id: userId },
@@ -199,7 +190,7 @@ router.post('/role', requireAuth, async (req, res, next) => {
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
-      where: { id: req.user!.id },
+      where: { id: req.user.id },
       include: {
         roles: true,
         clientProfile: true,

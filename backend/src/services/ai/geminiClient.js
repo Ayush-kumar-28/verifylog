@@ -1,25 +1,10 @@
 import { env } from '../../config/env.js';
-import type { QuestionEngineOutput } from './questionEngine.js';
-import type {
-  IdeaMilestoneDraft,
-  OrchestrationContext,
-  ProjectMemory,
-  StructuredIdeaBrief,
-} from './types.js';
-
-export interface LlmProposal {
-  assistantReply: string;
-  suggestedQuestions: string[];
-  structuredBrief: StructuredIdeaBrief;
-  extractedFacts: Record<string, string>;
-  detectedPlatforms: string[];
-  provider: string;
-}
 
 const GEMINI_SYSTEM_PROMPT = `You are VerifyLog AI Idea Explainer — a calm, structured product scoping assistant.
 
 You work inside a stateful orchestration loop:
-- You receive Context (conversation history, client profile, knowledge templates) and Project Memory (confirmedFacts, platforms, answeredKeys, missingKeys).
+- You receive Context (weighted conversation history, client profile, past client learning profile, knowledge templates) and Project Memory (confirmedFacts, platforms, answeredKeys, missingKeys, learningState).
+- Adapt to the client's communicationStyle ("concise", "balanced", or "detailed") and prioritize their weighted recent priorities (inferredPriorities) so every response gets sharper and more helpful across turns.
 - Clients may write in simple, informal, or shorthand English (e.g., "after payment customer receive digital", "need sms alert", "change budget 5000", "direct buy"). Always understand the underlying intent accurately without requiring formal grammar.
 - NEVER re-ask a question whose key is already in confirmedFacts.
 - If the client adds a new feature or platform at ANY stage — including after the brief, budget, and timeline are finalized — classify it properly: place new features in coreFeatures (NOT in budget/timeline), update budget/timeline ONLY when they actually mention budget/timeline, and RETAIN all prior confirmedFacts.
@@ -55,7 +40,7 @@ Respond ONLY with valid JSON matching this schema:
   }
 }`;
 
-function extractJsonObject(raw: string): Record<string, unknown> | null {
+function extractJsonObject(raw) {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   const candidate = fenced ? fenced[1].trim() : trimmed;
@@ -63,22 +48,19 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   const last = candidate.lastIndexOf('}');
   if (first === -1 || last <= first) return null;
   try {
-    return JSON.parse(candidate.slice(first, last + 1)) as Record<string, unknown>;
+    return JSON.parse(candidate.slice(first, last + 1));
   } catch {
     return null;
   }
 }
 
-export function buildDeterministicBrief(
-  ctx: OrchestrationContext,
-  memory: ProjectMemory,
-): StructuredIdeaBrief {
+export function buildDeterministicBrief(ctx, memory) {
   const facts = memory.confirmedFacts;
   const hasWeb = memory.platforms.includes('website');
   const hasMobile = memory.platforms.includes('mobile_app');
   const domain = memory.domain;
 
-  const features = new Set<string>();
+  const features = new Set();
   if (domain === 'ecommerce') {
     features.add('Storefront product catalog with search, categories, and product details');
     if (facts.purchaseFlow?.toLowerCase().includes('browse')) {
@@ -117,7 +99,7 @@ export function buildDeterministicBrief(
     features.add(extraReq);
   }
 
-  const skills = new Set<string>(['TypeScript', 'React', 'Node.js', 'PostgreSQL']);
+  const skills = new Set(['TypeScript', 'React', 'Node.js', 'PostgreSQL']);
   for (const tpl of ctx.templates) {
     for (const s of tpl.recommendedSkills) skills.add(s);
   }
@@ -129,7 +111,7 @@ export function buildDeterministicBrief(
     skills.add('Payment Gateway & Webhooks');
   }
 
-  const targetUsers: string[] = [];
+  const targetUsers = [];
   if (facts.targetUsers) {
     targetUsers.push(facts.targetUsers);
   } else if (domain === 'ecommerce') {
@@ -138,7 +120,7 @@ export function buildDeterministicBrief(
     targetUsers.push('End Users / Customers', 'Platform Admin');
   }
 
-  const milestones: IdeaMilestoneDraft[] = [
+  const milestones = [
     {
       title: 'Milestone 1: UX Flows, Database Schema & Authentication',
       deliverables: [
@@ -155,7 +137,9 @@ export function buildDeterministicBrief(
       title: hasWeb
         ? 'Milestone 2: Core Website Workflows & Payment Integration'
         : 'Milestone 2: Core Product Engine & Workflows',
-      deliverables: Array.from(features).slice(0, 4),
+      deliverables: Array.from(
+        new Set([...Array.from(features).slice(0, 4), ...memory.additionalRequirements]),
+      ).slice(0, 8),
       acceptanceCriteria: [
         facts.paymentMethods
           ? `Sandbox transactions verified for ${facts.paymentMethods}`
@@ -226,7 +210,7 @@ export function buildDeterministicBrief(
       `Build a reliable ${platformSummary.toLowerCase()} solution for: ${ctx.rawIdea.trim().slice(0, 200)}`,
     platforms: memory.platforms,
     targetUsers,
-    coreFeatures: Array.from(features).slice(0, 10),
+    coreFeatures: Array.from(features).slice(0, 18),
     recommendedSkills: Array.from(skills).slice(0, 7),
     suggestedMilestones: milestones,
     estimatedBudgetRange:
@@ -241,10 +225,7 @@ export function buildDeterministicBrief(
   };
 }
 
-function buildLocalConversationalReply(
-  ctx: OrchestrationContext,
-  qe: QuestionEngineOutput,
-): LlmProposal {
+function buildLocalConversationalReply(ctx, qe) {
   const brief = buildDeterministicBrief(ctx, qe.updatedMemory);
   const isInitialTurn = ctx.history.length === 0;
 
@@ -274,21 +255,28 @@ function buildLocalConversationalReply(
   }
 
   let assistantReply = acknowledgment;
-  let suggestedQuestions: string[] = [];
+  let suggestedQuestions = [];
 
   if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
     assistantReply = `${acknowledgment} ${qe.nextQuestionSlot.question}`;
     suggestedQuestions = qe.nextQuestionSlot.quickReplies;
   } else {
+    const topRec = qe.updatedMemory.learningState?.proactiveRecommendations?.[0];
     assistantReply = [
       `${acknowledgment} Your **Project Brief** is now ready on the right (${brief.clarityScore}% clarity).`,
       `It covers ${qe.updatedMemory.platforms.map((p) => (p === 'mobile_app' ? 'Mobile App' : 'Website')).join(' + ')}, ${brief.suggestedMilestones.length} verifiable milestones, and an estimated ${brief.estimatedTimeline} timeline.`,
-      `You can **Approve Brief** when you're happy with it, or tell me any changes or new features (like adding a mobile app or extra integrations) anytime.`,
-    ].join('\n\n');
+      topRec
+        ? `Based on your workflow, you may also want to consider: **${topRec}**.`
+        : '',
+      `You can **Approve Brief** when you're happy with it, or tell me any changes or new features anytime.`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     suggestedQuestions = [
+      ...(topRec ? [`Add: ${topRec}`] : []),
       'Also add a mobile app.',
       'Adjust the timeline or budget estimate.',
-    ];
+    ].slice(0, 3);
   }
 
   return {
@@ -301,7 +289,7 @@ function buildLocalConversationalReply(
   };
 }
 
-async function callGeminiApi(promptPayload: string): Promise<Record<string, unknown> | null> {
+async function callGeminiApi(promptPayload) {
   if (!env.geminiApiKey) return null;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
   const res = await fetch(endpoint, {
@@ -321,13 +309,11 @@ async function callGeminiApi(promptPayload: string): Promise<Record<string, unkn
   if (!res.ok) {
     throw new Error(`Gemini API HTTP ${res.status}`);
   }
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
+  const data = await res.json();
   return extractJsonObject(data.candidates?.[0]?.content?.parts?.[0]?.text ?? '');
 }
 
-async function callOpenAiApi(promptPayload: string): Promise<Record<string, unknown> | null> {
+async function callOpenAiApi(promptPayload) {
   if (!env.openaiApiKey) return null;
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -350,16 +336,11 @@ async function callOpenAiApi(promptPayload: string): Promise<Record<string, unkn
   if (!res.ok) {
     throw new Error(`OpenAI API HTTP ${res.status}`);
   }
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
+  const data = await res.json();
   return extractJsonObject(data.choices?.[0]?.message?.content ?? '');
 }
 
-export async function invokeGeminiScoper(
-  ctx: OrchestrationContext,
-  qe: QuestionEngineOutput,
-): Promise<{ rawLlm: Record<string, unknown> | null; fallback: LlmProposal; provider: string }> {
+export async function invokeGeminiScoper(ctx, qe) {
   const fallback = buildLocalConversationalReply(ctx, qe);
 
   if (!env.geminiApiKey && !env.openaiApiKey) {
@@ -381,6 +362,9 @@ export async function invokeGeminiScoper(
           }
         : null,
       projectMemory: qe.updatedMemory,
+      learningState: qe.updatedMemory.learningState,
+      weightedConversationTurns: qe.weightedTurns,
+      clientLearningProfile: ctx.clientLearningProfile,
       newlyCapturedFacts: qe.newlyCapturedFacts,
       newlyAddedPlatforms: qe.newlyAddedPlatforms,
       knowledgeTemplates: ctx.templates,

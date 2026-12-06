@@ -1,15 +1,7 @@
-import type {
-  ClientContext,
-  IdeaChatTurn,
-  KnowledgeTemplate,
-  OrchestrationContext,
-  ProjectDomain,
-  ProjectMemory,
-  StructuredIdeaBrief,
-} from './types.js';
 import { looksLikeBudgetText, looksLikeTimelineText } from './intentClassifier.js';
+import { loadClientLearningProfile } from './learningEngine.js';
 
-const DOMAIN_TEMPLATES: KnowledgeTemplate[] = [
+const DOMAIN_TEMPLATES = [
   {
     id: 'tpl-ecommerce-v1',
     domain: 'ecommerce',
@@ -58,7 +50,7 @@ const DOMAIN_TEMPLATES: KnowledgeTemplate[] = [
   },
 ];
 
-export function detectDomain(text: string, category?: string | null): ProjectDomain {
+export function detectDomain(text, category) {
   const combined = `${category ?? ''} ${text}`.toLowerCase();
   if (
     /\b(shop|shopping|store|ecommerce|e-commerce|clothing|apparel|fashion|retail|cart|checkout|products?|catalog)\b/.test(
@@ -85,10 +77,7 @@ export function detectDomain(text: string, category?: string | null): ProjectDom
 /**
  * Retrieval hook designed for future pgvector semantic search over project templates and scoping knowledge.
  */
-export async function retrieveKnowledgeTemplates(
-  queryText: string,
-  domain: ProjectDomain,
-): Promise<KnowledgeTemplate[]> {
+export async function retrieveKnowledgeTemplates(queryText, domain) {
   const exact = DOMAIN_TEMPLATES.filter((t) => t.domain === domain);
   if (exact.length > 0) return exact;
 
@@ -99,19 +88,17 @@ export async function retrieveKnowledgeTemplates(
   return keywordMatch ? [keywordMatch] : [DOMAIN_TEMPLATES[1]];
 }
 
-function normalizeMemory(raw: unknown): ProjectMemory | null {
+function normalizeMemory(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  const toArr = (v: unknown) =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : [];
+  const toArr = (v) =>
+    Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim().length > 0) : [];
 
-  const additionalRequirements = toArr(obj.additionalRequirements);
-  const confirmedFacts: Record<string, string> = {};
-  if (obj.confirmedFacts && typeof obj.confirmedFacts === 'object') {
-    for (const [k, v] of Object.entries(obj.confirmedFacts as Record<string, unknown>)) {
+  const additionalRequirements = toArr(raw.additionalRequirements);
+  const confirmedFacts = {};
+  if (raw.confirmedFacts && typeof raw.confirmedFacts === 'object') {
+    for (const [k, v] of Object.entries(raw.confirmedFacts)) {
       if (typeof v === 'string' && v.trim()) {
         const val = v.trim();
-        // Repair previously misclassified feature additions stored in budget/timeline
         if (k === 'budget' && !looksLikeBudgetText(val)) {
           if (!additionalRequirements.includes(val)) additionalRequirements.push(val);
           continue;
@@ -126,51 +113,63 @@ function normalizeMemory(raw: unknown): ProjectMemory | null {
   }
 
   return {
-    domain: (typeof obj.domain === 'string' ? obj.domain : 'general') as ProjectDomain,
-    platforms: toArr(obj.platforms),
+    domain: typeof raw.domain === 'string' ? raw.domain : 'general',
+    platforms: toArr(raw.platforms),
     confirmedFacts,
     additionalRequirements,
-    answeredKeys: toArr(obj.answeredKeys).filter((k) => Boolean(confirmedFacts[k])),
-    missingKeys: toArr(obj.missingKeys),
-    scopeAdditions: toArr(obj.scopeAdditions),
-    lastQuestionKey: typeof obj.lastQuestionKey === 'string' ? obj.lastQuestionKey : null,
+    answeredKeys: toArr(raw.answeredKeys).filter((k) => Boolean(confirmedFacts[k])),
+    missingKeys: toArr(raw.missingKeys),
+    scopeAdditions: toArr(raw.scopeAdditions),
+    lastQuestionKey: typeof raw.lastQuestionKey === 'string' ? raw.lastQuestionKey : null,
+    learningState:
+      raw.learningState && typeof raw.learningState === 'object' ? raw.learningState : null,
   };
 }
 
-export async function buildOrchestrationContext(params: {
-  title: string;
-  rawIdea: string;
-  category?: string | null;
-  budgetHint?: string | null;
-  timelineHint?: string | null;
-  client: ClientContext;
-  history: IdeaChatTurn[];
-  latestUserMessage: string;
-  previousMemoryRaw: unknown;
-  previousBriefRaw: unknown;
-  lastQuestionKey: string | null;
-}): Promise<OrchestrationContext> {
-  const previousMemory = normalizeMemory(params.previousMemoryRaw);
+export async function buildOrchestrationContext({
+  sessionId = null,
+  clientUserId = null,
+  title,
+  rawIdea,
+  category,
+  budgetHint,
+  timelineHint,
+  client,
+  history,
+  latestUserMessage,
+  previousMemoryRaw,
+  previousBriefRaw,
+  lastQuestionKey,
+}) {
+  const previousMemory = normalizeMemory(previousMemoryRaw);
   const allText = [
-    params.rawIdea,
-    ...params.history.map((h) => h.content),
-    params.latestUserMessage,
+    rawIdea,
+    ...history.map((h) => h.content),
+    latestUserMessage,
   ].join('\n');
-  const domain = previousMemory?.domain ?? detectDomain(allText, params.category);
-  const templates = await retrieveKnowledgeTemplates(allText, domain);
+  const domain = previousMemory?.domain ?? detectDomain(allText, category);
+  const [templates, clientLearningProfile] = await Promise.all([
+    retrieveKnowledgeTemplates(allText, domain),
+    loadClientLearningProfile({
+      clientUserId,
+      domain,
+      currentSessionId: sessionId,
+    }),
+  ]);
 
   return {
-    title: params.title,
-    rawIdea: params.rawIdea,
-    category: params.category ?? null,
-    budgetHint: params.budgetHint ?? null,
-    timelineHint: params.timelineHint ?? null,
-    client: params.client,
-    history: params.history,
-    latestUserMessage: params.latestUserMessage,
+    title,
+    rawIdea,
+    category: category ?? null,
+    budgetHint: budgetHint ?? null,
+    timelineHint: timelineHint ?? null,
+    client,
+    history,
+    latestUserMessage,
     previousMemory,
-    previousBrief: (params.previousBriefRaw as StructuredIdeaBrief | null) ?? null,
-    lastQuestionKey: params.lastQuestionKey ?? previousMemory?.lastQuestionKey ?? null,
+    previousBrief: previousBriefRaw ?? null,
+    lastQuestionKey: lastQuestionKey ?? previousMemory?.lastQuestionKey ?? null,
     templates,
+    clientLearningProfile,
   };
 }

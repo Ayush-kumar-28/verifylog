@@ -8,7 +8,7 @@ async function runVerification() {
 
   const app = createApp();
   const server = http.createServer(app);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
   const address = server.address();
   if (!address || typeof address === 'string') {
@@ -21,13 +21,11 @@ async function runVerification() {
   const freelancerEmail = `verify-freelancer-${suffix}@verifiedlog.test`;
 
   try {
-    // 1. Health check
     const healthRes = await fetch(`${baseUrl}/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.status, 'ok');
 
-    // 2. Client signup & validation
     const badReg = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -49,7 +47,6 @@ async function runVerification() {
     assert.ok(clientData.token);
     assert.equal(clientData.user.primaryRole, null);
 
-    // 3. Single-role selection & v1 immutability
     const roleRes = await fetch(`${baseUrl}/auth/role`, {
       method: 'POST',
       headers: {
@@ -72,13 +69,11 @@ async function runVerification() {
     });
     assert.equal(secondRoleRes.status, 409);
 
-    // 4. RBAC check: client cannot call freelancer endpoints
     const forbiddenDash = await fetch(`${baseUrl}/dashboard/freelancer`, {
       headers: { Authorization: `Bearer ${clientData.token}` },
     });
     assert.equal(forbiddenDash.status, 403);
 
-    // 5. Client profile completion & dashboard
     const clientProfRes = await fetch(`${baseUrl}/profiles/client`, {
       method: 'PUT',
       headers: {
@@ -105,7 +100,6 @@ async function runVerification() {
     assert.equal(clientDash.profileCompleted, true);
     assert.ok(clientDash.recentActivity.length >= 3);
 
-    // 6. Freelancer signup, login, role, profile, RBAC, and dashboard
     const freeReg = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

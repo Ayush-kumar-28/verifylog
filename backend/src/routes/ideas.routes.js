@@ -2,9 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   IdeaMessageRole,
-  IdeaResponseType,
   IdeaStatus,
-  Prisma,
   RoleType,
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
@@ -33,7 +31,7 @@ const updateIdeaSchema = z.object({
   timelineHint: z.string().trim().max(80).optional().nullable(),
 });
 
-function deriveTitle(rawIdea: string, providedTitle?: string): string {
+function deriveTitle(rawIdea, providedTitle) {
   const cleaned = providedTitle?.trim();
   if (cleaned) return cleaned;
   const firstLine = rawIdea.split(/[\n.!?]/)[0]?.trim() || rawIdea.trim();
@@ -45,11 +43,11 @@ router.use(requireAuth, requireRole(RoleType.CLIENT));
 
 router.get('/', async (req, res, next) => {
   try {
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const statusParam = typeof req.query.status === 'string' ? req.query.status : undefined;
     const validStatus =
-      statusParam && Object.values(IdeaStatus).includes(statusParam as IdeaStatus)
-        ? (statusParam as IdeaStatus)
+      statusParam && Object.values(IdeaStatus).includes(statusParam)
+        ? statusParam
         : undefined;
 
     const sessions = await prisma.ideaSession.findMany({
@@ -80,7 +78,7 @@ router.post('/', async (req, res, next) => {
       return;
     }
 
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const { rawIdea, category, budgetHint, timelineHint } = parsed.data;
     const title = deriveTitle(rawIdea, parsed.data.title);
 
@@ -89,6 +87,7 @@ router.post('/', async (req, res, next) => {
     });
 
     const turnResult = await orchestrateIdeaTurn({
+      clientUserId,
       title,
       rawIdea,
       category: category || null,
@@ -100,7 +99,7 @@ router.post('/', async (req, res, next) => {
       history: [],
       latestUserMessage: rawIdea,
       client: {
-        fullName: req.user!.fullName,
+        fullName: req.user.fullName,
         companyName: clientProfile?.companyName,
         industry: clientProfile?.industry,
         preferredBudgetRange: clientProfile?.preferredBudgetRange,
@@ -122,8 +121,8 @@ router.post('/', async (req, res, next) => {
           budgetHint: budgetHint || null,
           timelineHint: timelineHint || null,
           status: initialStatus,
-          projectMemory: turnResult.projectMemory as unknown as Prisma.InputJsonValue,
-          structuredBrief: turnResult.structuredBrief as unknown as Prisma.InputJsonValue,
+          projectMemory: turnResult.projectMemory,
+          structuredBrief: turnResult.structuredBrief,
           lastQuestionKey: turnResult.activeQuestionKey,
           aiProvider: turnResult.provider,
         },
@@ -142,11 +141,11 @@ router.post('/', async (req, res, next) => {
           sessionId: created.id,
           role: IdeaMessageRole.ASSISTANT,
           content: turnResult.assistantReply,
-          responseType: turnResult.responseType as IdeaResponseType,
+          responseType: turnResult.responseType,
           questionKey: turnResult.activeQuestionKey,
           suggestedQuestions: turnResult.suggestedQuestions,
-          memorySnapshot: turnResult.projectMemory as unknown as Prisma.InputJsonValue,
-          briefSnapshot: turnResult.structuredBrief as unknown as Prisma.InputJsonValue,
+          memorySnapshot: turnResult.projectMemory,
+          briefSnapshot: turnResult.structuredBrief,
         },
       });
 
@@ -181,7 +180,7 @@ router.post('/', async (req, res, next) => {
 
 router.get('/:id', async (req, res, next) => {
   try {
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const session = await prisma.ideaSession.findUnique({
       where: { id: req.params.id },
       include: {
@@ -216,7 +215,7 @@ router.post('/:id/messages', async (req, res, next) => {
       return;
     }
 
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const existing = await prisma.ideaSession.findUnique({
       where: { id: req.params.id },
       include: { messages: { orderBy: { createdAt: 'asc' } } },
@@ -237,6 +236,8 @@ router.post('/:id/messages', async (req, res, next) => {
 
     const latestUserMessage = parsed.data.content;
     const turnResult = await orchestrateIdeaTurn({
+      sessionId: existing.id,
+      clientUserId,
       title: existing.title,
       rawIdea: existing.rawIdea,
       category: existing.category,
@@ -252,7 +253,7 @@ router.post('/:id/messages', async (req, res, next) => {
       })),
       latestUserMessage,
       client: {
-        fullName: req.user!.fullName,
+        fullName: req.user.fullName,
         companyName: clientProfile?.companyName,
         industry: clientProfile?.industry,
         preferredBudgetRange: clientProfile?.preferredBudgetRange,
@@ -278,19 +279,19 @@ router.post('/:id/messages', async (req, res, next) => {
           sessionId: existing.id,
           role: IdeaMessageRole.ASSISTANT,
           content: turnResult.assistantReply,
-          responseType: turnResult.responseType as IdeaResponseType,
+          responseType: turnResult.responseType,
           questionKey: turnResult.activeQuestionKey,
           suggestedQuestions: turnResult.suggestedQuestions,
-          memorySnapshot: turnResult.projectMemory as unknown as Prisma.InputJsonValue,
-          briefSnapshot: turnResult.structuredBrief as unknown as Prisma.InputJsonValue,
+          memorySnapshot: turnResult.projectMemory,
+          briefSnapshot: turnResult.structuredBrief,
         },
       });
 
       const session = await tx.ideaSession.update({
         where: { id: existing.id },
         data: {
-          projectMemory: turnResult.projectMemory as unknown as Prisma.InputJsonValue,
-          structuredBrief: turnResult.structuredBrief as unknown as Prisma.InputJsonValue,
+          projectMemory: turnResult.projectMemory,
+          structuredBrief: turnResult.structuredBrief,
           lastQuestionKey: turnResult.activeQuestionKey,
           aiProvider: turnResult.provider,
           status: nextStatus,
@@ -327,7 +328,7 @@ router.post('/:id/messages', async (req, res, next) => {
 
 router.post('/:id/approve', async (req, res, next) => {
   try {
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const existing = await prisma.ideaSession.findUnique({
       where: { id: req.params.id },
     });
@@ -349,7 +350,7 @@ router.post('/:id/approve', async (req, res, next) => {
       where: { id: existing.id },
       data: {
         status: IdeaStatus.APPROVED,
-        approvedBrief: existing.structuredBrief as Prisma.InputJsonValue,
+        approvedBrief: existing.structuredBrief,
         approvedAt: new Date(),
       },
       include: {
@@ -384,7 +385,7 @@ router.patch('/:id', async (req, res, next) => {
       return;
     }
 
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const existing = await prisma.ideaSession.findUnique({
       where: { id: req.params.id },
     });
@@ -429,7 +430,7 @@ router.patch('/:id', async (req, res, next) => {
 
 router.delete('/:id', async (req, res, next) => {
   try {
-    const clientUserId = req.user!.id;
+    const clientUserId = req.user.id;
     const existing = await prisma.ideaSession.findUnique({
       where: { id: req.params.id },
     });

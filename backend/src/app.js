@@ -36,17 +36,10 @@ export function createApp() {
     res.status(404).json({ error: 'Route not found' });
   });
 
-  app.use(
-    (
-      err: Error,
-      _req: express.Request,
-      res: express.Response,
-      _next: express.NextFunction,
-    ) => {
-      console.error('[API Error]', err);
-      res.status(500).json({ error: 'Internal server error' });
-    },
-  );
+  app.use((err, _req, res, _next) => {
+    console.error('[API Error]', err);
+    res.status(500).json({ error: 'Internal server error' });
+  });
 
   return app;
 }

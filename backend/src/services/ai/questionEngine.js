@@ -1,20 +1,16 @@
-import type {
-  IdeaResponseMode,
-  OrchestrationContext,
-  ProjectDomain,
-  ProjectMemory,
-  RequirementSlot,
-} from './types.js';
 import { detectDomain } from './contextBuilder.js';
 import {
   classifyClientTurn,
   detectPlatformsInText,
   looksLikeBudgetText,
   looksLikeTimelineText,
-  type ClientTurnIntent,
 } from './intentClassifier.js';
+import {
+  buildAdaptiveQuestionText,
+  computeDynamicLearningState,
+} from './learningEngine.js';
 
-const ECOMMERCE_SLOTS: RequirementSlot[] = [
+const ECOMMERCE_SLOTS = [
   {
     key: 'purchaseFlow',
     label: 'Purchase Flow',
@@ -51,7 +47,7 @@ const ECOMMERCE_SLOTS: RequirementSlot[] = [
   },
 ];
 
-const GENERAL_PRODUCT_SLOTS: RequirementSlot[] = [
+const GENERAL_PRODUCT_SLOTS = [
   {
     key: 'targetUsers',
     label: 'Target Users & Roles',
@@ -88,7 +84,7 @@ const GENERAL_PRODUCT_SLOTS: RequirementSlot[] = [
   },
 ];
 
-const MOBILE_ADDON_SLOTS: RequirementSlot[] = [
+const MOBILE_ADDON_SLOTS = [
   {
     key: 'mobilePlatforms',
     label: 'Mobile App Platforms & Sync',
@@ -114,7 +110,7 @@ const MOBILE_ADDON_SLOTS: RequirementSlot[] = [
   },
 ];
 
-const DELIVERY_SLOTS: RequirementSlot[] = [
+const DELIVERY_SLOTS = [
   {
     key: 'timeline',
     label: 'Target Timeline',
@@ -131,12 +127,12 @@ const DELIVERY_SLOTS: RequirementSlot[] = [
   },
 ];
 
-function getSlotCatalog(domain: ProjectDomain, platforms: string[]): RequirementSlot[] {
-  const slots: RequirementSlot[] = [];
+function getSlotCatalog(domain, platforms) {
+  const slots = [];
 
   if (domain === 'ecommerce') {
     slots.push(...ECOMMERCE_SLOTS);
-    slots.push(GENERAL_PRODUCT_SLOTS[0]); // targetUsers if not yet known
+    slots.push(GENERAL_PRODUCT_SLOTS[0]);
   } else {
     slots.push(...GENERAL_PRODUCT_SLOTS);
   }
@@ -149,32 +145,20 @@ function getSlotCatalog(domain: ProjectDomain, platforms: string[]): Requirement
   return slots.sort((a, b) => a.priority - b.priority);
 }
 
-export interface QuestionEngineOutput {
-  updatedMemory: ProjectMemory;
-  responseType: IdeaResponseMode;
-  nextQuestionSlot: RequirementSlot | null;
-  intent: ClientTurnIntent;
-  newlyCapturedFacts: Array<{ key: string; value: string }>;
-  newlyAddedPlatforms: string[];
-  newlyAddedFeatures: string[];
-  clientRequestedBrief: boolean;
-}
-
 export function runQuestionEngine(
-  ctx: OrchestrationContext,
-  llmExtractedFacts: Record<string, string> = {},
-  llmDetectedPlatforms: string[] = [],
-): QuestionEngineOutput {
+  ctx,
+  llmExtractedFacts = {},
+  llmDetectedPlatforms = [],
+) {
   const prev = ctx.previousMemory;
-  const domain: ProjectDomain =
+  const domain =
     prev?.domain ?? detectDomain(`${ctx.rawIdea}\n${ctx.latestUserMessage}`, ctx.category);
 
-  // Preserve all existing platforms and add any newly requested ones (e.g. website + mobile_app)
-  const platformSet = new Set<string>(prev?.platforms ?? []);
+  const platformSet = new Set(prev?.platforms ?? []);
   if (platformSet.size === 0) {
     for (const p of detectPlatformsInText(ctx.rawIdea)) platformSet.add(p);
   }
-  const newlyAddedPlatforms: string[] = [];
+  const newlyAddedPlatforms = [];
   for (const p of [
     ...detectPlatformsInText(ctx.latestUserMessage),
     ...llmDetectedPlatforms,
@@ -191,12 +175,12 @@ export function runQuestionEngine(
   }
 
   const platforms = Array.from(platformSet);
-  const confirmedFacts: Record<string, string> = { ...(prev?.confirmedFacts ?? {}) };
-  const additionalRequirements: string[] = [...(prev?.additionalRequirements ?? [])];
-  const newlyCapturedFacts: Array<{ key: string; value: string }> = [];
-  const newlyAddedFeatures: string[] = [];
+  const confirmedFacts = { ...(prev?.confirmedFacts ?? {}) };
+  const additionalRequirements = [...(prev?.additionalRequirements ?? [])];
+  const newlyCapturedFacts = [];
+  const newlyAddedFeatures = [];
 
-  const recordFact = (key: string, value: string, allowUpdate = false) => {
+  const recordFact = (key, value, allowUpdate = false) => {
     const trimmed = value.trim();
     if (!trimmed) return;
     if (allowUpdate || !confirmedFacts[key]) {
@@ -239,12 +223,10 @@ export function runQuestionEngine(
     ctx.lastQuestionKey &&
     latestTrimmed.length >= 2
   ) {
-    const value =
-      classification.proactiveFacts[ctx.lastQuestionKey] ?? latestTrimmed;
+    const value = classification.proactiveFacts[ctx.lastQuestionKey] ?? latestTrimmed;
     recordFact(ctx.lastQuestionKey, value, true);
   }
 
-  // Merge any proactive extractions & LLM-extracted facts without overwriting confirmed keys
   for (const [k, v] of Object.entries(classification.proactiveFacts)) {
     if (k === 'budget' && !looksLikeBudgetText(v)) continue;
     if (k === 'timeline' && !looksLikeTimelineText(v)) continue;
@@ -257,8 +239,6 @@ export function runQuestionEngine(
     recordFact(k, v, false);
   }
 
-  // For ecommerce initial turn, default targetUsers implicitly if store customers are obvious,
-  // but still ask purchaseFlow first!
   if (domain === 'ecommerce' && !confirmedFacts.targetUsers && /\b(customers?|shoppers?|store)\b/i.test(ctx.rawIdea)) {
     confirmedFacts.targetUsers = 'Online shoppers & store admin';
   }
@@ -283,11 +263,10 @@ export function runQuestionEngine(
   }
 
   const clientRequestedBrief = classification.intent === 'BRIEF_REQUEST';
-  const nextQuestionSlot =
+  const rawNextSlot =
     clientRequestedBrief || missingSlots.length === 0 ? null : missingSlots[0];
-  const responseType: IdeaResponseMode = nextQuestionSlot ? 'NEXT_QUESTION' : 'PROJECT_BRIEF';
 
-  const updatedMemory: ProjectMemory = {
+  const baseMemory = {
     domain,
     platforms,
     confirmedFacts,
@@ -295,7 +274,40 @@ export function runQuestionEngine(
     answeredKeys,
     missingKeys: missingSlots.map((s) => s.key),
     scopeAdditions,
-    lastQuestionKey: nextQuestionSlot?.key ?? null,
+    lastQuestionKey: rawNextSlot?.key ?? null,
+  };
+
+  const fullLearning = computeDynamicLearningState({
+    history: ctx.history,
+    latestUserMessage: ctx.latestUserMessage,
+    memory: baseMemory,
+    clientLearningProfile: ctx.clientLearningProfile,
+  });
+
+  const compactLearningState = {
+    turnCount: fullLearning.turnCount,
+    intelligenceScore: fullLearning.intelligenceScore,
+    communicationStyle: fullLearning.communicationStyle,
+    inferredPriorities: fullLearning.inferredPriorities,
+    proactiveRecommendations: fullLearning.proactiveRecommendations,
+    pastSessionsLearned: fullLearning.pastSessionsLearned,
+  };
+
+  const nextQuestionSlot = rawNextSlot
+    ? {
+        ...rawNextSlot,
+        question: buildAdaptiveQuestionText({
+          slot: rawNextSlot,
+          memory: baseMemory,
+          learningState: compactLearningState,
+        }),
+      }
+    : null;
+  const responseType = nextQuestionSlot ? 'NEXT_QUESTION' : 'PROJECT_BRIEF';
+
+  const updatedMemory = {
+    ...baseMemory,
+    learningState: compactLearningState,
   };
 
   return {
@@ -307,10 +319,6 @@ export function runQuestionEngine(
     newlyAddedPlatforms,
     newlyAddedFeatures,
     clientRequestedBrief,
+    weightedTurns: fullLearning.weightedTurns,
   };
-}
-
-export function getSlotLabel(key: string): string {
-  const all = [...ECOMMERCE_SLOTS, ...GENERAL_PRODUCT_SLOTS, ...MOBILE_ADDON_SLOTS, ...DELIVERY_SLOTS];
-  return all.find((s) => s.key === key)?.label ?? key;
 }

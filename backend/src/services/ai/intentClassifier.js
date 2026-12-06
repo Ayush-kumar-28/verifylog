@@ -1,33 +1,12 @@
-import type { ProjectDomain } from './types.js';
-
-export type ClientTurnIntent =
-  | 'INITIAL_IDEA'
-  | 'BRIEF_REQUEST'
-  | 'PLATFORM_ADDITION'
-  | 'BUDGET_UPDATE'
-  | 'TIMELINE_UPDATE'
-  | 'FEATURE_ADDITION'
-  | 'SLOT_ANSWER'
-  | 'ACKNOWLEDGMENT_ONLY';
-
-export interface ClassifiedClientTurn {
-  intent: ClientTurnIntent;
-  detectedPlatforms: string[];
-  proactiveFacts: Record<string, string>;
-  cleanedFeature: string | null;
-  extractedBudget: string | null;
-  extractedTimeline: string | null;
-}
-
 const GREETING_OR_ACK_REGEX =
   /^(?:ok|okay|k|kk|thanks|thank\s*you|thx|cool|great|good|nice|awesome|perfect|yes|yep|yeah|no|nope|done|fine|alright)[.!?\s]*$/i;
 
 const FEATURE_START_OR_CUE_REGEX =
   /\b(one\s+more(\s+thing)?|want\s+(to\s+)?add|would\s+like\s+(to\s+)?add|also\s+add|also\s+need|also\s+want|i\s+need|need\s+(one|a|an|to)|add\s+(a|an|new|more|this)?|another\s+(thing|feature|option)|new\s+feature|additionally|after\s+(online\s+)?pay(ment)?|customer\s+(get|gets|receive|receives|can|should)|user\s+(get|gets|receive|receives|can|should)|send\s+(sms|email|whatsapp|otp|bill|receipt|invoice)|pdf|receipt|invoice|digital|whatsapp|sms|otp|notification|alert|coupon|discount|wishlist|review|rating|tracking|refund|return)\b/i;
 
-export function detectPlatformsInText(text: string): string[] {
+export function detectPlatformsInText(text) {
   const lower = text.toLowerCase();
-  const detected: string[] = [];
+  const detected = [];
   if (/\b(web|website|web\s*app|portal|browser|online\s+shop|online\s+store|saas)\b/.test(lower)) {
     detected.push('website');
   }
@@ -37,11 +16,11 @@ export function detectPlatformsInText(text: string): string[] {
   return detected;
 }
 
-export function isExplicitFeatureAddition(text: string): boolean {
+export function isExplicitFeatureAddition(text) {
   return FEATURE_START_OR_CUE_REGEX.test(text.toLowerCase());
 }
 
-export function looksLikeBudgetText(text: string): boolean {
+export function looksLikeBudgetText(text) {
   const lower = text.toLowerCase();
   const hasMoneyOrNumber =
     /[$₹€£]|\b\d+\s*(k|lakh|lakhs|cr|crore|usd|inr|eur|rs|rupees?|dollars?)?\b/i.test(lower);
@@ -59,7 +38,7 @@ export function looksLikeBudgetText(text: string): boolean {
   return hasMoneyOrNumber || hasBudgetDeferral;
 }
 
-export function looksLikeTimelineText(text: string): boolean {
+export function looksLikeTimelineText(text) {
   const lower = text.toLowerCase();
   const hasDuration =
     /\b(\d+\s*(?:to|-)?\s*\d*\s*(?:week|weeks|month|months|day|days|year|years)|asap|urgent|soon|immediately|flexible|not\s+sure|tbd|no\s+rush|open)\b/i.test(
@@ -74,11 +53,11 @@ export function looksLikeTimelineText(text: string): boolean {
   return hasDuration;
 }
 
-export function cleanFeatureSentence(text: string): string {
+export function cleanFeatureSentence(text) {
   const stripped = text
     .replace(/^(?:okay|ok|alright|and|also|plus|btw|by the way|listen|sir)[,\s]+/i, '')
     .replace(
-      /^(?:one\s+more\s+thing(?:\s+i\s+(?:want|would\s+like)\s+to\s+add)?|i\s+(?:want|would\s+like)\s+(?:to\s+)?add|also\s+(?:add|need|want)|another\s+(?:thing|feature|requirement)(?:\s+is)?|additionally|i\s+need|need)[,:\s-]*/i,
+      /^(?:one\s+more\s+thing(?:\s+i\s+(?:want|would\s+like)\s+to\s+add)?|i\s+(?:want|would\s+like)\s+(?:to\s+)?add|also\s+(?:add|need|want)|another\s+(?:thing|feature|requirement)(?:\s+is)?|additionally|add:|i\s+need|need)[,:\s-]*/i,
       '',
     )
     .trim();
@@ -86,13 +65,9 @@ export function cleanFeatureSentence(text: string): string {
   return finalText.charAt(0).toUpperCase() + finalText.slice(1);
 }
 
-export function extractProactiveFacts(
-  text: string,
-  domain: ProjectDomain,
-  existingFacts: Record<string, string>,
-): Record<string, string> {
+export function extractProactiveFacts(text, domain, existingFacts) {
   const lower = text.toLowerCase();
-  const discovered: Record<string, string> = {};
+  const discovered = {};
 
   if (!existingFacts.purchaseFlow && domain === 'ecommerce') {
     if (
@@ -116,7 +91,7 @@ export function extractProactiveFacts(
       lower,
     )
   ) {
-    const methods: string[] = [];
+    const methods = [];
     if (/\b(upi|gpay|google\s*pay|phonepe|paytm)\b/.test(lower)) methods.push('UPI');
     if (/\bcards?|credit|debit\b/.test(lower)) methods.push('Cards');
     if (/\bcod|cash\s+on\s+delivery|cash\s+delivery|\bcash\b/.test(lower)) {
@@ -159,22 +134,22 @@ export function extractProactiveFacts(
   return discovered;
 }
 
-export function classifyClientTurn(params: {
-  text: string;
-  lastQuestionKey: string | null;
-  isInitialTurn: boolean;
-  domain: ProjectDomain;
-  existingFacts: Record<string, string>;
-  newlyAddedPlatforms: string[];
-}): ClassifiedClientTurn {
-  const trimmed = params.text.trim();
+export function classifyClientTurn({
+  text,
+  lastQuestionKey,
+  isInitialTurn,
+  domain,
+  existingFacts,
+  newlyAddedPlatforms,
+}) {
+  const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
-  const proactiveFacts = extractProactiveFacts(trimmed, params.domain, params.existingFacts);
+  const proactiveFacts = extractProactiveFacts(trimmed, domain, existingFacts);
 
-  if (params.isInitialTurn) {
+  if (isInitialTurn) {
     return {
       intent: 'INITIAL_IDEA',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: null,
       extractedBudget: proactiveFacts.budget ?? null,
@@ -185,7 +160,7 @@ export function classifyClientTurn(params: {
   if (/\b(generate\s+brief|show\s+brief|finalize\s+brief|ready\s+for\s+brief|create\s+brief|make\s+brief)\b/i.test(lower)) {
     return {
       intent: 'BRIEF_REQUEST',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: null,
       extractedBudget: null,
@@ -194,14 +169,14 @@ export function classifyClientTurn(params: {
   }
 
   const isPurePlatformAddition =
-    params.newlyAddedPlatforms.length > 0 &&
+    newlyAddedPlatforms.length > 0 &&
     trimmed.split(/\s+/).length <= 12 &&
     /\b(add|also|plus|want|include|need)\b/i.test(lower);
 
   if (isPurePlatformAddition) {
     return {
       intent: 'PLATFORM_ADDITION',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: null,
       extractedBudget: null,
@@ -209,16 +184,15 @@ export function classifyClientTurn(params: {
     };
   }
 
-  // Explicit post-finalization or mid-chat budget / timeline updates
   const explicitBudgetChange =
     /\b(change|update|make|set|revise)\b.*\bbudget\b|\bbudget\b.*\b(is|to|around|under)\b/i.test(lower);
   if (
     (explicitBudgetChange && looksLikeBudgetText(trimmed)) ||
-    (params.lastQuestionKey === 'budget' && looksLikeBudgetText(trimmed))
+    (lastQuestionKey === 'budget' && looksLikeBudgetText(trimmed))
   ) {
     return {
       intent: 'BUDGET_UPDATE',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: null,
       extractedBudget: proactiveFacts.budget ?? trimmed,
@@ -232,11 +206,11 @@ export function classifyClientTurn(params: {
     );
   if (
     (explicitTimelineChange && looksLikeTimelineText(trimmed)) ||
-    (params.lastQuestionKey === 'timeline' && looksLikeTimelineText(trimmed))
+    (lastQuestionKey === 'timeline' && looksLikeTimelineText(trimmed))
   ) {
     return {
       intent: 'TIMELINE_UPDATE',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: null,
       extractedBudget: null,
@@ -244,10 +218,10 @@ export function classifyClientTurn(params: {
     };
   }
 
-  if (GREETING_OR_ACK_REGEX.test(trimmed) && !params.lastQuestionKey) {
+  if (GREETING_OR_ACK_REGEX.test(trimmed) && !lastQuestionKey) {
     return {
       intent: 'ACKNOWLEDGMENT_ONLY',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: null,
       extractedBudget: null,
@@ -255,16 +229,12 @@ export function classifyClientTurn(params: {
     };
   }
 
-  // Feature addition check:
-  // 1) Explicit or informal feature-addition cue ("one more thing", "need sms", "customer receive digital", etc.)
-  // 2) Active slot is budget/timeline and message wasn't a valid budget/timeline answer
-  // 3) Brief is already finalized (lastQuestionKey === null) and message is a substantive request
   const invalidForActiveDeliverySlot =
-    (params.lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
-    (params.lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed));
+    (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
+    (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed));
 
   const postBriefSubstantiveMessage =
-    params.lastQuestionKey === null && trimmed.length >= 4 && !GREETING_OR_ACK_REGEX.test(trimmed);
+    lastQuestionKey === null && trimmed.length >= 4 && !GREETING_OR_ACK_REGEX.test(trimmed);
 
   if (
     isExplicitFeatureAddition(trimmed) ||
@@ -273,7 +243,7 @@ export function classifyClientTurn(params: {
   ) {
     return {
       intent: 'FEATURE_ADDITION',
-      detectedPlatforms: params.newlyAddedPlatforms,
+      detectedPlatforms: newlyAddedPlatforms,
       proactiveFacts,
       cleanedFeature: cleanFeatureSentence(trimmed),
       extractedBudget: null,
@@ -283,7 +253,7 @@ export function classifyClientTurn(params: {
 
   return {
     intent: 'SLOT_ANSWER',
-    detectedPlatforms: params.newlyAddedPlatforms,
+    detectedPlatforms: newlyAddedPlatforms,
     proactiveFacts,
     cleanedFeature: null,
     extractedBudget: proactiveFacts.budget ?? null,

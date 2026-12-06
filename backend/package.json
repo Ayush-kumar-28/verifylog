@@ -2,17 +2,18 @@
   "name": "verifiedlog-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "VerifiedLog Backend API - Phase 1 Foundation",
+  "description": "VerifiedLog Backend API (Node.js + Express)",
   "type": "module",
+  "main": "src/server.js",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "check": "node --check src/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:validate": "prisma validate",
-    "verify:phase1": "tsx src/scripts/verify-phase1.ts",
-    "verify:phase2": "tsx src/scripts/verify-phase2.ts"
+    "verify:phase1": "node src/scripts/verify-phase1.js",
+    "verify:phase2": "node src/scripts/verify-phase2.js"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0",
@@ -25,13 +26,6 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.1",
-    "@types/jsonwebtoken": "^9.0.9",
-    "@types/node": "^22.14.0",
-    "prisma": "^6.5.0",
-    "tsx": "^4.19.3",
-    "typescript": "^5.8.2"
+    "prisma": "^6.5.0"
   }
 }

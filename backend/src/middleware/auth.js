@@ -1,41 +1,14 @@
-import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { RoleType } from '@prisma/client';
 import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  fullName: string;
-  primaryRole: RoleType | null;
-  roles: RoleType[];
-}
-
-declare global {
-  namespace Express {
-    interface Request {
-      user?: AuthUser;
-    }
-  }
-}
-
-interface JwtPayload {
-  sub: string;
-  email: string;
-}
-
-export function signAccessToken(userId: string, email: string): string {
+export function signAccessToken(userId, email) {
   return jwt.sign({ sub: userId, email }, env.jwtSecret, {
-    expiresIn: env.jwtExpiresIn as jwt.SignOptions['expiresIn'],
+    expiresIn: env.jwtExpiresIn,
   });
 }
 
-export async function requireAuth(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): Promise<void> {
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required' });
@@ -44,7 +17,7 @@ export async function requireAuth(
 
   const token = header.slice('Bearer '.length).trim();
   try {
-    const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload;
+    const decoded = jwt.verify(token, env.jwtSecret);
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
       include: { roles: true },
@@ -68,8 +41,8 @@ export async function requireAuth(
   }
 }
 
-export function requireRole(...allowedRoles: RoleType[]) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+export function requireRole(...allowedRoles) {
+  return (req, res, next) => {
     if (!req.user) {
       res.status(401).json({ error: 'Authentication required' });
       return;

@@ -1,12 +1,4 @@
 import { z } from 'zod';
-import type { LlmProposal } from './geminiClient.js';
-import type {
-  OrchestrationContext,
-  OrchestrationTurnResult,
-  ProjectMemory,
-  StructuredIdeaBrief,
-} from './types.js';
-import type { QuestionEngineOutput } from './questionEngine.js';
 
 const milestoneSchema = z.object({
   title: z.string().trim().min(2),
@@ -36,14 +28,10 @@ const llmOutputSchema = z.object({
   structuredBrief: briefSchema.optional(),
 });
 
-function mergePreservedMemory(
-  previousMemory: ProjectMemory | null,
-  currentMemory: ProjectMemory,
-): ProjectMemory {
+function mergePreservedMemory(previousMemory, currentMemory) {
   if (!previousMemory) return currentMemory;
 
-  // Invariant: previously confirmed facts & platforms are never dropped
-  const mergedFacts: Record<string, string> = {
+  const mergedFacts = {
     ...previousMemory.confirmedFacts,
     ...currentMemory.confirmedFacts,
   };
@@ -62,14 +50,11 @@ function mergePreservedMemory(
     platforms: mergedPlatforms,
     confirmedFacts: mergedFacts,
     additionalRequirements: mergedAdditionalRequirements,
+    learningState: currentMemory.learningState ?? previousMemory.learningState ?? null,
   };
 }
 
-function normalizeBriefWithFallback(
-  candidate: unknown,
-  fallback: StructuredIdeaBrief,
-  memory: ProjectMemory,
-): StructuredIdeaBrief {
+function normalizeBriefWithFallback(candidate, fallback, memory) {
   const parsed = briefSchema.safeParse(candidate);
   if (!parsed.success) {
     return {
@@ -83,18 +68,11 @@ function normalizeBriefWithFallback(
     platforms: Array.from(new Set([...memory.platforms, ...parsed.data.platforms])),
     coreFeatures: Array.from(
       new Set([...parsed.data.coreFeatures, ...memory.additionalRequirements]),
-    ).slice(0, 12),
+    ).slice(0, 18),
   };
 }
 
-export function validateOrchestrationOutput(params: {
-  ctx: OrchestrationContext;
-  qe: QuestionEngineOutput;
-  rawLlm: Record<string, unknown> | null;
-  fallback: LlmProposal;
-  provider: string;
-}): OrchestrationTurnResult {
-  const { ctx, qe, rawLlm, fallback, provider } = params;
+export function validateOrchestrationOutput({ ctx, qe, rawLlm, fallback, provider }) {
   const safeMemory = mergePreservedMemory(ctx.previousMemory, qe.updatedMemory);
 
   if (!rawLlm) {

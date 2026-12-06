@@ -17,6 +17,15 @@ export interface IdeaMilestoneDraft {
   estimatedDuration: string;
 }
 
+export interface LearningState {
+  turnCount: number;
+  intelligenceScore: number;
+  communicationStyle: 'concise' | 'balanced' | 'detailed';
+  inferredPriorities: string[];
+  proactiveRecommendations: string[];
+  pastSessionsLearned: number;
+}
+
 export interface ProjectMemory {
   domain: string;
   platforms: string[];
@@ -26,6 +35,7 @@ export interface ProjectMemory {
   missingKeys: string[];
   scopeAdditions: string[];
   lastQuestionKey: string | null;
+  learningState?: LearningState | null;
 }
 
 export interface StructuredIdeaBrief {

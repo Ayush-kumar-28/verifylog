@@ -999,10 +999,22 @@ export function IdeaExplainerWorkspace({
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
                 {activeTab === 'blueprint' && (
                   <>
-                    {/* Summary */}
-                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-1.5">
-                      <div className="text-xs font-bold text-[#C6C1FF]">Project Summary</div>
-                      <p className="text-[13px] text-[#E9ECFF] leading-relaxed">{brief.summary}</p>
+                    {/* Summary & Problem Statement */}
+                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-2.5">
+                      <div className="space-y-1">
+                        <div className="text-xs font-bold text-[#C6C1FF]">Project Summary</div>
+                        <p className="text-[13px] text-[#E9ECFF] leading-relaxed">{brief.summary}</p>
+                      </div>
+                      {brief.problemStatement && (
+                        <div className="pt-2 border-t border-[#2E3352] space-y-1">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9AA0C2]">
+                            Problem Statement
+                          </div>
+                          <p className="text-xs text-[#CBD0EC] leading-relaxed">
+                            {brief.problemStatement}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {/* Target Users */}
@@ -1209,6 +1221,62 @@ export function IdeaExplainerWorkspace({
                             </span>
                           ))}
                         </div>
+                      </div>
+                    )}
+
+                    {/* Adaptive AI Intelligence & Smart Recommendations */}
+                    {memory?.learningState && (
+                      <div className="rounded-xl border border-[#7367F0]/40 bg-[#1B1E36] p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D3CEFF]">
+                            <Sparkles className="w-3.5 h-3.5 text-[#8B80FF]" />
+                            Adaptive AI Learning
+                          </span>
+                          <span className="rounded-full bg-[#7367F0]/25 border border-[#7367F0]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#E2DFFF]">
+                            IQ {memory.learningState.intelligenceScore}% · Turn {memory.learningState.turnCount}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#CBD0EC]">
+                          <span className="rounded-md bg-[#252942] border border-[#3B4063] px-2 py-0.5">
+                            Style: {memory.learningState.communicationStyle}
+                          </span>
+                          {memory.learningState.pastSessionsLearned > 0 && (
+                            <span className="rounded-md bg-[#252942] border border-[#3B4063] px-2 py-0.5">
+                              {memory.learningState.pastSessionsLearned} past project
+                              {memory.learningState.pastSessionsLearned === 1 ? '' : 's'} learned
+                            </span>
+                          )}
+                          {memory.learningState.inferredPriorities.map((p) => (
+                            <span
+                              key={p}
+                              className="rounded-md bg-[#00CFE8]/15 border border-[#00CFE8]/35 px-2 py-0.5 text-[#4CE4F7]"
+                            >
+                              {p}
+                            </span>
+                          ))}
+                        </div>
+
+                        {memory.learningState.proactiveRecommendations.length > 0 && (
+                          <div className="space-y-1.5 pt-1 border-t border-[#2E3352]">
+                            <div className="text-[11px] font-semibold text-[#B6BBD6]">
+                              Smart Suggestions (click to add)
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              {memory.learningState.proactiveRecommendations.map((rec) => (
+                                <button
+                                  key={rec}
+                                  type="button"
+                                  disabled={sendingMessage}
+                                  onClick={() => sendChatMessage(`Add: ${rec}`)}
+                                  className="text-left rounded-lg border border-[#3E446B] bg-[#242844] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-[11.5px] text-[#E9ECFF] transition cursor-pointer disabled:opacity-50"
+                                >
+                                  + {rec}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
