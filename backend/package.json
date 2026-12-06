@@ -11,7 +11,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:validate": "prisma validate",
-    "verify:phase1": "tsx src/scripts/verify-phase1.ts"
+    "verify:phase1": "tsx src/scripts/verify-phase1.ts",
+    "verify:phase2": "tsx src/scripts/verify-phase2.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0",

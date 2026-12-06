@@ -11,6 +11,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
+import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
 import {
   VerifyLogDashboardView,
   type ProjectRow,
@@ -121,6 +122,11 @@ export function ClientDashboardPage() {
           profileSummary={profileSummary}
           searchQuery={searchQuery}
           onRefresh={loadDashboard}
+        />
+      ) : activeNav === 'idea-explain' ? (
+        <IdeaExplainerWorkspace
+          searchQuery={searchQuery}
+          onSessionChanged={loadDashboard}
         />
       ) : (
         <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">

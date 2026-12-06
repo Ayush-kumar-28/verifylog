@@ -25,6 +25,26 @@ enum AvailabilityStatus {
   UNAVAILABLE
 }
 
+enum IdeaStatus {
+  DRAFT
+  IN_DISCOVERY
+  BRIEF_READY
+  READY_FOR_MATCHING
+  APPROVED
+  ARCHIVED
+}
+
+enum IdeaResponseType {
+  NEXT_QUESTION
+  PROJECT_BRIEF
+}
+
+enum IdeaMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -40,6 +60,7 @@ model User {
   clientProfile     ClientProfile?
   freelancerProfile FreelancerProfile?
   auditLogs         AuditLog[]
+  ideaSessions      IdeaSession[]
 
   @@index([primaryRole])
 }
@@ -113,4 +134,46 @@ model AuditLog {
   @@index([actorUserId])
   @@index([action])
   @@index([createdAt])
+}
+
+model IdeaSession {
+  id              String     @id @default(cuid())
+  clientUserId    String
+  title           String
+  rawIdea         String
+  category        String?
+  budgetHint      String?
+  timelineHint    String?
+  status          IdeaStatus @default(IN_DISCOVERY)
+  projectMemory   Json?
+  structuredBrief Json?
+  approvedBrief   Json?
+  approvedAt      DateTime?
+  lastQuestionKey String?
+  aiProvider      String     @default("verifylog-scoper")
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  client   User          @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+  messages IdeaMessage[]
+
+  @@index([clientUserId, updatedAt])
+  @@index([status])
+}
+
+model IdeaMessage {
+  id                 String            @id @default(cuid())
+  sessionId          String
+  role               IdeaMessageRole
+  content            String
+  responseType       IdeaResponseType?
+  questionKey        String?
+  suggestedQuestions String[]          @default([])
+  memorySnapshot     Json?
+  briefSnapshot      Json?
+  createdAt          DateTime          @default(now())
+
+  session IdeaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
 }
