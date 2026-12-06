@@ -6,9 +6,8 @@ import {
   FolderKanban,
   HelpCircle,
   LayoutDashboard,
-  MessageSquare,
+  Lightbulb,
   Settings,
-  Users,
   Wrench,
 } from 'lucide-react';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
@@ -22,9 +21,8 @@ import type { ClientDashboardData } from '../types/auth';
 
 const CLIENT_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
-  { id: 'clients', label: 'Talent Pool', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
+  { id: 'idea-explain', label: 'Idea Explain', icon: Lightbulb, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 2' },
   { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
-  { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', badge: 12, badgeTone: 'purple', hasChevron: true, phaseBadge: 'Phase 5' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
   { id: 'timeline', label: 'Timeline', icon: Clock, section: 'reports', badge: 2, badgeTone: 'red', hasChevron: true, phaseBadge: 'Phase 4' },
@@ -90,7 +88,7 @@ export function ClientDashboardPage() {
   return (
     <DashboardShell
       roleLabel="Client"
-      workspaceSectionLabel="Client Details"
+      workspaceSectionLabel="Tools"
       navItems={CLIENT_NAV}
       activeNav={activeNav}
       onSelectNav={setActiveNav}

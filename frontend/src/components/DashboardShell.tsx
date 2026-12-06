@@ -107,60 +107,58 @@ export function DashboardShell({
   }
 
   return (
-    <div className="min-h-screen bg-[#1A1C2C] text-[#E6E8F6] flex">
-      {/* Left Sidebar */}
-      <aside className="w-60 lg:w-64 shrink-0 bg-[#23263A] border-r border-[#30344E] flex flex-col justify-between">
-        <div>
-          {/* VerifyLog Brand */}
-          <div className="h-16 px-5 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#7367F0] via-[#5E72E4] to-[#00CFE8] flex items-center justify-center shadow-[0_4px_14px_rgba(115,103,240,0.4)]">
-                <ShieldCheck className="w-4 h-4 text-white" />
-              </div>
-              <span className="text-[17px] font-bold tracking-wide text-white">
-                VerifyLog
-              </span>
+    <div className="h-screen overflow-hidden bg-[#1A1C2C] text-[#E6E8F6] flex">
+      {/* Left Sidebar (Fixed Height, Does Not Scroll With Main Screen) */}
+      <aside className="w-60 lg:w-64 h-screen shrink-0 bg-[#23263A] border-r border-[#30344E] flex flex-col">
+        {/* VerifyLog Brand */}
+        <div className="h-16 px-5 shrink-0 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#7367F0] via-[#5E72E4] to-[#00CFE8] flex items-center justify-center shadow-[0_4px_14px_rgba(115,103,240,0.4)]">
+              <ShieldCheck className="w-4 h-4 text-white" />
             </div>
-            <span className="rounded-md bg-[#2E324C] px-2 py-0.5 text-[10px] font-medium text-[#A9AEE0]">
-              {roleLabel}
+            <span className="text-[17px] font-bold tracking-wide text-white">
+              VerifyLog
             </span>
           </div>
+          <span className="rounded-md bg-[#2E324C] px-2 py-0.5 text-[10px] font-medium text-[#A9AEE0]">
+            {roleLabel}
+          </span>
+        </div>
 
-          {/* Navigation Groups */}
-          <div className="px-3.5 py-2 space-y-5">
-            <div className="space-y-1">{primaryItems.map(renderNavButton)}</div>
+        {/* Navigation Groups */}
+        <div className="flex-1 overflow-y-auto px-3.5 py-2 space-y-5">
+          <div className="space-y-1">{primaryItems.map(renderNavButton)}</div>
 
-            {workspaceItems.length > 0 && (
-              <div>
-                <div className="px-3 pb-2 text-[11px] font-medium text-[#6F7495]">
-                  {workspaceSectionLabel}
-                </div>
-                <div className="space-y-1">{workspaceItems.map(renderNavButton)}</div>
+          {workspaceItems.length > 0 && (
+            <div>
+              <div className="px-3 pb-2 text-[11px] font-medium text-[#6F7495]">
+                {workspaceSectionLabel}
               </div>
-            )}
+              <div className="space-y-1">{workspaceItems.map(renderNavButton)}</div>
+            </div>
+          )}
 
-            {reportItems.length > 0 && (
-              <div>
-                <div className="px-3 pb-2 text-[11px] font-medium text-[#6F7495]">
-                  Reports
-                </div>
-                <div className="space-y-1">{reportItems.map(renderNavButton)}</div>
+          {reportItems.length > 0 && (
+            <div>
+              <div className="px-3 pb-2 text-[11px] font-medium text-[#6F7495]">
+                Reports
               </div>
-            )}
+              <div className="space-y-1">{reportItems.map(renderNavButton)}</div>
+            </div>
+          )}
 
-            {miscItems.length > 0 && (
-              <div>
-                <div className="px-3 pb-2 text-[11px] font-medium text-[#6F7495]">
-                  Miscellaneous
-                </div>
-                <div className="space-y-1">{miscItems.map(renderNavButton)}</div>
+          {miscItems.length > 0 && (
+            <div>
+              <div className="px-3 pb-2 text-[11px] font-medium text-[#6F7495]">
+                Miscellaneous
               </div>
-            )}
-          </div>
+              <div className="space-y-1">{miscItems.map(renderNavButton)}</div>
+            </div>
+          )}
         </div>
 
         {/* Bottom Logout */}
-        <div className="p-3.5 border-t border-[#30344E]">
+        <div className="p-3.5 shrink-0 border-t border-[#30344E]">
           <button
             type="button"
             onClick={logout}
@@ -173,9 +171,9 @@ export function DashboardShell({
       </aside>
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#1C1E30]">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-[#1C1E30]">
         {/* Top Utility Bar */}
-        <header className="h-16 px-5 lg:px-7 bg-[#23263A]/90 border-b border-[#30344E] flex items-center justify-between gap-4">
+        <header className="h-16 shrink-0 px-5 lg:px-7 bg-[#23263A]/90 border-b border-[#30344E] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
             <Search className="w-4 h-4 text-[#8E93B4] shrink-0" />
             <input
