@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Environment & local data
+.env
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+data/
+
+# Node / Build / Archives / Nested extraction
+node_modules/
+*.tsbuildinfo
+verifylog-main.zip
+verifylog-main/verifylog-main/
+
+# IDEs
+.vscode/
+.idea/
