@@ -643,12 +643,17 @@ function buildFeatureSuggestions(qe, brief) {
           'Saved customer wishlist & back-in-stock alerts',
           'Automated digital receipt & PDF invoice after payment',
           'Self-serve return, refund, and order tracking flow',
+          'Guest checkout & one-click reorder from order history',
+          'Multi-address book & delivery slot scheduling',
+          'Abandoned-cart reminders & low-stock admin alerts',
         ]
       : [
           'Role-based audit trail & activity log',
           'Automated email & in-app status notifications',
           'CSV / PDF exportable reports for admins',
           'Saved templates & quick-duplicate workflow',
+          'Two-factor authentication (2FA) & session management',
+          'Webhook & third-party integration monitoring log',
         ]),
   ];
 
@@ -667,6 +672,97 @@ function buildFeatureSuggestions(qe, brief) {
   }
 
   return unique;
+}
+
+function buildLocalClarificationReply(ctx, qe, brief) {
+  const lower = String(ctx.latestUserMessage || '').toLowerCase();
+  const platformsLabel = qe.updatedMemory.platforms
+    .map((p) => (p === 'mobile_app' ? 'Mobile App' : 'Website'))
+    .join(' + ');
+
+  if (/\b(milestone|deliverables?|acceptance\s+criteria)\b/i.test(lower)) {
+    const numMatch = lower.match(/\bmilestone\s*(\d+)\b/i);
+    const requestedIdx = numMatch ? Math.max(0, Number(numMatch[1]) - 1) : 1;
+    const ms =
+      brief.suggestedMilestones[requestedIdx] ??
+      brief.suggestedMilestones[1] ??
+      brief.suggestedMilestones[0];
+
+    if (ms) {
+      const deliverablesText = ms.deliverables.map((d) => `- ${d}`).join('\n');
+      const criteriaText = ms.acceptanceCriteria.map((a) => `- ${a}`).join('\n');
+      const parts = [
+        `**${ms.title}** (${ms.estimatedDuration})`,
+        `**Deliverables:**\n${deliverablesText}`,
+        `**Verifiable Acceptance Criteria:**\n${criteriaText}`,
+      ];
+      if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
+        parts.push(qe.nextQuestionSlot.question);
+      }
+      return {
+        assistantReply: parts.join('\n\n'),
+        suggestedQuestions:
+          qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+            ? qe.nextQuestionSlot.quickReplies
+            : [
+                'Adjust the timeline or budget estimate.',
+                'Suggest optional features for v1.',
+                'Refine my project idea & summary.',
+              ],
+      };
+    }
+  }
+
+  if (/\b(budget|timeline|cost|price|estimate|deadline|duration)\b/i.test(lower)) {
+    const activeAddedFeatures = (qe.updatedMemory.additionalRequirements ?? [])
+      .map(polishFeatureForProse)
+      .filter(Boolean);
+    const marketEstimate = estimateMarketBudgetAndTimeline({
+      domain: qe.updatedMemory.domain,
+      platforms: qe.updatedMemory.platforms,
+      facts: qe.updatedMemory.confirmedFacts,
+      activeAddedFeatures,
+      timelineHint: ctx.timelineHint,
+    });
+    const driverText =
+      marketEstimate.drivers.length > 0
+        ? `Main scope drivers: ${joinListNatural(marketEstimate.drivers)}.`
+        : '';
+    const parts = [
+      `Your current estimate is **${brief.estimatedTimeline}** with a budget of **${brief.estimatedBudgetRange}** for ${platformsLabel} (${brief.coreFeatures.length} core features). ${driverText}`.trim(),
+      `To update either one, tell me your target (for example, **"change budget to $4,000"** or **"change timeline to 4 weeks"**) — or tell me which features to trim to reduce cost and duration.`,
+    ];
+    if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
+      parts.push(qe.nextQuestionSlot.question);
+    }
+    return {
+      assistantReply: parts.join('\n\n'),
+      suggestedQuestions:
+        qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+          ? qe.nextQuestionSlot.quickReplies
+          : [
+              'Change timeline to 4 weeks.',
+              'Change budget to $4,000.',
+              'Suggest optional features for v1.',
+            ],
+    };
+  }
+
+  const baseStatus = `Here's where your scope stands: it covers **${platformsLabel}** with **${brief.coreFeatures.length} core features**, **${brief.suggestedMilestones.length} milestones**, an estimated **${brief.estimatedTimeline}** timeline, and a **${brief.estimatedBudgetRange}** budget. You can ask me to explain a milestone, suggest optional features, add/remove capabilities, or update your budget/timeline.`;
+  return {
+    assistantReply:
+      qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+        ? `${baseStatus}\n\n${qe.nextQuestionSlot.question}`
+        : baseStatus,
+    suggestedQuestions:
+      qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot
+        ? qe.nextQuestionSlot.quickReplies
+        : [
+            'Suggest optional features for v1.',
+            'Explain Milestone 2 deliverables.',
+            'Adjust the timeline or budget estimate.',
+          ],
+  };
 }
 
 function buildLocalConversationalReply(ctx, qe) {
@@ -785,6 +881,18 @@ function buildLocalConversationalReply(ctx, qe) {
     };
   }
 
+  if (qe.intent === 'QUESTION_OR_CLARIFICATION') {
+    const clarification = buildLocalClarificationReply(ctx, qe, brief);
+    return {
+      assistantReply: clarification.assistantReply,
+      suggestedQuestions: clarification.suggestedQuestions,
+      structuredBrief: brief,
+      extractedFacts: {},
+      detectedPlatforms: qe.updatedMemory.platforms,
+      provider: 'verifylog-scoper',
+    };
+  }
+
   let acknowledgment = '';
   if (isInitialTurn) {
     acknowledgment = 'Great! I can help you plan that.';
@@ -813,8 +921,6 @@ function buildLocalConversationalReply(ctx, qe) {
       const target = qe.newlyExcludedFeatures?.[0] ?? 'that option';
       acknowledgment = `Got it — I've noted that you don't need "${target}" and kept it out of your Core Features.`;
     }
-  } else if (qe.intent === 'QUESTION_OR_CLARIFICATION') {
-    acknowledgment = `Here's where your scope stands: it covers ${qe.updatedMemory.platforms.map((p) => (p === 'mobile_app' ? 'Mobile App' : 'Website')).join(' + ')} with ${brief.coreFeatures.length} core features, ${brief.suggestedMilestones.length} milestones, an estimated ${brief.estimatedTimeline} timeline, and a ${brief.estimatedBudgetRange} budget. Let me know which part you'd like to adjust or clarify.`;
   } else if (qe.intent === 'ACKNOWLEDGMENT_ONLY') {
     acknowledgment = 'Sounds good — your scope is ready whenever you want to adjust anything or approve it.';
   } else if (qe.newlyAddedFeatures.length > 0) {
@@ -833,12 +939,6 @@ function buildLocalConversationalReply(ctx, qe) {
   if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
     assistantReply = `${acknowledgment} ${qe.nextQuestionSlot.question}`;
     suggestedQuestions = qe.nextQuestionSlot.quickReplies;
-  } else if (qe.intent === 'QUESTION_OR_CLARIFICATION') {
-    assistantReply = acknowledgment;
-    suggestedQuestions = [
-      'Adjust the timeline or budget estimate.',
-      'Explain Milestone 2 deliverables.',
-    ];
   } else {
     const topRec = qe.updatedMemory.learningState?.proactiveRecommendations?.[0];
     assistantReply = [
@@ -868,6 +968,8 @@ function buildLocalConversationalReply(ctx, qe) {
   };
 }
 
+let searchGroundingCooldownUntil = 0;
+
 async function requestGeminiModel(model, promptPayload) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
   const send = (body) =>
@@ -878,31 +980,42 @@ async function requestGeminiModel(model, promptPayload) {
       signal: AbortSignal.timeout(25000),
     });
 
-  // 1. Prefer live Google Search grounding + structured JSON output
-  let res = await send({
-    systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
-    contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
-    tools: [{ google_search: {} }],
-    generationConfig: {
-      temperature: 0.35,
-      responseMimeType: 'application/json',
-    },
-  });
+  let res = null;
 
-  // 2. Some Gemini models reject combining tools with responseMimeType; retry grounded without MIME constraint
-  if (res.status === 400) {
+  // 1. Prefer live Google Search grounding + structured JSON output when grounding is not in cooldown
+  if (Date.now() >= searchGroundingCooldownUntil) {
     res = await send({
       systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
       contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
       tools: [{ google_search: {} }],
       generationConfig: {
         temperature: 0.35,
+        responseMimeType: 'application/json',
       },
     });
+
+    // 2. Some Gemini models reject combining tools with responseMimeType; retry grounded without MIME constraint
+    if (res.status === 400) {
+      res = await send({
+        systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: {
+          temperature: 0.35,
+        },
+      });
+    }
+
+    if (res.status === 429 || res.status === 403) {
+      searchGroundingCooldownUntil = Date.now() + 10 * 60 * 1000;
+      console.warn(
+        `[GeminiClient] Google Search grounding returned HTTP ${res.status}; pausing grounding for 10m and retrying standard Gemini JSON output`,
+      );
+    }
   }
 
-  // 3. Fallback without search tool if the configured model does not support google_search
-  if (res.status === 400) {
+  // 3. Fallback without search tool if grounding is unavailable, unsupported, or rate-limited
+  if (!res || res.status === 400 || res.status === 403 || res.status === 429) {
     res = await send({
       systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
       contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
@@ -918,26 +1031,43 @@ async function requestGeminiModel(model, promptPayload) {
 
 async function callGeminiApi(promptPayload) {
   if (!env.geminiApiKey) return null;
-  const fallbackModel = 'gemini-flash-lite-latest';
-  let activeModel = env.geminiModel;
-  let res;
+  const candidateModels = Array.from(
+    new Set([
+      env.geminiModel,
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-flash-lite-latest',
+    ].filter(Boolean)),
+  );
 
-  try {
-    res = await requestGeminiModel(activeModel, promptPayload);
-  } catch (err) {
-    if (activeModel !== fallbackModel) {
-      console.warn(`[GeminiClient] Model ${activeModel} failed (${err?.name || 'error'}); retrying with ${fallbackModel}`);
-      activeModel = fallbackModel;
-      res = await requestGeminiModel(activeModel, promptPayload);
-    } else {
-      throw err;
+  let activeModel = candidateModels[0];
+  let res = null;
+  let lastError = null;
+
+  for (const model of candidateModels) {
+    activeModel = model;
+    try {
+      res = await requestGeminiModel(model, promptPayload);
+    } catch (err) {
+      lastError = err;
+      console.warn(`[GeminiClient] Model ${model} failed (${err?.name || 'error'}); trying next fallback`);
+      continue;
     }
+
+    if (res.ok) {
+      break;
+    }
+
+    if (res.status === 404 || res.status === 429 || res.status === 503) {
+      console.warn(`[GeminiClient] Model ${model} returned HTTP ${res.status}; trying next fallback`);
+      continue;
+    }
+
+    break;
   }
 
-  if ((res.status === 404 || res.status === 429 || res.status === 503) && activeModel !== fallbackModel) {
-    console.warn(`[GeminiClient] Model ${activeModel} returned HTTP ${res.status}; retrying with ${fallbackModel}`);
-    activeModel = fallbackModel;
-    res = await requestGeminiModel(activeModel, promptPayload);
+  if (!res) {
+    throw lastError ?? new Error('All Gemini candidate models failed');
   }
 
   if (!res.ok) {

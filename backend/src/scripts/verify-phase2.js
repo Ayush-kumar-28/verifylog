@@ -224,6 +224,36 @@ async function runPhase2Verification() {
       featuresBeforeSuggest,
     );
 
+    const otherPlatformsSuggestTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'i want other features as well which are provided on other platforms.',
+    );
+    assert.deepEqual(
+      otherPlatformsSuggestTurn.session.structuredBrief.coreFeatures,
+      featuresBeforeSuggest,
+    );
+
+    const addSomeFeaturesTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'add some features',
+    );
+    assert.deepEqual(
+      addSomeFeaturesTurn.session.structuredBrief.coreFeatures,
+      featuresBeforeSuggest,
+    );
+
+    const adjustEstimateTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'Adjust the timeline or budget estimate.',
+    );
+    assert.deepEqual(
+      adjustEstimateTurn.session.structuredBrief.coreFeatures,
+      featuresBeforeSuggest,
+    );
+
     // Explicit permission to add a feature DOES add it
     const approvedAddTurn = await postMessage(
       client1Token,
