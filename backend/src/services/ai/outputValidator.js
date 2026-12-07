@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { buildDeterministicBrief } from './geminiClient.js';
 import { isOffScopeBriefAction, matchesFeatureTarget } from './intentClassifier.js';
-import { reconcileMemoryWithLlm } from './questionEngine.js';
+import {
+  NON_FEATURE_EXPANDING_INTENTS,
+  reconcileMemoryWithLlm,
+  resolveEffectiveIntent,
+} from './questionEngine.js';
 
 const milestoneSchema = z.object({
   title: z.string().trim().min(2),
@@ -78,18 +82,15 @@ function didScopeChange(prevMemory, nextMemory) {
   );
 }
 
-const NON_FEATURE_EXPANDING_INTENTS = new Set([
-  'FEATURE_SUGGESTION',
-  'IDEA_REFINEMENT',
-  'QUESTION_OR_CLARIFICATION',
-  'ACKNOWLEDGMENT_ONLY',
-  'BUDGET_UPDATE',
-  'TIMELINE_UPDATE',
-  'BRIEF_REQUEST',
-  'FEATURE_REMOVAL',
-  'FEATURE_REJECTION',
-  'PLATFORM_REMOVAL',
-]);
+function isRawUserTextEcho(featureText, ctx) {
+  if (typeof featureText !== 'string') return true;
+  const normFeat = featureText.trim().toLowerCase();
+  if (!normFeat) return true;
+  const candidates = [ctx?.latestUserMessage, ctx?.rawIdea]
+    .filter((t) => typeof t === 'string' && t.trim().length >= 8)
+    .map((t) => t.trim().toLowerCase());
+  return candidates.some((msg) => normFeat === msg || (msg.length >= 20 && normFeat.includes(msg)));
+}
 
 function looksLikeRawChatDump(text, rawIdea = '') {
   if (typeof text !== 'string' || !text.trim()) return true;
@@ -158,9 +159,34 @@ function normalizeBriefWithFallback(candidate, fallback, memory, ctx, effectiveI
     )
       .filter(isNotExcluded)
       .slice(0, 18);
-  } else {
+  } else if (previousFeatures.length > 0) {
+    const allowedPool = [
+      ...previousFeatures,
+      ...(fallback.coreFeatures ?? []),
+      ...(memory.additionalRequirements ?? []),
+    ];
+    const filteredParsedFeatures = parsed.data.coreFeatures.filter(
+      (feat) =>
+        !isRawUserTextEcho(feat, ctx) &&
+        allowedPool.some((allowed) => matchesFeatureTarget(feat, allowed)),
+    );
     combinedFeatures = Array.from(
-      new Set([...parsed.data.coreFeatures, ...(memory.additionalRequirements ?? [])]),
+      new Set([
+        ...(filteredParsedFeatures.length > 0 ? filteredParsedFeatures : fallback.coreFeatures),
+        ...(memory.additionalRequirements ?? []),
+      ]),
+    )
+      .filter(isNotExcluded)
+      .slice(0, 18);
+  } else {
+    const cleanedInitialFeatures = parsed.data.coreFeatures.filter(
+      (feat) => !isRawUserTextEcho(feat, ctx),
+    );
+    combinedFeatures = Array.from(
+      new Set([
+        ...(cleanedInitialFeatures.length > 0 ? cleanedInitialFeatures : fallback.coreFeatures),
+        ...(memory.additionalRequirements ?? []),
+      ]),
     )
       .filter(isNotExcluded)
       .slice(0, 18);
@@ -293,14 +319,7 @@ export function validateOrchestrationOutput({ ctx, qe, rawLlm, fallback, provide
     };
   }
 
-  const effectiveIntent =
-    qe.isOffScopeBriefAction
-      ? 'QUESTION_OR_CLARIFICATION'
-      : qe.intent === 'FEATURE_SUGGESTION'
-        ? 'FEATURE_SUGGESTION'
-        : qe.intent === 'IDEA_REFINEMENT'
-          ? 'IDEA_REFINEMENT'
-          : (parsed.data.intent ?? qe.intent ?? null);
+  const effectiveIntent = resolveEffectiveIntent(qe, parsed.data.intent);
 
   const reconciledMemory = reconcileMemoryWithLlm({
     ctx,

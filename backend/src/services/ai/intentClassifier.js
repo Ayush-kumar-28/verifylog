@@ -1,6 +1,9 @@
 const GREETING_OR_ACK_REGEX =
   /^(?:hi|hello|hey|ok|okay|k|kk|thanks|thank\s*you|thx|cool|great|good|nice|awesome|perfect|yes|yep|yeah|no|nope|done|fine|alright|sure|got\s+it|understood|noted|makes\s+sense|sounds\s+good|looks\s+good)[.!?\s]*$/i;
 
+const PURE_GREETING_OR_THANKS_REGEX =
+  /^(?:hi|hello|hey|thanks|thank\s*you|thx|looks\s+good|sounds\s+good)[.!?\s]*$/i;
+
 const REJECTION_OR_REMOVAL_REGEX =
   /\b(don'?t\s+(?:need|want|include|add)|do\s+not\s+(?:need|want|include|add)|dont\s+(?:need|want|include|add)|no\s+need(?:\s+for)?|not\s+(?:needed|required|necessary|wanted)|no\s+thanks|skip(?:\s+(?:this|that|it))?|exclude|remove|drop|delete|without|leave\s+out|omit|cancel)\b/i;
 
@@ -9,7 +12,7 @@ const EXPLICIT_REMOVAL_VERB_REGEX = /\b(remove|exclude|drop|delete|leave\s+out|o
 const LEADING_NO_TARGET_REGEX = /^(?:no|nah|nope)\b[\s,.-]+(.+)$/i;
 
 const QUESTION_START_REGEX =
-  /^(?:what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|will|explain|tell\s+me|clarify)\b/i;
+  /^(?:(?:please\s+)?(?:explain|tell\s+me|clarify)|what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|will)\b/i;
 
 const EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX =
   /^(?:(?:yes|yeah|yep|ok|okay|sure|please)[,.\s]+)?(?:add:|(?:add|include|enable|integrate)\s+(?:the\s+)?(?:suggested|recommended|above|first|second|third|all|these|those|this|that)\b)/i;
@@ -23,8 +26,21 @@ const OFF_SCOPE_BRIEF_ACTION_REGEX =
 const IDEA_REFINEMENT_REGEX =
   /\b(?:(?:refine|polish|sharpen|strengthen|improve|review|critique|tighten|clarify)\s+(?:my\s+|this\s+|the\s+)?(?:idea|project|brief|scope|concept|summary|problem\s+statement|plan)|make\s+(?:my\s+|this\s+|the\s+)?(?:idea|project|brief|scope)\s+(?:better|clearer|stronger|sharper)|what(?:'s|\s+is)\s+missing\s+(?:in|from)\s+(?:my\s+|this\s+|the\s+)?(?:idea|project|brief|scope))\b/i;
 
-const FEATURE_START_OR_CUE_REGEX =
-  /\b(one\s+more(\s+thing)?|want\s+(?:to\s+)?add|would\s+like\s+(?:to\s+)?add|also\s+add|also\s+need|also\s+want|i\s+need|need\s+(?:one|a|an|to)|add\s+(?:a|an|new|more|this)?|please\s+(?:add|include|enable)|another\s+(?:thing|feature|option)|new\s+feature|additionally|after\s+(?:online\s+)?pay(?:ment)?|customer\s+(?:get|gets|receive|receives|can|should)|user\s+(?:get|gets|receive|receives|can|should)|send\s+(?:sms|email|whatsapp|otp|bill|receipt|invoice)|pdf|receipt|invoice|digital|whatsapp|sms|otp|notification|alert|coupon|discount|wishlist|review|rating|tracking|refund|return)\b/i;
+const FEATURE_DOMAIN_NOUN_REGEX =
+  /(?:sms|email|whatsapp|otp|pdf|digital(?:\s+(?:receipt|invoice|bill|download))?|receipt|invoice|push\s+notification|notification|alert|coupon|discount|promo\s*code|wishlist|review|rating|tracking|refund|return|chat|analytics|dashboard|report|export|booking|calendar|subscription|loyalty|dark\s+mode|search|filter|login|auth)/i;
+
+const FEATURE_START_OR_CUE_REGEX = new RegExp(
+  [
+    '^(?:(?:yes|yeah|yep|ok|okay|sure|please)[,.\\s]+)?add:\\s*\\S+',
+    '\\b(?:one\\s+more(?:\\s+thing)?|(?:want|would\\s+like)\\s+(?:to\\s+)?(?:add|include|enable)|also\\s+(?:add|need|want|include|enable)|please\\s+(?:add|include|enable)|another\\s+(?:thing|feature|option)|new\\s+feature|additionally)\\b',
+    '\\b(?:add|include|enable|integrate)\\s+(?:a\\s+|an\\s+|the\\s+|new\\s+|more\\s+|support\\s+for\\s+)?(?!(?:me|you|us|it|this|that|them|there|here|details?|info(?:rmation)?|context|clarification|explanation|notes?)\\b)[a-z0-9][a-z0-9\\s&-]{2,}',
+    `\\b(?:i\\s+|we\\s+)?need\\s+(?:to\\s+(?:add|include|enable|support|send|generate|track)\\b|(?:a\\s+|an\\s+|support\\s+for\\s+)?${FEATURE_DOMAIN_NOUN_REGEX.source})`,
+    '\\bafter\\s+(?:online\\s+)?pay(?:ment)?\\s+(?:customer|user|buyer|client)s?\\s+(?:get|gets|receive|receives|can|should)\\b',
+    `\\b(?:customer|user|buyer|shopper)s?\\s+(?:get|gets|receive|receives|can|should)\\s+(?:also\\s+)?(?:get|receive|track|download|apply|send)\\s+(?:a\\s+|an\\s+|the\\s+|their\\s+)?${FEATURE_DOMAIN_NOUN_REGEX.source}`,
+    '\\bsend\\s+(?:sms|email|whatsapp|otp|bill|receipt|invoice|notification|alert)s?\\b',
+  ].join('|'),
+  'i',
+);
 
 const WEBSITE_REGEX = /\b(web|website|web\s*app|portal|browser|online\s+shop|online\s+store|saas)\b/;
 const MOBILE_REGEX = /\b(mobile\s*app|ios|android|phone\s*app|apk|play\s*store|app\s*store|react\s*native|flutter|app\s+too)\b/;
@@ -181,11 +197,19 @@ export function isIdeaRefinementRequest(text) {
 }
 
 export function isExplicitFeatureAddition(text) {
-  if (isRejectionOrRemoval(text, null)) return false;
-  if (isFeatureSuggestionRequest(text)) return false;
-  if (isOffScopeBriefAction(text)) return false;
-  if (isIdeaRefinementRequest(text)) return false;
-  return FEATURE_START_OR_CUE_REGEX.test(text.toLowerCase());
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (!trimmed) return false;
+  if (isRejectionOrRemoval(trimmed, null)) return false;
+  if (isFeatureSuggestionRequest(trimmed)) return false;
+  if (isOffScopeBriefAction(trimmed)) return false;
+  if (isIdeaRefinementRequest(trimmed)) return false;
+  if (
+    (trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
+    !EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX.test(trimmed)
+  ) {
+    return false;
+  }
+  return FEATURE_START_OR_CUE_REGEX.test(trimmed.toLowerCase());
 }
 
 export function looksLikeBudgetText(text) {
@@ -223,9 +247,9 @@ export function looksLikeTimelineText(text) {
 
 export function cleanFeatureSentence(text) {
   const stripped = text
-    .replace(/^(?:okay|ok|alright|and|also|plus|btw|by the way|listen|sir)[,\s]+/i, '')
+    .replace(/^(?:okay|ok|alright|and|also|plus|btw|by the way|listen|sir|please)[,\s]+/i, '')
     .replace(
-      /^(?:one\s+more\s+thing(?:\s+i\s+(?:want|would\s+like)\s+to\s+add)?|i\s+(?:want|would\s+like)\s+(?:to\s+)?add|also\s+(?:add|need|want)|another\s+(?:thing|feature|requirement)(?:\s+is)?|additionally|add:|i\s+need|need)[,:\s-]*/i,
+      /^(?:one\s+more\s+thing(?:\s+(?:i|we)\s+(?:want|would\s+like)\s+to\s+add)?|(?:i|we)\s+(?:want|would\s+like)\s+(?:to\s+)?(?:add|include|enable)|also\s+(?:add|need|want|include|enable)|please\s+(?:add|include|enable)|another\s+(?:thing|feature|requirement)(?:\s+is)?|additionally|add:|(?:i|we)\s+need|need|add|include|enable)[,:\s-]*/i,
       '',
     )
     .trim();
@@ -388,7 +412,10 @@ export function classifyClientTurn({
     };
   }
 
-  if (GREETING_OR_ACK_REGEX.test(trimmed) && !lastQuestionKey) {
+  if (
+    PURE_GREETING_OR_THANKS_REGEX.test(trimmed) ||
+    (GREETING_OR_ACK_REGEX.test(trimmed) && !lastQuestionKey)
+  ) {
     return {
       ...baseResult,
       intent: 'ACKNOWLEDGMENT_ONLY',
@@ -435,7 +462,7 @@ export function classifyClientTurn({
 
   if (
     (trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
-    !isExplicitFeatureAddition(trimmed) &&
+    !EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX.test(trimmed) &&
     (!lastQuestionKey ||
       (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
       (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed)))

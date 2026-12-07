@@ -101,11 +101,9 @@ function normalizeMemory(raw) {
       if (typeof v === 'string' && v.trim()) {
         const val = v.trim();
         if (k === 'budget' && !looksLikeBudgetText(val)) {
-          if (!additionalRequirements.includes(val)) additionalRequirements.push(val);
           continue;
         }
         if (k === 'timeline' && !looksLikeTimelineText(val)) {
-          if (!additionalRequirements.includes(val)) additionalRequirements.push(val);
           continue;
         }
         confirmedFacts[k] = val;

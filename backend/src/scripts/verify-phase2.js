@@ -203,6 +203,27 @@ async function runPhase2Verification() {
     );
     assert.deepEqual(conversationalTurn.session.structuredBrief.coreFeatures, featuresBeforeSuggest);
 
+    // Questions or remarks containing feature keywords must NOT be added into Core Features
+    const questionWithKeywordTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'How do notifications and OTP receipts work?',
+    );
+    assert.deepEqual(
+      questionWithKeywordTurn.session.structuredBrief.coreFeatures,
+      featuresBeforeSuggest,
+    );
+
+    const remarkWithNeedTurn = await postMessage(
+      client1Token,
+      sessionId,
+      'I need to check with my team before finalizing.',
+    );
+    assert.deepEqual(
+      remarkWithNeedTurn.session.structuredBrief.coreFeatures,
+      featuresBeforeSuggest,
+    );
+
     // Explicit permission to add a feature DOES add it
     const approvedAddTurn = await postMessage(
       client1Token,

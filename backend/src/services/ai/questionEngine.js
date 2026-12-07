@@ -378,6 +378,46 @@ export function runQuestionEngine(
   };
 }
 
+export const NON_FEATURE_EXPANDING_INTENTS = new Set([
+  'FEATURE_SUGGESTION',
+  'IDEA_REFINEMENT',
+  'FEATURE_REMOVAL',
+  'FEATURE_REJECTION',
+  'PLATFORM_REMOVAL',
+  'QUESTION_OR_CLARIFICATION',
+  'ACKNOWLEDGMENT_ONLY',
+  'BUDGET_UPDATE',
+  'TIMELINE_UPDATE',
+  'BRIEF_REQUEST',
+]);
+
+const LOCKED_DETERMINISTIC_INTENTS = new Set([
+  'INITIAL_IDEA',
+  'PLATFORM_ADDITION',
+  ...NON_FEATURE_EXPANDING_INTENTS,
+]);
+
+export function resolveEffectiveIntent(qe, rawLlmIntent) {
+  const llmIntent =
+    typeof rawLlmIntent === 'string' && rawLlmIntent.trim() ? rawLlmIntent.trim() : null;
+  if (qe.isOffScopeBriefAction) {
+    return 'QUESTION_OR_CLARIFICATION';
+  }
+  if (qe.intent && LOCKED_DETERMINISTIC_INTENTS.has(qe.intent)) {
+    return qe.intent;
+  }
+  if (qe.intent === 'SLOT_ANSWER') {
+    if (llmIntent && NON_FEATURE_EXPANDING_INTENTS.has(llmIntent)) {
+      return llmIntent;
+    }
+    return 'SLOT_ANSWER';
+  }
+  if (llmIntent && NON_FEATURE_EXPANDING_INTENTS.has(llmIntent)) {
+    return llmIntent;
+  }
+  return llmIntent ?? qe.intent ?? null;
+}
+
 /**
  * Reconciles deterministic slot state with semantic decisions from the LLM so AI understanding
  * overrides accidental regex guesses (e.g. rejections, removals, or questions).
@@ -389,27 +429,7 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
     return base;
   }
 
-  const llmIntent = typeof llmData.intent === 'string' ? llmData.intent : null;
-  const effectiveIntent =
-    qe.isOffScopeBriefAction
-      ? 'QUESTION_OR_CLARIFICATION'
-      : qe.intent === 'FEATURE_SUGGESTION'
-        ? 'FEATURE_SUGGESTION'
-        : qe.intent === 'IDEA_REFINEMENT'
-          ? 'IDEA_REFINEMENT'
-          : llmIntent;
-  const nonAdditionIntents = new Set([
-    'FEATURE_SUGGESTION',
-    'IDEA_REFINEMENT',
-    'FEATURE_REMOVAL',
-    'FEATURE_REJECTION',
-    'PLATFORM_REMOVAL',
-    'QUESTION_OR_CLARIFICATION',
-    'ACKNOWLEDGMENT_ONLY',
-    'BUDGET_UPDATE',
-    'TIMELINE_UPDATE',
-    'BRIEF_REQUEST',
-  ]);
+  const effectiveIntent = resolveEffectiveIntent(qe, llmData.intent);
 
   const confirmedFacts = { ...base.confirmedFacts };
   if (llmData.extractedFacts && typeof llmData.extractedFacts === 'object') {
@@ -455,10 +475,21 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
   }
   const platforms = Array.from(platformSet);
 
-  let additionalRequirements =
-    effectiveIntent && nonAdditionIntents.has(effectiveIntent)
-      ? [...(prev?.additionalRequirements ?? [])]
-      : [...base.additionalRequirements];
+  const llmAddedFeatures = Array.isArray(llmData.addedFeatures)
+    ? llmData.addedFeatures
+        .filter((f) => typeof f === 'string' && f.trim().length > 0)
+        .map((f) => f.trim())
+    : [];
+
+  let additionalRequirements;
+  if (effectiveIntent === 'FEATURE_ADDITION') {
+    additionalRequirements =
+      llmAddedFeatures.length > 0
+        ? [...(prev?.additionalRequirements ?? [])]
+        : [...base.additionalRequirements];
+  } else {
+    additionalRequirements = [...(prev?.additionalRequirements ?? [])];
+  }
 
   let excludedFeatures = [...(base.excludedFeatures ?? [])];
 
@@ -475,13 +506,8 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
     }
   }
 
-  if (
-    Array.isArray(llmData.addedFeatures) &&
-    (!effectiveIntent || !nonAdditionIntents.has(effectiveIntent))
-  ) {
-    for (const rawAdd of llmData.addedFeatures) {
-      if (typeof rawAdd !== 'string' || !rawAdd.trim()) continue;
-      const feat = rawAdd.trim();
+  if (effectiveIntent === 'FEATURE_ADDITION' && llmAddedFeatures.length > 0) {
+    for (const feat of llmAddedFeatures) {
       excludedFeatures = excludedFeatures.filter((ex) => !matchesFeatureTarget(feat, ex));
       const alreadyCovered = additionalRequirements.some((req) => matchesFeatureTarget(req, feat));
       if (!alreadyCovered) {
