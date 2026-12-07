@@ -1,26 +1,26 @@
-# Dependencies
-node_modules/
-backend/node_modules/
-frontend/node_modules/
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
 
-# Build outputs
-dist/
-build/
-backend/dist/
-frontend/dist/
-
-# Environment variables
+# Environment & local data
 .env
-.env.local
-backend/.env
-frontend/.env
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+data/
 
-# Logs
-*.log
-npm-debug.log*
+# Node / Build / Archives / Nested extraction
+node_modules/
+*.tsbuildinfo
+verifylog-main.zip
+verifylog-main/verifylog-main/
 
-# OS & Editor
-.DS_Store
-Thumbs.db
+# IDEs
 .vscode/
 .idea/
