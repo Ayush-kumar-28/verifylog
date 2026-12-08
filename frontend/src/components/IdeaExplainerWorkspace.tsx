@@ -316,12 +316,28 @@ export function IdeaExplainerWorkspace({
     const trimmed = content.trim();
     if (trimmed.length < 2 || sendingMessage) return;
 
+    const sessionId = activeSession.id;
+    const optimisticId = `optimistic-${Date.now()}`;
+    const optimisticMsg = {
+      id: optimisticId,
+      sessionId,
+      role: 'USER' as const,
+      content: trimmed,
+      suggestedQuestions: [],
+      createdAt: new Date().toISOString(),
+    };
+
     setSendingMessage(true);
     setError(null);
     setChatInput('');
+    setActiveSession((prev) =>
+      prev && prev.id === sessionId
+        ? { ...prev, messages: [...prev.messages, optimisticMsg] }
+        : prev,
+    );
     try {
       const res = await apiRequest<{ session: IdeaSessionDetail }>(
-        `/ideas/${activeSession.id}/messages`,
+        `/ideas/${sessionId}/messages`,
         {
           method: 'POST',
           body: JSON.stringify({ content: trimmed }),
@@ -347,6 +363,11 @@ export function IdeaExplainerWorkspace({
       );
       onSessionChanged?.();
     } catch (err) {
+      setActiveSession((prev) =>
+        prev && prev.id === sessionId
+          ? { ...prev, messages: prev.messages.filter((m) => m.id !== optimisticId) }
+          : prev,
+      );
       setError(err instanceof Error ? err.message : 'Failed to send message');
       setChatInput(trimmed);
     } finally {

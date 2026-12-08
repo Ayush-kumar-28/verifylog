@@ -982,8 +982,29 @@ function buildLocalConversationalReply(ctx, qe) {
 }
 
 let searchGroundingCooldownUntil = 0;
+let preferredWorkingModel = null;
+const modelsRejectingSearchWithJsonMime = new Set();
+const modelsRejectingSearchTool = new Set();
 
-async function requestGeminiModel(model, promptPayload) {
+function shouldUseSearchGrounding(ctx, qe) {
+  if (ctx.history.length === 0) return true;
+  if (qe.intent === 'IDEA_REFINEMENT') return true;
+  if (qe.responseType === 'PROJECT_BRIEF' && ctx.sessionStatus !== 'BRIEF_READY' && ctx.sessionStatus !== 'APPROVED') {
+    return true;
+  }
+  if (
+    qe.intent === 'QUESTION_OR_CLARIFICATION' &&
+    !qe.isOffScopeBriefAction &&
+    /\b(market|cost|price|rate|budget|timeline|industry|competitor|standard|best|compare|how\s+much|how\s+long)\b/i.test(
+      ctx.latestUserMessage || '',
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function requestGeminiModel(model, promptPayload, useSearchGrounding) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
   const send = (body) =>
     fetch(endpoint, {
@@ -994,21 +1015,30 @@ async function requestGeminiModel(model, promptPayload) {
     });
 
   let res = null;
+  const allowSearch =
+    useSearchGrounding &&
+    Date.now() >= searchGroundingCooldownUntil &&
+    !modelsRejectingSearchTool.has(model);
 
-  // 1. Prefer live Google Search grounding + structured JSON output when grounding is not in cooldown
-  if (Date.now() >= searchGroundingCooldownUntil) {
-    res = await send({
-      systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
-      contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: {
-        temperature: 0.35,
-        responseMimeType: 'application/json',
-      },
-    });
+  // 1. Prefer live Google Search grounding when needed for market/domain research
+  if (allowSearch) {
+    if (!modelsRejectingSearchWithJsonMime.has(model)) {
+      res = await send({
+        systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: {
+          temperature: 0.35,
+          responseMimeType: 'application/json',
+        },
+      });
+      if (res.status === 400) {
+        modelsRejectingSearchWithJsonMime.add(model);
+      }
+    }
 
-    // 2. Some Gemini models reject combining tools with responseMimeType; retry grounded without MIME constraint
-    if (res.status === 400) {
+    // 2. Retry grounded without responseMimeType for models that disallow combining tools + MIME
+    if (!res || res.status === 400) {
       res = await send({
         systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
         contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
@@ -1017,6 +1047,9 @@ async function requestGeminiModel(model, promptPayload) {
           temperature: 0.35,
         },
       });
+      if (res.status === 400) {
+        modelsRejectingSearchTool.add(model);
+      }
     }
 
     if (res.status === 429 || res.status === 403) {
@@ -1027,7 +1060,7 @@ async function requestGeminiModel(model, promptPayload) {
     }
   }
 
-  // 3. Fallback without search tool if grounding is unavailable, unsupported, or rate-limited
+  // 3. Standard fast Gemini JSON output (when search is not needed or grounding unavailable)
   if (!res || res.status === 400 || res.status === 403 || res.status === 429) {
     res = await send({
       systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
@@ -1042,10 +1075,11 @@ async function requestGeminiModel(model, promptPayload) {
   return res;
 }
 
-async function callGeminiApi(promptPayload) {
+async function callGeminiApi(promptPayload, useSearchGrounding) {
   if (!env.geminiApiKey) return null;
   const candidateModels = Array.from(
     new Set([
+      preferredWorkingModel,
       env.geminiModel,
       'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
@@ -1060,7 +1094,7 @@ async function callGeminiApi(promptPayload) {
   for (const model of candidateModels) {
     activeModel = model;
     try {
-      res = await requestGeminiModel(model, promptPayload);
+      res = await requestGeminiModel(model, promptPayload, useSearchGrounding);
     } catch (err) {
       lastError = err;
       console.warn(`[GeminiClient] Model ${model} failed (${err?.name || 'error'}); trying next fallback`);
@@ -1068,10 +1102,14 @@ async function callGeminiApi(promptPayload) {
     }
 
     if (res.ok) {
+      preferredWorkingModel = model;
       break;
     }
 
     if (res.status === 404 || res.status === 429 || res.status === 503) {
+      if (preferredWorkingModel === model) {
+        preferredWorkingModel = null;
+      }
       console.warn(`[GeminiClient] Model ${model} returned HTTP ${res.status}; trying next fallback`);
       continue;
     }
@@ -1143,48 +1181,44 @@ export async function invokeGeminiScoper(ctx, qe) {
     timelineHint: ctx.timelineHint,
   });
 
-  const promptPayload = JSON.stringify(
-    {
-      clientContext: ctx.client,
-      sessionStatus: ctx.sessionStatus ?? 'IN_DISCOVERY',
-      ideaTitle: ctx.title,
-      initialIdea: ctx.rawIdea,
-      responseType: qe.responseType,
-      marketBenchmark,
-      clientTargetBudget:
-        qe.updatedMemory.confirmedFacts?.budget ||
-        ctx.budgetHint ||
-        ctx.client?.preferredBudgetRange ||
-        null,
-      targetQuestion: qe.nextQuestionSlot
-        ? {
-            key: qe.nextQuestionSlot.key,
-            label: qe.nextQuestionSlot.label,
-            question: qe.nextQuestionSlot.question,
-            quickReplies: qe.nextQuestionSlot.quickReplies,
-          }
-        : null,
-      projectMemory: qe.updatedMemory,
-      previousSummary: ctx.previousBrief?.summary ?? null,
-      previousProblemStatement: ctx.previousBrief?.problemStatement ?? null,
-      previousCoreFeatures: ctx.previousBrief?.coreFeatures ?? [],
-      excludedFeatures: qe.updatedMemory.excludedFeatures ?? [],
-      learningState: qe.updatedMemory.learningState,
-      weightedConversationTurns: qe.weightedTurns,
-      clientLearningProfile: ctx.clientLearningProfile,
-      newlyCapturedFacts: qe.newlyCapturedFacts,
-      newlyAddedPlatforms: qe.newlyAddedPlatforms,
-      knowledgeTemplates: ctx.templates,
-      conversationHistory: ctx.history.slice(-14),
-      latestClientMessage: ctx.latestUserMessage,
-    },
-    null,
-    2,
-  );
+  const useSearchGrounding = shouldUseSearchGrounding(ctx, qe);
+  const promptPayload = JSON.stringify({
+    clientContext: ctx.client,
+    sessionStatus: ctx.sessionStatus ?? 'IN_DISCOVERY',
+    ideaTitle: ctx.title,
+    initialIdea: ctx.rawIdea,
+    responseType: qe.responseType,
+    marketBenchmark,
+    clientTargetBudget:
+      qe.updatedMemory.confirmedFacts?.budget ||
+      ctx.budgetHint ||
+      ctx.client?.preferredBudgetRange ||
+      null,
+    targetQuestion: qe.nextQuestionSlot
+      ? {
+          key: qe.nextQuestionSlot.key,
+          label: qe.nextQuestionSlot.label,
+          question: qe.nextQuestionSlot.question,
+          quickReplies: qe.nextQuestionSlot.quickReplies,
+        }
+      : null,
+    projectMemory: qe.updatedMemory,
+    previousSummary: ctx.previousBrief?.summary ?? null,
+    previousProblemStatement: ctx.previousBrief?.problemStatement ?? null,
+    previousCoreFeatures: ctx.previousBrief?.coreFeatures ?? [],
+    excludedFeatures: qe.updatedMemory.excludedFeatures ?? [],
+    learningState: qe.updatedMemory.learningState,
+    clientLearningProfile: ctx.clientLearningProfile,
+    newlyCapturedFacts: qe.newlyCapturedFacts,
+    newlyAddedPlatforms: qe.newlyAddedPlatforms,
+    knowledgeTemplates: ctx.templates,
+    conversationHistory: ctx.history.slice(-8),
+    latestClientMessage: ctx.latestUserMessage,
+  });
 
   try {
     if (env.geminiApiKey) {
-      const geminiResult = await callGeminiApi(promptPayload);
+      const geminiResult = await callGeminiApi(promptPayload, useSearchGrounding);
       if (geminiResult?.parsed) {
         return {
           rawLlm: geminiResult.parsed,

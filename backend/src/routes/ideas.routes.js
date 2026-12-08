@@ -217,10 +217,15 @@ router.post('/:id/messages', async (req, res, next) => {
     }
 
     const clientUserId = req.user.id;
-    const existing = await prisma.ideaSession.findUnique({
-      where: { id: req.params.id },
-      include: { messages: { orderBy: { createdAt: 'asc' } } },
-    });
+    const [existing, clientProfile] = await Promise.all([
+      prisma.ideaSession.findUnique({
+        where: { id: req.params.id },
+        include: { messages: { orderBy: { createdAt: 'asc' } } },
+      }),
+      prisma.clientProfile.findUnique({
+        where: { userId: clientUserId },
+      }),
+    ]);
 
     if (!existing) {
       res.status(404).json({ error: 'Idea session not found' });
@@ -230,10 +235,6 @@ router.post('/:id/messages', async (req, res, next) => {
       res.status(403).json({ error: 'You do not have access to this idea session' });
       return;
     }
-
-    const clientProfile = await prisma.clientProfile.findUnique({
-      where: { userId: clientUserId },
-    });
 
     const latestUserMessage = parsed.data.content;
     const turnResult = await orchestrateIdeaTurn({
