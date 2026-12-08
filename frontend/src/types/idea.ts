@@ -49,6 +49,7 @@ export interface StructuredIdeaBrief {
   recommendedSkills: string[];
   suggestedMilestones: IdeaMilestoneDraft[];
   estimatedBudgetRange: string;
+  clientTargetBudget?: string | null;
   estimatedTimeline: string;
   openQuestions: string[];
   clarityScore: number;

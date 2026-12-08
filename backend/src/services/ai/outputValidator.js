@@ -24,6 +24,7 @@ const briefSchema = z.object({
   recommendedSkills: z.array(z.string().trim().min(1)).min(1),
   suggestedMilestones: z.array(milestoneSchema).min(1),
   estimatedBudgetRange: z.string().trim().min(1),
+  clientTargetBudget: z.string().trim().nullable().optional(),
   estimatedTimeline: z.string().trim().min(1),
   openQuestions: z.array(z.string().trim()),
   clarityScore: z.number().int().min(10).max(100),
@@ -135,10 +136,15 @@ function normalizeBriefWithFallback(candidate, fallback, memory, ctx, effectiveI
     effectiveIntent &&
     NON_FEATURE_EXPANDING_INTENTS.has(effectiveIntent)
   ) {
-    const baseFeatures =
-      effectiveIntent === 'PLATFORM_REMOVAL' && !memory.platforms.includes('mobile_app')
-        ? previousFeatures.filter((f) => !/\bmobile\s*app\b/i.test(f))
-        : previousFeatures;
+    let baseFeatures = previousFeatures;
+    if (effectiveIntent === 'PLATFORM_REMOVAL') {
+      if (!memory.platforms.includes('mobile_app')) {
+        baseFeatures = baseFeatures.filter((f) => !/\bmobile\b/i.test(f));
+      }
+      if (!memory.platforms.includes('website')) {
+        baseFeatures = baseFeatures.filter((f) => !/\b(website|web\s*app|storefront)\b/i.test(f));
+      }
+    }
     combinedFeatures = Array.from(
       new Set([...baseFeatures, ...(memory.additionalRequirements ?? [])]),
     )
@@ -232,7 +238,34 @@ function normalizeBriefWithFallback(candidate, fallback, memory, ctx, effectiveI
         : parsed.data.suggestedMilestones;
 
   const confirmedBudget = memory.confirmedFacts?.budget?.trim();
+  const clientTargetBudget =
+    confirmedBudget ||
+    ctx?.budgetHint?.trim() ||
+    ctx?.client?.preferredBudgetRange?.trim() ||
+    null;
   const confirmedTimeline = memory.confirmedFacts?.timeline?.trim();
+
+  // Always show the independent Market Estimate in Est. Budget; never let LLM echo client's budget as market estimate
+  const normalizeBudgetCompare = (val) =>
+    String(val || '')
+      .replace(/[\s,$₹€£]/g, '')
+      .toLowerCase();
+  const llmMarketBudget = parsed.data.estimatedBudgetRange?.trim();
+  const llmEchoedClientBudget =
+    clientTargetBudget &&
+    llmMarketBudget &&
+    normalizeBudgetCompare(llmMarketBudget) === normalizeBudgetCompare(clientTargetBudget);
+  const estimatedBudgetRange =
+    !llmMarketBudget || llmEchoedClientBudget
+      ? fallback.estimatedBudgetRange
+      : llmMarketBudget;
+
+  const openQuestions =
+    (memory.missingKeys?.length ?? 0) === 0
+      ? []
+      : parsed.data.openQuestions?.length > 0
+        ? parsed.data.openQuestions
+        : fallback.openQuestions;
 
   return {
     ...parsed.data,
@@ -241,8 +274,10 @@ function normalizeBriefWithFallback(candidate, fallback, memory, ctx, effectiveI
     platforms: memory.platforms,
     coreFeatures: combinedFeatures.length > 0 ? combinedFeatures : fallback.coreFeatures,
     suggestedMilestones,
-    estimatedBudgetRange: confirmedBudget || parsed.data.estimatedBudgetRange || fallback.estimatedBudgetRange,
+    estimatedBudgetRange,
+    clientTargetBudget,
     estimatedTimeline: confirmedTimeline || parsed.data.estimatedTimeline || fallback.estimatedTimeline,
+    openQuestions,
   };
 }
 
@@ -268,15 +303,23 @@ function sanitizeSuggestedQuestions(rawList, platforms, fallbackList, responseTy
   return responseType === 'PROJECT_BRIEF' ? DEFAULT_PROJECT_IDEA_QUICK_REPLIES : [];
 }
 function resolveFallbackBrief(ctx, fallback, safeMemory) {
+  const clientTargetBudget =
+    safeMemory.confirmedFacts?.budget?.trim() ||
+    ctx?.budgetHint?.trim() ||
+    ctx?.client?.preferredBudgetRange?.trim() ||
+    null;
+
   if (ctx?.previousBrief && !didScopeChange(ctx.previousMemory, safeMemory)) {
     return {
       ...ctx.previousBrief,
       platforms: safeMemory.platforms,
+      clientTargetBudget: ctx.previousBrief.clientTargetBudget ?? clientTargetBudget,
     };
   }
   return {
     ...fallback.structuredBrief,
     platforms: safeMemory.platforms,
+    clientTargetBudget: fallback.structuredBrief.clientTargetBudget ?? clientTargetBudget,
   };
 }
 
@@ -336,7 +379,7 @@ export function validateOrchestrationOutput({ ctx, qe, rawLlm, fallback, provide
     effectiveIntent,
   );
 
-  const activeQuestionKey = safeMemory.lastQuestionKey ?? qe.nextQuestionSlot?.key ?? null;
+  const activeQuestionKey = safeMemory.lastQuestionKey ?? null;
   const responseType = activeQuestionKey ? 'NEXT_QUESTION' : 'PROJECT_BRIEF';
 
   const suggestedQuestions = sanitizeSuggestedQuestions(

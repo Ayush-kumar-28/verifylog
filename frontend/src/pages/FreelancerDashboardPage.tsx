@@ -118,9 +118,9 @@ export function FreelancerDashboardPage() {
           ctaLabel="View Earnings"
           onCtaClick={() => setActiveNav('financials')}
           quickStats={[
-            { label: 'Matched Jobs', value: data?.stats.matchedJobs ?? 150, tone: 'purple' },
-            { label: 'Active Applications', value: data?.stats.activeApplications ?? 75, tone: 'teal' },
-            { label: 'Active Milestones', value: data?.stats.activeMilestones ?? 8, tone: 'red' },
+            { label: 'Matched Jobs', value: data?.stats.matchedJobs ?? 0, tone: 'purple' },
+            { label: 'Active Applications', value: data?.stats.activeApplications ?? 0, tone: 'teal' },
+            { label: 'Active Milestones', value: data?.stats.activeMilestones ?? 0, tone: 'red' },
             { label: 'Delivery Score', value: '85%', tone: 'green' },
           ]}
           counterpartyHeader="Client"

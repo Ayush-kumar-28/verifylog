@@ -112,8 +112,8 @@ export function ClientDashboardPage() {
           onCtaClick={() => setActiveNav('projects')}
           quickStats={[
             { label: 'Total Freelancers', value: 150, tone: 'purple' },
-            { label: 'Active Projects', value: data?.stats.activeProjects ?? 75, tone: 'teal' },
-            { label: 'Pending Agreements', value: data?.stats.pendingAgreements ?? 8, tone: 'red' },
+            { label: 'Active Projects', value: data?.stats.activeProjects ?? 0, tone: 'teal' },
+            { label: 'Pending Agreements', value: data?.stats.pendingAgreements ?? 0, tone: 'red' },
             { label: 'Retention Rate', value: '85%', tone: 'green' },
           ]}
           counterpartyHeader="Freelancer"

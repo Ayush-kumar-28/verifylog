@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   IdeaMessageRole,
   IdeaStatus,
+  Prisma,
   RoleType,
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
@@ -115,7 +116,7 @@ router.post('/', async (req, res, next) => {
       const created = await tx.ideaSession.create({
         data: {
           clientUserId,
-          title: turnResult.structuredBrief.projectTitle || title,
+          title: parsed.data.title?.trim() || turnResult.structuredBrief.projectTitle || title,
           rawIdea,
           category: category || null,
           budgetHint: budgetHint || null,
@@ -261,10 +262,34 @@ router.post('/:id/messages', async (req, res, next) => {
       },
     });
 
-    const nextStatus =
-      turnResult.responseType === 'PROJECT_BRIEF'
+    const prevMem = existing.projectMemory && typeof existing.projectMemory === 'object' ? existing.projectMemory : {};
+    const nextMem = turnResult.projectMemory ?? {};
+    const scopeUnchanged =
+      JSON.stringify(prevMem.platforms ?? []) === JSON.stringify(nextMem.platforms ?? []) &&
+      JSON.stringify(prevMem.confirmedFacts ?? {}) === JSON.stringify(nextMem.confirmedFacts ?? {}) &&
+      JSON.stringify(prevMem.additionalRequirements ?? []) ===
+        JSON.stringify(nextMem.additionalRequirements ?? []) &&
+      JSON.stringify(prevMem.excludedFeatures ?? []) === JSON.stringify(nextMem.excludedFeatures ?? []);
+    const briefUnchanged =
+      JSON.stringify(existing.structuredBrief ?? null) ===
+      JSON.stringify(turnResult.structuredBrief ?? null);
+
+    const preserveApproved =
+      existing.status === IdeaStatus.APPROVED &&
+      turnResult.responseType === 'PROJECT_BRIEF' &&
+      scopeUnchanged &&
+      briefUnchanged;
+
+    const nextStatus = preserveApproved
+      ? IdeaStatus.APPROVED
+      : turnResult.responseType === 'PROJECT_BRIEF'
         ? IdeaStatus.BRIEF_READY
         : IdeaStatus.IN_DISCOVERY;
+
+    const approvalResetData =
+      existing.status === IdeaStatus.APPROVED && !preserveApproved
+        ? { approvedBrief: Prisma.DbNull, approvedAt: null }
+        : {};
 
     const result = await prisma.$transaction(async (tx) => {
       const userMessage = await tx.ideaMessage.create({
@@ -296,6 +321,7 @@ router.post('/:id/messages', async (req, res, next) => {
           lastQuestionKey: turnResult.activeQuestionKey,
           aiProvider: turnResult.provider,
           status: nextStatus,
+          ...approvalResetData,
         },
         include: {
           messages: { orderBy: { createdAt: 'asc' } },
@@ -347,11 +373,22 @@ router.post('/:id/approve', async (req, res, next) => {
       return;
     }
 
+    const resolvedClientTargetBudget =
+      existing.structuredBrief.clientTargetBudget ??
+      existing.projectMemory?.confirmedFacts?.budget ??
+      existing.budgetHint ??
+      null;
+
+    const approvedBriefPayload = {
+      ...existing.structuredBrief,
+      clientTargetBudget: resolvedClientTargetBudget,
+    };
+
     const session = await prisma.ideaSession.update({
       where: { id: existing.id },
       data: {
         status: IdeaStatus.APPROVED,
-        approvedBrief: existing.structuredBrief,
+        approvedBrief: approvedBriefPayload,
         approvedAt: new Date(),
       },
       include: {

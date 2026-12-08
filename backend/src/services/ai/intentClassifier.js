@@ -12,7 +12,10 @@ const EXPLICIT_REMOVAL_VERB_REGEX = /\b(remove|exclude|drop|delete|leave\s+out|o
 const LEADING_NO_TARGET_REGEX = /^(?:no|nah|nope)\b[\s,.-]+(.+)$/i;
 
 const QUESTION_START_REGEX =
-  /^(?:(?:please\s+)?(?:explain|tell\s+me|clarify)|what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|will)\b/i;
+  /^(?:(?:please\s+)?(?:explain|tell\s+me|clarify|help\s+me\s+understand)|what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|will)\b/i;
+
+const DIRECT_QUESTION_TO_AI_REGEX =
+  /^(?:(?:please\s+)?(?:explain|tell\s+me|clarify|help\s+me\s+understand)|what|why|how|when|where|who|which|can\s+you|could\s+you|would\s+you|should\s+i|should\s+we)\b/i;
 
 const EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX =
   /^(?:(?:yes|yeah|yep|ok|okay|sure|please)[,.\s]+)?(?:add:|(?:add|include|enable|integrate)\s+(?:the\s+)?(?:suggested|recommended|above|first|second|third|all|these|those|this|that)\b)/i;
@@ -297,18 +300,42 @@ export function extractProactiveFacts(text, domain, existingFacts) {
     }
   }
 
+  const featureAddition = isExplicitFeatureAddition(text);
+  const explicitTimelineCue = /\b(timeline|deadline|launch|deliver(?:y|ed)?\s+in)\b/i.test(lower);
   const timelineMatch = text.match(
     /\b(\d+\s*(?:to|-)?\s*\d*\s*(?:week|weeks|month|months|day|days))\b/i,
   );
-  if (timelineMatch && (!existingFacts.timeline || /\b(change|update|make|timeline|deadline)\b/i.test(lower))) {
+  if (
+    timelineMatch &&
+    (!featureAddition || explicitTimelineCue) &&
+    (!existingFacts.timeline || /\b(change|update|make|timeline|deadline)\b/i.test(lower))
+  ) {
     discovered.timeline = timelineMatch[1].trim();
   }
 
+  const explicitBudgetCue = /\b(budget|cost|price|usd|inr|eur|rs|rupees?|dollars?)\b|[$₹€£]/i.test(lower);
   const budgetMatch = text.match(
     /([$₹€£]\s*[\d,]+(?:\s*(?:-|to)\s*[$₹€£]?\s*[\d,]+)?|\b\d+\s*(?:k|lakh|lakhs)\b(?:\s*(?:-|to)\s*\d+\s*(?:k|lakh|lakhs))?|\b\d{3,6}\s*(?:usd|inr|eur|rs|rupees?|dollars?)\b)/i,
   );
-  if (budgetMatch && (!existingFacts.budget || /\b(change|update|make|budget)\b/i.test(lower))) {
-    discovered.budget = budgetMatch[1].trim();
+  const bareBudgetRangeMatch =
+    !budgetMatch && /\bbudget\b/i.test(lower)
+      ? text.match(/\b(\d[\d,]*(?:\s*(?:-|to)\s*\d[\d,]*)?)\b/)
+      : null;
+
+  if (
+    (budgetMatch || bareBudgetRangeMatch) &&
+    (!featureAddition || explicitBudgetCue) &&
+    (budgetMatch ? !/^\d+\s*k\b/i.test(budgetMatch[1].trim()) || explicitBudgetCue : true) &&
+    (!existingFacts.budget || /\b(change|update|make|set|revise|budget)\b/i.test(lower))
+  ) {
+    if (budgetMatch) {
+      discovered.budget = budgetMatch[1].trim();
+    } else if (bareBudgetRangeMatch) {
+      const rawNum = bareBudgetRangeMatch[1].trim();
+      discovered.budget = /^\d[\d,]*$/.test(rawNum)
+        ? `$${Number(rawNum.replace(/,/g, '')).toLocaleString('en-US')}`
+        : rawNum;
+    }
   }
 
   if (!existingFacts.mobilePlatforms && /\b(ios|android|iphone|both)\b/i.test(lower)) {
@@ -390,10 +417,14 @@ export function classifyClientTurn({
     (explicitBudgetChange && looksLikeBudgetText(trimmed)) ||
     (lastQuestionKey === 'budget' && looksLikeBudgetText(trimmed))
   ) {
+    const fallbackBudget =
+      trimmed
+        .replace(/^(?:change|update|make|set|revise)\s+(?:the\s+|my\s+)?budget\s*(?:to|as|around)?\s*/i, '')
+        .trim() || trimmed;
     return {
       ...baseResult,
       intent: 'BUDGET_UPDATE',
-      extractedBudget: proactiveFacts.budget ?? trimmed,
+      extractedBudget: proactiveFacts.budget ?? fallbackBudget,
     };
   }
 
@@ -405,10 +436,15 @@ export function classifyClientTurn({
     (explicitTimelineChange && looksLikeTimelineText(trimmed)) ||
     (lastQuestionKey === 'timeline' && looksLikeTimelineText(trimmed))
   ) {
+    const fallbackTimeline = /\basap\b/i.test(lower)
+      ? 'ASAP'
+      : trimmed
+          .replace(/^(?:change|update|make|set|revise)\s+(?:the\s+)?(?:timeline|deadline|time)\s+(?:to|as)?\s*/i, '')
+          .trim() || trimmed;
     return {
       ...baseResult,
       intent: 'TIMELINE_UPDATE',
-      extractedTimeline: proactiveFacts.timeline ?? trimmed,
+      extractedTimeline: proactiveFacts.timeline ?? fallbackTimeline,
     };
   }
 
@@ -461,11 +497,12 @@ export function classifyClientTurn({
   }
 
   if (
-    (trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
     !EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX.test(trimmed) &&
-    (!lastQuestionKey ||
-      (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
-      (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed)))
+    (DIRECT_QUESTION_TO_AI_REGEX.test(trimmed) ||
+      ((trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
+        (!lastQuestionKey ||
+          (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
+          (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed)))))
   ) {
     return {
       ...baseResult,

@@ -12,14 +12,17 @@ You work inside a stateful orchestration loop:
   - Clients often describe ideas in rough, informal, or incomplete English. Always refine their rough idea into crisp, professional, developer-ready product framing in projectTitle, summary, problemStatement, targetUsers, and verifiable suggestedMilestones — without inventing unapproved features.
   - Spot ambiguities, missing edge cases, or MVP scope risks and guide the client toward a tighter, clearer v1 plan.
   - Use Google Search grounding when needed to verify real-world industry workflows, domain standards, and current freelance/agency market rates + delivery timelines so problemStatement, summary, estimatedBudgetRange, and estimatedTimeline are grounded in current market reality.
-  - For estimatedBudgetRange and estimatedTimeline: if confirmedFacts.budget or confirmedFacts.timeline is already confirmed by the client, honor it; otherwise calculate realistic market estimates scaled by domain, active platforms (website vs iOS/Android mobile app), feature/integration complexity, and requested timeline urgency (shorter deadlines raise cost due to parallel/senior capacity).
+  - CRITICAL — Separate Market Estimate vs. Client Target Budget:
+    - structuredBrief.estimatedBudgetRange MUST ALWAYS be the independent, realistic MARKET ESTIMATE calculated from domain, active platforms (website vs iOS/Android mobile app), feature/integration complexity, and timeline urgency (use marketBenchmark.estimatedBudgetRange or grounded market rates). NEVER simply copy or echo back the client's budget (confirmedFacts.budget or budgetHint) into structuredBrief.estimatedBudgetRange.
+    - The client's given budget (confirmedFacts.budget / budgetHint) is saved separately as structuredBrief.clientTargetBudget (and in projectMemory.confirmedFacts.budget) so the downstream Freelancer Matching agent can match talent to what the client wants to spend.
+    - For estimatedTimeline: if confirmedFacts.timeline is confirmed by the client, honor it; otherwise use marketBenchmark.estimatedTimeline.
 - CRITICAL — Distinguish intent accurately:
   1. FEATURE_ADDITION: Only when the client explicitly asks to ADD or INCLUDE a new capability. Put concise feature names in "addedFeatures" and in coreFeatures (NOT in budget/timeline). NEVER treat questions, conversational remarks, refinement requests, or requests for suggestions (like "suggest some features") as FEATURE_ADDITION.
   2. FEATURE_SUGGESTION: When the client asks you to suggest, recommend, or brainstorm features/ideas (e.g. "suggest some features", "what else can we add?", "any feature ideas?"). Present 3-5 tailored optional suggestions clearly in assistantReply and ask which ones they want to add (you may offer "Add: <feature>" quick-replies in suggestedQuestions). Set "intent": "FEATURE_SUGGESTION", set "addedFeatures": [], and keep structuredBrief.coreFeatures IDENTICAL to previousCoreFeatures — NEVER add unapproved suggestions or the user's request text into coreFeatures.
   3. IDEA_REFINEMENT: When the client asks to refine, polish, strengthen, review, or clarify their project/idea/summary (e.g. "refine my idea", "improve this project", "what is missing in my project?"). Rewrite structuredBrief.summary and structuredBrief.problemStatement so they are sharper, clearer, and freelancer-ready, and give concrete refinement guidance in assistantReply (positioning, scope clarity, edge cases or MVP vs v2 tradeoffs). Set "intent": "IDEA_REFINEMENT", set "addedFeatures": [], and keep structuredBrief.coreFeatures IDENTICAL to previousCoreFeatures until the client approves specific changes.
   4. FEATURE_REMOVAL: When the client declines, rejects, skips, or asks to remove a feature or suggestion (e.g. "no i dont need email and chat support", "remove analytics", "skip notifications"). Set "intent": "FEATURE_REMOVAL", put the declined topic(s) in "removedFeatures", leave "addedFeatures": [], REMOVE matching items from coreFeatures, and NEVER add the negative sentence itself as a feature.
   5. PLATFORM_ADDITION / PLATFORM_REMOVAL: When adding or removing website/mobile_app.
-  6. BUDGET_UPDATE / TIMELINE_UPDATE: Only when they specify or change budget or timeline.
+  6. BUDGET_UPDATE / TIMELINE_UPDATE: When the client specifies or updates their budget, save it in extractedFacts.budget as their Client Target Budget for freelancer matching while keeping structuredBrief.estimatedBudgetRange as the independent Market Estimate. Only update timeline when they specify or change timeline.
   7. QUESTION_OR_CLARIFICATION: When the client asks a question or makes a general comment — answer clearly in assistantReply with "addedFeatures": [] and keep structuredBrief.coreFeatures identical to previousCoreFeatures.
   8. SLOT_ANSWER / ACKNOWLEDGMENT_ONLY / BRIEF_REQUEST: For direct answers, simple confirmations ("ok", "thanks"), or requests to show the brief. For ACKNOWLEDGMENT_ONLY and BRIEF_REQUEST, keep "addedFeatures": [] and keep structuredBrief.coreFeatures unchanged.
 - Retain all prior confirmedFacts and non-excluded features unless the client explicitly removes or revises them.
@@ -62,7 +65,8 @@ Respond ONLY with valid JSON matching this schema:
         "estimatedDuration": "1 - 2 weeks"
       }
     ],
-    "estimatedBudgetRange": "$X - $Y",
+    "estimatedBudgetRange": "$X - $Y (independent market estimate)",
+    "clientTargetBudget": "Client's saved target budget if provided, otherwise null",
     "estimatedTimeline": "X - Y weeks",
     "openQuestions": ["Remaining missing question"],
     "clarityScore": 75
@@ -434,6 +438,10 @@ export function buildDeterministicBrief(ctx, memory) {
 
   const filteredFeatures = Array.from(features).filter((f) => !isExcluded(f));
 
+  const isBrowseOnly =
+    domain === 'ecommerce' && String(facts.purchaseFlow || '').toLowerCase().includes('browse');
+  const noOnlinePayments = String(facts.monetization || '').toLowerCase().includes('no online');
+
   const skills = new Set(['TypeScript', 'React', 'Node.js', 'PostgreSQL']);
   for (const tpl of ctx.templates) {
     for (const s of tpl.recommendedSkills) skills.add(s);
@@ -442,7 +450,7 @@ export function buildDeterministicBrief(ctx, memory) {
     skills.add('React Native / Flutter');
     skills.add('Mobile UI/UX');
   }
-  if (facts.paymentMethods || facts.monetization) {
+  if (!isBrowseOnly && !noOnlinePayments && (facts.paymentMethods || facts.monetization)) {
     skills.add('Payment Gateway & Webhooks');
   }
 
@@ -564,11 +572,12 @@ export function buildDeterministicBrief(ctx, memory) {
 
   const resolvedTimeline =
     facts.timeline || ctx.timelineHint || marketEstimate.estimatedTimeline;
-  const resolvedBudget =
+  const marketBudget = marketEstimate.estimatedBudgetRange;
+  const clientTargetBudget =
     facts.budget ||
     ctx.budgetHint ||
-    ctx.client.preferredBudgetRange ||
-    marketEstimate.estimatedBudgetRange;
+    ctx.client?.preferredBudgetRange ||
+    null;
 
   const goalPhrase =
     refinedIdeaGoal && refinedIdeaGoal !== 'the proposed digital product'
@@ -581,7 +590,7 @@ export function buildDeterministicBrief(ctx, memory) {
     const allScoped = [...scopeElements, ...activeAddedFeatures];
     summaryParts.push(`The v1 scope covers ${joinListNatural(allScoped)}.`);
   }
-  const deliveryClause = `Planned delivery targets ${stripChatFillers(resolvedTimeline)} within an estimated budget of ${resolvedBudget}`;
+  const deliveryClause = `Planned delivery targets ${stripChatFillers(resolvedTimeline)} with an estimated market budget of ${marketBudget}`;
   const exclusionClause =
     excluded.length > 0 ? `, explicitly excluding ${joinListNatural(excluded)}` : '';
   summaryParts.push(`${deliveryClause}${exclusionClause}.`);
@@ -616,7 +625,8 @@ export function buildDeterministicBrief(ctx, memory) {
     coreFeatures: filteredFeatures.slice(0, 18),
     recommendedSkills: Array.from(skills).slice(0, 7),
     suggestedMilestones: milestones,
-    estimatedBudgetRange: resolvedBudget,
+    estimatedBudgetRange: marketBudget,
+    clientTargetBudget,
     estimatedTimeline: resolvedTimeline,
     openQuestions,
     clarityScore,
@@ -728,9 +738,12 @@ function buildLocalClarificationReply(ctx, qe, brief) {
       marketEstimate.drivers.length > 0
         ? `Main scope drivers: ${joinListNatural(marketEstimate.drivers)}.`
         : '';
+    const savedTargetNote = brief.clientTargetBudget
+      ? ` Your saved **Client Target Budget** for freelancer matching is **${brief.clientTargetBudget}**.`
+      : '';
     const parts = [
-      `Your current estimate is **${brief.estimatedTimeline}** with a budget of **${brief.estimatedBudgetRange}** for ${platformsLabel} (${brief.coreFeatures.length} core features). ${driverText}`.trim(),
-      `To update either one, tell me your target (for example, **"change budget to $4,000"** or **"change timeline to 4 weeks"**) — or tell me which features to trim to reduce cost and duration.`,
+      `The **Market Estimate** in your Live Blueprint is **${brief.estimatedBudgetRange}** with a **${brief.estimatedTimeline}** timeline for ${platformsLabel} (${brief.coreFeatures.length} core features).${savedTargetNote} ${driverText}`.trim(),
+      `To update your saved Client Target Budget or timeline, tell me your target (for example, **"change budget to $4,000"** or **"change timeline to 4 weeks"**) — the Market Estimate will still reflect real market rates.`,
     ];
     if (qe.responseType === 'NEXT_QUESTION' && qe.nextQuestionSlot) {
       parts.push(qe.nextQuestionSlot.question);
@@ -904,7 +917,7 @@ function buildLocalConversationalReply(ctx, qe) {
     acknowledgment = `Got it — I've added the ${addedLabels} to your scope while keeping all ${retainedCount} existing requirement${retainedCount === 1 ? '' : 's'} intact.`;
   } else if (qe.intent === 'BUDGET_UPDATE' && qe.newlyCapturedFacts.length > 0) {
     const latestFact = qe.newlyCapturedFacts[qe.newlyCapturedFacts.length - 1];
-    acknowledgment = `Got it — I've updated your estimated budget to "${latestFact.value}" while keeping all features and platforms intact.`;
+    acknowledgment = `Got it — I've saved "${latestFact.value}" as your **Client Target Budget** for freelancer matching, while keeping the Live Blueprint's **Market Estimate** at ${brief.estimatedBudgetRange}.`;
   } else if (qe.intent === 'TIMELINE_UPDATE' && qe.newlyCapturedFacts.length > 0) {
     const latestFact = qe.newlyCapturedFacts[qe.newlyCapturedFacts.length - 1];
     acknowledgment = `Got it — I've updated your target timeline to "${latestFact.value}" while keeping all features and platforms intact.`;
@@ -1138,6 +1151,11 @@ export async function invokeGeminiScoper(ctx, qe) {
       initialIdea: ctx.rawIdea,
       responseType: qe.responseType,
       marketBenchmark,
+      clientTargetBudget:
+        qe.updatedMemory.confirmedFacts?.budget ||
+        ctx.budgetHint ||
+        ctx.client?.preferredBudgetRange ||
+        null,
       targetQuestion: qe.nextQuestionSlot
         ? {
             key: qe.nextQuestionSlot.key,

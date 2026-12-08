@@ -95,7 +95,7 @@ const FACT_LABELS: Record<string, string> = {
   mobilePlatforms: 'Mobile Platforms',
   mobileFeatures: 'Mobile Features',
   timeline: 'Timeline',
-  budget: 'Budget',
+  budget: 'Client Target Budget',
 };
 
 const STATUS_BADGE: Record<IdeaStatus, { label: string; className: string }> = {
@@ -163,9 +163,13 @@ function formatBriefAsMarkdown(title: string, brief: StructuredIdeaBrief): strin
     )
     .join('\n\n');
 
+  const clientBudgetLine = brief.clientTargetBudget
+    ? ` | **Client Target Budget:** ${brief.clientTargetBudget}`
+    : '';
+
   return [
     `# ${brief.projectTitle || title}`,
-    `**Platforms:** ${(brief.platforms ?? ['website']).map(formatPlatformLabel).join(' + ')} | **Clarity:** ${brief.clarityScore}% | **Budget:** ${brief.estimatedBudgetRange} | **Timeline:** ${brief.estimatedTimeline}`,
+    `**Platforms:** ${(brief.platforms ?? ['website']).map(formatPlatformLabel).join(' + ')} | **Clarity:** ${brief.clarityScore}% | **Market Est. Budget:** ${brief.estimatedBudgetRange}${clientBudgetLine} | **Timeline:** ${brief.estimatedTimeline}`,
     `## Summary\n${brief.summary}`,
     `## Problem Statement\n${brief.problemStatement}`,
     `## Target Users\n${brief.targetUsers.map((u) => `- ${u}`).join('\n')}`,
@@ -331,6 +335,7 @@ export function IdeaExplainerWorkspace({
                 ...item,
                 title: res.session.title,
                 status: res.session.status,
+                approvedAt: res.session.approvedAt,
                 projectMemory: res.session.projectMemory,
                 structuredBrief: res.session.structuredBrief,
                 aiProvider: res.session.aiProvider,
@@ -402,14 +407,25 @@ export function IdeaExplainerWorkspace({
   async function handleCopyBrief() {
     if (!activeSession?.structuredBrief) return;
     const markdown = formatBriefAsMarkdown(activeSession.title, activeSession.structuredBrief);
-    await navigator.clipboard.writeText(markdown);
-    setCopiedBrief(true);
-    setTimeout(() => setCopiedBrief(false), 2000);
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopiedBrief(true);
+      setTimeout(() => setCopiedBrief(false), 2000);
+    } catch {
+      setError('Unable to copy to clipboard. Please check browser permissions.');
+    }
   }
 
   const brief = activeSession?.structuredBrief ?? null;
   const memory = activeSession?.projectMemory ?? null;
-  const confirmedFactEntries = Object.entries(memory?.confirmedFacts ?? {});
+  const clientTargetBudget =
+    brief?.clientTargetBudget ??
+    memory?.confirmedFacts?.budget ??
+    activeSession?.budgetHint ??
+    null;
+  const confirmedFactEntries = Object.entries(memory?.confirmedFacts ?? {}).filter(
+    ([key]) => key !== 'budget',
+  );
   const addedFeatures = memory?.additionalRequirements ?? [];
   const activeStatusBadge = activeSession
     ? STATUS_BADGE[activeSession.status] ?? STATUS_BADGE.IN_DISCOVERY
@@ -965,9 +981,12 @@ export function IdeaExplainerWorkspace({
                 {/* Budget & Timeline KPI Cards */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-[#3B4063] bg-[#252942] px-3.5 py-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#A2A6C3]">
-                      <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
-                      Est. Budget
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-[#A2A6C3]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
+                        Est. Budget
+                      </span>
+                      <span className="text-[10px] font-medium text-[#55E392]/90">Market</span>
                     </div>
                     <div className="mt-1 text-[13.5px] font-bold text-white truncate" title={brief.estimatedBudgetRange}>
                       {brief.estimatedBudgetRange}
@@ -1017,7 +1036,7 @@ export function IdeaExplainerWorkspace({
                         : 'text-[#B6BBD6] hover:text-white'
                     }`}
                   >
-                    Memory ({confirmedFactEntries.length + addedFeatures.length})
+                    Memory ({confirmedFactEntries.length + addedFeatures.length + (clientTargetBudget ? 1 : 0)})
                   </button>
                 </div>
               </div>
@@ -1146,8 +1165,8 @@ export function IdeaExplainerWorkspace({
                                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#B6BBD6]">
                                   Deliverables
                                 </div>
-                                {ms.deliverables.map((d) => (
-                                  <div key={d} className="text-[#E9ECFF] leading-relaxed">
+                                {ms.deliverables.map((d, dIdx) => (
+                                  <div key={`${d}-${dIdx}`} className="text-[#E9ECFF] leading-relaxed">
                                     • {d}
                                   </div>
                                 ))}
@@ -1156,8 +1175,8 @@ export function IdeaExplainerWorkspace({
                                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#55E392]">
                                   Verifiable Acceptance Criteria
                                 </div>
-                                {ms.acceptanceCriteria.map((a) => (
-                                  <div key={a} className="text-[#B8F2D1] leading-relaxed">
+                                {ms.acceptanceCriteria.map((a, aIdx) => (
+                                  <div key={`${a}-${aIdx}`} className="text-[#B8F2D1] leading-relaxed">
                                     ✓ {a}
                                   </div>
                                 ))}
@@ -1190,6 +1209,22 @@ export function IdeaExplainerWorkspace({
                           ))}
                         </div>
                       </div>
+                    </div>
+
+                    {/* Client Target Budget (Saved for Freelancer Matching Agent) */}
+                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#55E392]">
+                          <DollarSign className="w-3.5 h-3.5" />
+                          Client Target Budget
+                        </span>
+                        <span className="text-xs font-bold text-white">
+                          {clientTargetBudget || 'Not specified yet'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#9AA0C2]">
+                        Saved separately for the Freelancer Matching agent; Est. Budget above always shows the independent market estimate.
+                      </p>
                     </div>
 
                     {/* Confirmed Decisions */}

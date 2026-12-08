@@ -9,7 +9,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<UserSummary>;
   register: (fullName: string, email: string, password: string) => Promise<UserSummary>;
   selectRole: (role: RoleType) => Promise<UserSummary>;
-  refreshSession: () => Promise<void>;
+  refreshSession: () => Promise<UserSummary | null>;
   logout: () => void;
 }
 
@@ -20,13 +20,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<ClientProfile | FreelancerProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  async function refreshSession() {
+  async function refreshSession(): Promise<UserSummary | null> {
     const token = getStoredToken();
     if (!token) {
       setUser(null);
       setProfile(null);
       setLoading(false);
-      return;
+      return null;
     }
     try {
       const data = await apiRequest<{
@@ -35,10 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }>('/auth/me');
       setUser(data.user);
       setProfile(data.profile);
+      return data.user;
     } catch {
       setStoredToken(null);
       setUser(null);
       setProfile(null);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -54,9 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       body: JSON.stringify({ email, password }),
     });
     setStoredToken(data.token);
-    setUser(data.user);
-    await refreshSession();
-    return data.user;
+    const hydratedUser = await refreshSession();
+    return hydratedUser ?? data.user;
   }
 
   async function register(fullName: string, email: string, password: string) {
@@ -75,9 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: 'POST',
       body: JSON.stringify({ role }),
     });
-    setUser(data.user);
-    await refreshSession();
-    return data.user;
+    const hydratedUser = await refreshSession();
+    return hydratedUser ?? data.user;
   }
 
   function logout() {

@@ -122,9 +122,10 @@ const DELIVERY_SLOTS = [
   },
   {
     key: 'budget',
-    label: 'Estimated Budget',
+    label: 'Client Target Budget',
     priority: 50,
-    question: 'What budget range are you targeting for v1 so I can size the milestones realistically?',
+    question:
+      'What target budget range do you have in mind for v1? I will save it for freelancer matching while showing the independent market estimate in your brief.',
     quickReplies: ['$2,000 - $5,000', '$5,000 - $10,000', '$10,000+'],
   },
 ];
@@ -180,6 +181,14 @@ export function runQuestionEngine(
   const confirmedFacts = { ...(prev?.confirmedFacts ?? {}) };
   let additionalRequirements = [...(prev?.additionalRequirements ?? [])];
   let excludedFeatures = [...(prev?.excludedFeatures ?? [])];
+
+  // Clear matching platform exclusions if the client explicitly re-adds a previously removed platform
+  for (const p of newlyAddedPlatforms) {
+    const label = p === 'mobile_app' ? 'mobile app' : 'website';
+    excludedFeatures = excludedFeatures.filter(
+      (ex) => !matchesFeatureTarget(label, ex) && !matchesFeatureTarget(ex, label),
+    );
+  }
   const newlyCapturedFacts = [];
   const newlyAddedFeatures = [];
   const newlyRemovedFeatures = [];
@@ -456,9 +465,18 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
   }
 
   const platformSet = new Set(base.platforms);
+  const removedPlatformSet = new Set(
+    Array.isArray(llmData.removedPlatforms) ? llmData.removedPlatforms : [],
+  );
+  const readdedPlatforms = [];
   if (Array.isArray(llmData.detectedPlatforms)) {
     for (const p of llmData.detectedPlatforms) {
-      if (p === 'website' || p === 'mobile_app') platformSet.add(p);
+      if ((p === 'website' || p === 'mobile_app') && !removedPlatformSet.has(p)) {
+        if (!platformSet.has(p)) {
+          readdedPlatforms.push(p);
+        }
+        platformSet.add(p);
+      }
     }
   }
   if (Array.isArray(llmData.removedPlatforms)) {
@@ -493,6 +511,13 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
 
   let excludedFeatures = [...(base.excludedFeatures ?? [])];
 
+  for (const p of readdedPlatforms) {
+    const label = p === 'mobile_app' ? 'mobile app' : 'website';
+    excludedFeatures = excludedFeatures.filter(
+      (ex) => !matchesFeatureTarget(label, ex) && !matchesFeatureTarget(ex, label),
+    );
+  }
+
   if (Array.isArray(llmData.removedFeatures)) {
     for (const rawRem of llmData.removedFeatures) {
       if (typeof rawRem !== 'string' || !rawRem.trim()) continue;
@@ -519,7 +544,10 @@ export function reconcileMemoryWithLlm({ ctx, qe, llmData }) {
   const slots = getSlotCatalog(base.domain, platforms);
   const answeredKeys = slots.filter((s) => Boolean(confirmedFacts[s.key])).map((s) => s.key);
   const missingSlots = slots.filter((s) => !confirmedFacts[s.key]);
-  const nextKey = qe.clientRequestedBrief || missingSlots.length === 0 ? null : missingSlots[0].key;
+  const nextKey =
+    qe.clientRequestedBrief || effectiveIntent === 'BRIEF_REQUEST' || missingSlots.length === 0
+      ? null
+      : missingSlots[0].key;
 
   const updatedBase = {
     ...base,

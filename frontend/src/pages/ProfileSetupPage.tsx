@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LogOut, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, apiRequest } from '../lib/api';
@@ -38,6 +38,35 @@ export function ProfileSetupPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (isClient) {
+      const c = profile as ClientProfile;
+      setClientType(c.clientType ?? 'STARTUP');
+      setCompanyName(c.companyName ?? '');
+      setIndustry(c.industry ?? '');
+      setWebsite(c.website ?? '');
+      setCountry(c.country ?? '');
+      setClientBio(c.bio ?? '');
+      setPreferredBudgetRange(c.preferredBudgetRange ?? '');
+      setProjectPreferencesNote(c.projectPreferencesNote ?? '');
+    } else {
+      const f = profile as FreelancerProfile;
+      setHeadline(f.headline ?? '');
+      setFreelancerBio(f.bio ?? '');
+      setSkillsText(f.skills?.join(', ') ?? '');
+      setExperienceYears(String(f.experienceYears ?? 2));
+      setHourlyRateMin(String(f.hourlyRateMin ?? 30));
+      setHourlyRateMax(String(f.hourlyRateMax ?? 60));
+      setAvailabilityStatus(f.availabilityStatus ?? 'AVAILABLE');
+      setWeeklyHours(String(f.weeklyHours ?? 30));
+      setPortfolioUrl(f.portfolioUrl ?? '');
+      setGithubUsername(f.githubUsername ?? '');
+      setGithubUrl(f.githubUrl ?? '');
+      setLocation(f.location ?? '');
+    }
+  }, [profile, isClient]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
