@@ -17,6 +17,7 @@ data/
 
 # Node / Build / Archives / Nested extraction
 node_modules/
+dist/
 *.tsbuildinfo
 verifylog-main.zip
 verifylog-main/verifylog-main/

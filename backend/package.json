@@ -11,9 +11,14 @@
     "check": "node --check src/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
     "prisma:validate": "prisma validate",
     "verify:phase1": "node src/scripts/verify-phase1.js",
-    "verify:phase2": "node src/scripts/verify-phase2.js"
+    "verify:phase2": "node src/scripts/verify-phase2.js",
+    "seed:freelancers": "node src/scripts/seed-freelancers.js"
+  },
+  "prisma": {
+    "seed": "node src/scripts/seed-freelancers.js"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0",

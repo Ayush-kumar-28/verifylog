@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { RoleType } from '@prisma/client';
+import { MatchStatus, RoleType } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
@@ -37,13 +37,19 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
 router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const [profile, recentAuditLogs] = await Promise.all([
+    const [profile, recentAuditLogs, matchedJobsCount] = await Promise.all([
       prisma.freelancerProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
         where: { actorUserId: userId },
         orderBy: { createdAt: 'desc' },
         take: 10,
         select: { id: true, action: true, entityType: true, createdAt: true },
+      }),
+      prisma.freelancerMatch.count({
+        where: {
+          freelancerUserId: userId,
+          status: { not: MatchStatus.DISMISSED },
+        },
       }),
     ]);
 
@@ -52,7 +58,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       profileCompleted: Boolean(profile?.isCompleted),
       profile,
       stats: {
-        matchedJobs: 0,
+        matchedJobs: matchedJobsCount,
         activeApplications: 0,
         activeMilestones: 0,
       },

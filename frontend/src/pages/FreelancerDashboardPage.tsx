@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import type { FreelancerDashboardData } from '../types/auth';
+import type { FreelancerMatchedJob } from '../types/matching';
 
 const FREELANCER_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
@@ -61,6 +62,8 @@ export function FreelancerDashboardPage() {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<FreelancerDashboardData | null>(null);
+  const [matchedJobs, setMatchedJobs] = useState<FreelancerMatchedJob[]>([]);
+  const [loadingJobs, setLoadingJobs] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(() => {
@@ -72,9 +75,25 @@ export function FreelancerDashboardPage() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
+  const loadMatchedJobs = useCallback(() => {
+    setLoadingJobs(true);
+    apiRequest<{ jobs: FreelancerMatchedJob[] }>('/matching/freelancer/jobs')
+      .then((res) => {
+        setMatchedJobs(res.jobs);
+      })
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setLoadingJobs(false));
+  }, []);
+
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    if (activeNav === 'jobs') {
+      loadMatchedJobs();
+    }
+  }, [activeNav, loadMatchedJobs]);
 
   const currentItem = FREELANCER_NAV.find((i) => i.id === activeNav);
 
@@ -147,7 +166,52 @@ export function FreelancerDashboardPage() {
               Back to Dashboard
             </button>
           </div>
-          {activeNav === 'profile' && data?.profile ? (
+          {activeNav === 'jobs' ? (
+            loadingJobs ? (
+              <p className="text-xs text-[#A2A6C3] pt-2">Loading AI-matched project briefs...</p>
+            ) : matchedJobs.length === 0 ? (
+              <p className="text-xs text-[#A2A6C3] pt-2">
+                No AI-matched project briefs yet. Once a client approves a brief and runs Phase 3 matching, matching opportunities will appear here.
+              </p>
+            ) : (
+              <div className="grid gap-4 pt-2">
+                {matchedJobs.map((job) => (
+                  <div
+                    key={job.matchId}
+                    className="rounded-xl border border-[#323652] bg-[#1E2136] p-4 space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-white">{job.project.title}</h3>
+                        <p className="text-[11px] text-[#8E93B4]">
+                          {job.project.companyName || job.project.clientName} · Target Budget:{' '}
+                          {job.project.clientTargetBudget || 'Flexible'} · Timeline:{' '}
+                          {job.project.estimatedTimeline || 'Flexible'}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-[#28C76F]/15 border border-[#28C76F]/40 px-2.5 py-0.5 text-xs font-bold text-[#55E392]">
+                        {job.matchScore}% Match ({job.status})
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#C7CBE6] leading-relaxed">{job.project.summary}</p>
+                    <p className="text-xs text-[#A9AEE0]">{job.explanation}</p>
+                    {job.matchedSkills.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {job.matchedSkills.map((s) => (
+                          <span
+                            key={s}
+                            className="rounded-md bg-[#28C76F]/15 border border-[#28C76F]/35 px-2 py-0.5 text-[11px] text-[#55E392]"
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          ) : activeNav === 'profile' && data?.profile ? (
             <div className="grid sm:grid-cols-2 gap-3 text-xs pt-2">
               {profileSummary.map((item) => (
                 <div

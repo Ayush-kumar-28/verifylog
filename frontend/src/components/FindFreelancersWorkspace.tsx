@@ -1,0 +1,971 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  ExternalLink,
+  Filter,
+  Github,
+  Lightbulb,
+  Loader2,
+  MapPin,
+  Search,
+  Sparkles,
+  Star,
+  UserCheck,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { apiRequest } from '../lib/api';
+import type { AvailabilityStatus } from '../types/auth';
+import type {
+  ApprovedBriefSummary,
+  DirectoryFreelancer,
+  FreelancerMatchRecord,
+  MatchStatus,
+} from '../types/matching';
+
+interface FindFreelancersWorkspaceProps {
+  initialSessionId?: string | null;
+  initialMode?: 'ai-match' | 'all-freelancers';
+  searchQuery?: string;
+  onOpenIdeaExplain?: () => void;
+}
+
+const AVAILABILITY_LABEL: Record<AvailabilityStatus, { label: string; className: string }> = {
+  AVAILABLE: {
+    label: 'Available',
+    className: 'bg-[#28C76F]/15 text-[#55E392] border-[#28C76F]/40',
+  },
+  PARTIALLY_AVAILABLE: {
+    label: 'Partial Availability',
+    className: 'bg-[#FF9F43]/15 text-[#FFB976] border-[#FF9F43]/40',
+  },
+  UNAVAILABLE: {
+    label: 'Unavailable',
+    className: 'bg-[#EA5455]/15 text-[#FCA5A5] border-[#EA5455]/40',
+  },
+};
+
+const MATCH_STATUS_BADGE: Record<MatchStatus, { label: string; className: string }> = {
+  SUGGESTED: {
+    label: 'AI Recommended',
+    className: 'bg-[#7367F0]/20 text-[#D3CEFF] border-[#7367F0]/45',
+  },
+  SHORTLISTED: {
+    label: 'Shortlisted',
+    className: 'bg-[#00CFE8]/20 text-[#4CE4F7] border-[#00CFE8]/45',
+  },
+  INVITED: {
+    label: 'Invited',
+    className: 'bg-[#28C76F]/20 text-[#55E392] border-[#28C76F]/45',
+  },
+  DISMISSED: {
+    label: 'Dismissed',
+    className: 'bg-[#363B59] text-[#A2A6C3] border-[#4B5178]',
+  },
+};
+
+function formatInitials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'FL'
+  );
+}
+
+function formatPlatform(platform: string): string {
+  return platform === 'mobile_app' ? 'Mobile App' : 'Website';
+}
+
+export function FindFreelancersWorkspace({
+  initialSessionId = null,
+  initialMode = 'all-freelancers',
+  searchQuery = '',
+  onOpenIdeaExplain,
+}: FindFreelancersWorkspaceProps) {
+  const [activeTab, setActiveTab] = useState<'ai-match' | 'all-freelancers'>(
+    initialSessionId ? initialMode : 'all-freelancers',
+  );
+  const [sessions, setSessions] = useState<ApprovedBriefSummary[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(initialSessionId);
+  const [selectedSession, setSelectedSession] = useState<ApprovedBriefSummary | null>(null);
+  const [matches, setMatches] = useState<FreelancerMatchRecord[]>([]);
+  const [matchingProvider, setMatchingProvider] = useState<string | null>(null);
+  const [totalEvaluated, setTotalEvaluated] = useState<number | null>(null);
+
+  const [freelancers, setFreelancers] = useState<DirectoryFreelancer[]>([]);
+  const [availableSkills, setAvailableSkills] = useState<string[]>([]);
+  const [totalDirectoryCount, setTotalDirectoryCount] = useState<number>(0);
+
+  const [localSearch, setLocalSearch] = useState('');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'ALL' | AvailabilityStatus>('ALL');
+  const [skillFilter, setSkillFilter] = useState('');
+  const [maxRateFilter, setMaxRateFilter] = useState('');
+
+  const [loadingDirectory, setLoadingDirectory] = useState(true);
+  const [loadingSessions, setLoadingSessions] = useState(true);
+  const [loadingMatches, setLoadingMatches] = useState(false);
+  const [runningAiMatch, setRunningAiMatch] = useState(false);
+  const [updatingMatchId, setUpdatingMatchId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialSessionId) {
+      setSelectedSessionId(initialSessionId);
+      setActiveTab(initialMode);
+    } else {
+      setActiveTab(initialMode);
+    }
+  }, [initialSessionId, initialMode]);
+
+  const loadDirectory = useCallback(async () => {
+    setLoadingDirectory(true);
+    try {
+      const res = await apiRequest<{
+        freelancers: DirectoryFreelancer[];
+        totalCount: number;
+        availableSkills: string[];
+      }>('/matching/freelancers');
+      setFreelancers(res.freelancers);
+      setTotalDirectoryCount(res.totalCount);
+      setAvailableSkills(res.availableSkills);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load freelancer directory');
+    } finally {
+      setLoadingDirectory(false);
+    }
+  }, []);
+
+  const loadApprovedSessions = useCallback(async () => {
+    setLoadingSessions(true);
+    try {
+      const res = await apiRequest<{ sessions: ApprovedBriefSummary[] }>('/matching/sessions');
+      setSessions(res.sessions);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load approved project briefs');
+    } finally {
+      setLoadingSessions(false);
+    }
+  }, []);
+
+  const runAiMatching = useCallback(async (sessionId: string) => {
+    setRunningAiMatch(true);
+    setError(null);
+    try {
+      const res = await apiRequest<{
+        session: ApprovedBriefSummary;
+        matches: FreelancerMatchRecord[];
+        aiProvider: string;
+        totalEvaluated: number;
+      }>(`/matching/sessions/${sessionId}/run`, {
+        method: 'POST',
+      });
+      setSelectedSession(res.session);
+      setMatches(res.matches);
+      setMatchingProvider(res.aiProvider);
+      setTotalEvaluated(res.totalEvaluated);
+      setSessions((prev) =>
+        prev.map((s) => (s.id === res.session.id ? { ...s, matchCount: res.matches.length } : s)),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to run AI Freelancer Matching');
+    } finally {
+      setRunningAiMatch(false);
+    }
+  }, []);
+
+  const loadSessionMatches = useCallback(
+    async (sessionId: string, autoRunIfEmpty: boolean) => {
+      setLoadingMatches(true);
+      setError(null);
+      try {
+        const res = await apiRequest<{
+          session: ApprovedBriefSummary;
+          matches: FreelancerMatchRecord[];
+        }>(`/matching/sessions/${sessionId}`);
+        setSelectedSession(res.session);
+        setMatches(res.matches);
+        setMatchingProvider(res.matches[0]?.aiProvider ?? null);
+        if (autoRunIfEmpty && res.matches.length === 0) {
+          await runAiMatching(sessionId);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load matches for project brief');
+      } finally {
+        setLoadingMatches(false);
+      }
+    },
+    [runAiMatching],
+  );
+
+  useEffect(() => {
+    void loadDirectory();
+    void loadApprovedSessions();
+  }, [loadDirectory, loadApprovedSessions]);
+
+  useEffect(() => {
+    if (!selectedSessionId) {
+      setSelectedSession(null);
+      setMatches([]);
+      setMatchingProvider(null);
+      setTotalEvaluated(null);
+      return;
+    }
+    void loadSessionMatches(selectedSessionId, activeTab === 'ai-match');
+  }, [selectedSessionId, activeTab, loadSessionMatches]);
+
+  async function handleUpdateMatchStatus(matchId: string, status: MatchStatus) {
+    setUpdatingMatchId(matchId);
+    setError(null);
+    try {
+      const res = await apiRequest<{ match: FreelancerMatchRecord }>(
+        `/matching/matches/${matchId}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status }),
+        },
+      );
+      setMatches((prev) => {
+        if (status === 'DISMISSED') {
+          return prev.filter((m) => m.id !== matchId);
+        }
+        return prev.map((m) => (m.id === matchId ? res.match : m));
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update freelancer status');
+    } finally {
+      setUpdatingMatchId(null);
+    }
+  }
+
+  const effectiveSearch = (localSearch || searchQuery).trim().toLowerCase();
+
+  const filteredDirectory = useMemo(() => {
+    const maxRate = Number(maxRateFilter);
+    const hasMaxRate = Number.isFinite(maxRate) && maxRate > 0;
+    const normalizedSkill = skillFilter.trim().toLowerCase();
+
+    return freelancers.filter((f) => {
+      if (availabilityFilter !== 'ALL' && f.availabilityStatus !== availabilityFilter) {
+        return false;
+      }
+      if (normalizedSkill) {
+        const hit = f.skills.some((s) => s.toLowerCase().includes(normalizedSkill));
+        if (!hit) return false;
+      }
+      if (hasMaxRate && (f.hourlyRateMin ?? 0) > maxRate) {
+        return false;
+      }
+      if (effectiveSearch) {
+        const haystack = [
+          f.fullName,
+          f.headline,
+          f.bio,
+          f.location,
+          ...f.skills,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(effectiveSearch)) return false;
+      }
+      return true;
+    });
+  }, [freelancers, availabilityFilter, skillFilter, maxRateFilter, effectiveSearch]);
+
+  const matchByProfileId = useMemo(
+    () => new Map(matches.map((m) => [m.freelancerProfileId, m])),
+    [matches],
+  );
+
+  const filteredMatches = useMemo(() => {
+    if (!effectiveSearch) return matches;
+    return matches.filter((m) => {
+      const f = m.freelancer;
+      const haystack = [
+        f?.fullName,
+        f?.headline,
+        f?.location,
+        m.explanation,
+        ...(f?.skills ?? []),
+        ...m.matchedSkills,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(effectiveSearch);
+    });
+  }, [matches, effectiveSearch]);
+
+  function handleSelectSession(sessionId: string) {
+    if (!sessionId) {
+      setSelectedSessionId(null);
+      setActiveTab('all-freelancers');
+      return;
+    }
+    setSelectedSessionId(sessionId);
+    setActiveTab('ai-match');
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header & Mode Switcher */}
+      <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 sm:p-6 shadow-[0_10px_30px_rgba(12,14,28,0.28)] space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#7367F0]/15 border border-[#7367F0]/40 px-3 py-1 text-[11px] font-semibold text-[#D3CEFF]">
+              <Sparkles className="w-3.5 h-3.5 text-[#7367F0]" />
+              Phase 3 · AI Freelancer Matching & Directory
+            </div>
+            <h2 className="text-xl font-bold text-white mt-2">Find Freelancers</h2>
+            <p className="text-xs text-[#A2A6C3] mt-1 max-w-2xl">
+              Browse all verified freelancer profiles across VerifyLog, or select an approved project brief to run the Phase 3 AI Matching Agent.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-col gap-1 min-w-[240px]">
+              <label
+                htmlFor="brief-selector"
+                className="text-[10.5px] font-semibold uppercase tracking-wider text-[#8E93B4]"
+              >
+                Approved Project Brief
+              </label>
+              <select
+                id="brief-selector"
+                value={selectedSessionId ?? ''}
+                onChange={(e) => handleSelectSession(e.target.value)}
+                disabled={loadingSessions}
+                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white focus:border-[#7367F0] focus:outline-none"
+              >
+                <option value="">All Freelancers (No Brief Selected)</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.projectTitle} {s.matchCount ? `(${s.matchCount} matches)` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {onOpenIdeaExplain && sessions.length === 0 && !loadingSessions && (
+              <button
+                type="button"
+                onClick={onOpenIdeaExplain}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              >
+                <Lightbulb className="w-3.5 h-3.5" />
+                Scope & Approve a Brief
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Dual Option Tabs: Option 1 (AI Matched) & Option 2 (All Freelancers List) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#323652]">
+          <div className="inline-flex rounded-xl bg-[#1A1D2E] p-1 border border-[#323652]">
+            <button
+              type="button"
+              onClick={() => setActiveTab('ai-match')}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'ai-match'
+                  ? 'bg-[#7367F0] text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)]'
+                  : 'text-[#A2A6C3] hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Find Freelancers (AI Match)
+              {selectedSessionId && matches.length > 0 && (
+                <span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px]">
+                  {matches.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('all-freelancers')}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'all-freelancers'
+                  ? 'bg-[#7367F0] text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)]'
+                  : 'text-[#A2A6C3] hover:text-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              All Freelancer Profiles ({totalDirectoryCount})
+            </button>
+          </div>
+
+          {selectedSession && activeTab === 'ai-match' && (
+            <button
+              type="button"
+              onClick={() => void runAiMatching(selectedSession.id)}
+              disabled={runningAiMatch}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-60 px-4 py-2 text-xs font-semibold text-[#0D1F15] shadow-[0_4px_14px_rgba(40,199,111,0.3)] transition cursor-pointer"
+            >
+              {runningAiMatch ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              {matches.length > 0 ? 'Re-run AI Matching' : 'Run AI Matching'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-[#EA5455]/40 bg-[#EA5455]/10 px-4 py-3 text-xs text-[#FCA5A5]">
+          {error}
+        </div>
+      )}
+
+      {/* Selected Approved Project Brief Summary */}
+      {selectedSession && (
+        <div className="rounded-2xl border border-[#3B4063] bg-[#21243A] p-5 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#55E392]">
+                  Approved Project Brief
+                </span>
+                {selectedSession.platforms.map((p) => (
+                  <span
+                    key={p}
+                    className="rounded-md bg-[#7367F0]/20 border border-[#7367F0]/40 px-2 py-0.5 text-[10.5px] font-medium text-[#E2DFFF]"
+                  >
+                    {formatPlatform(p)}
+                  </span>
+                ))}
+                {matchingProvider && (
+                  <span className="rounded-md bg-[#2E3352] border border-[#454B73] px-2 py-0.5 text-[10.5px] font-medium text-[#A9AEE0]">
+                    Agent: {matchingProvider}
+                  </span>
+                )}
+              </div>
+              <h3 className="text-base font-bold text-white mt-1">
+                {selectedSession.projectTitle}
+              </h3>
+              <p className="text-xs text-[#C7CBE6] mt-1 leading-relaxed max-w-3xl">
+                {selectedSession.summary}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-3 text-xs">
+              <div className="rounded-xl border border-[#323652] bg-[#1A1D2E] px-3.5 py-2">
+                <div className="text-[10px] uppercase tracking-wider text-[#8E93B4]">
+                  Client Target Budget
+                </div>
+                <div className="font-semibold text-[#55E392] mt-0.5">
+                  {selectedSession.clientTargetBudget || 'Flexible'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#323652] bg-[#1A1D2E] px-3.5 py-2">
+                <div className="text-[10px] uppercase tracking-wider text-[#8E93B4]">
+                  Timeline
+                </div>
+                <div className="font-semibold text-white mt-0.5">
+                  {selectedSession.estimatedTimeline || 'Flexible'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {selectedSession.recommendedSkills.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] text-[#8E93B4] mr-1">Required skills:</span>
+              {selectedSession.recommendedSkills.map((skill) => (
+                <span
+                  key={skill}
+                  className="rounded-lg bg-[#2A2F4D] border border-[#434973] px-2.5 py-0.5 text-[11px] font-medium text-[#E6E8F6]"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* OPTION 1: AI-Matched Freelancers */}
+      {activeTab === 'ai-match' ? (
+        !selectedSessionId ? (
+          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-4">
+            <Sparkles className="w-8 h-8 text-[#7367F0] mx-auto" />
+            <div className="space-y-1.5">
+              <h3 className="text-base font-semibold text-white">
+                Select an Approved Project Brief for AI Matching
+              </h3>
+              <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
+                {sessions.length > 0
+                  ? 'Pick one of your approved briefs from the selector above to let the Phase 3 AI Agent rank matching freelancers, or browse all freelancers directly.'
+                  : 'Approve a project brief in Idea Explain first, then come here to see AI-matched freelancers. You can still browse every freelancer profile right now.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {sessions.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => handleSelectSession(sessions[0].id)}
+                  className="rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                >
+                  Match "{sessions[0].projectTitle}"
+                </button>
+              ) : (
+                onOpenIdeaExplain && (
+                  <button
+                    type="button"
+                    onClick={onOpenIdeaExplain}
+                    className="rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                  >
+                    Go to Idea Explain
+                  </button>
+                )
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('all-freelancers')}
+                className="rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              >
+                View All Freelancer Profiles ({totalDirectoryCount})
+              </button>
+            </div>
+          </div>
+        ) : loadingMatches || runningAiMatch ? (
+          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-10 flex flex-col items-center justify-center gap-3 text-xs text-[#B6BBD6]">
+            <Loader2 className="w-6 h-6 animate-spin text-[#7367F0]" />
+            <span>
+              {runningAiMatch
+                ? 'Evaluating freelancer skills, rates, and availability for your brief...'
+                : 'Loading AI freelancer matches...'}
+            </span>
+          </div>
+        ) : filteredMatches.length === 0 ? (
+          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-3">
+            <Users className="w-8 h-8 text-[#8E93B4] mx-auto" />
+            <h3 className="text-sm font-semibold text-white">
+              No eligible available freelancers matched yet
+            </h3>
+            <p className="text-xs text-[#A2A6C3] max-w-md mx-auto">
+              {totalEvaluated === 0
+                ? 'No freelancers currently have a completed available profile in the database. Check the All Freelancer Profiles tab or try re-running once freelancers complete their profiles.'
+                : 'Try adjusting your search or switch to All Freelancer Profiles to inspect every registered freelancer.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('all-freelancers')}
+              className="rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+            >
+              Browse All Freelancers
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {filteredMatches.map((match, index) => {
+              const f = match.freelancer;
+              if (!f) return null;
+              const statusBadge = MATCH_STATUS_BADGE[match.status];
+              const isBusy = updatingMatchId === match.id;
+              return (
+                <div
+                  key={match.id}
+                  className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 flex flex-col justify-between gap-4 shadow-[0_10px_28px_rgba(12,14,28,0.24)]"
+                >
+                  <div className="space-y-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-11 w-11 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                          {formatInitials(f.fullName)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-bold text-[#7367F0]">
+                              #{index + 1}
+                            </span>
+                            <h4 className="text-sm font-bold text-white truncate">
+                              {f.fullName}
+                            </h4>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadge.className}`}
+                            >
+                              {statusBadge.label}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#B6BBD6] truncate">
+                            {f.headline || 'VerifiedLog Freelancer'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#28C76F]/15 border border-[#28C76F]/40 px-3 py-1 text-sm font-bold text-[#55E392]">
+                          {match.matchScore}% Match
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Score Breakdown */}
+                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                      <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
+                        <span className="text-[#8E93B4]">Skills: </span>
+                        <span className="font-semibold text-white">{match.skillScore}%</span>
+                      </div>
+                      <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
+                        <span className="text-[#8E93B4]">Rate Fit: </span>
+                        <span className="font-semibold text-white">{match.rateFitScore}%</span>
+                      </div>
+                      <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
+                        <span className="text-[#8E93B4]">Availability: </span>
+                        <span className="font-semibold text-white">{match.availabilityScore}%</span>
+                      </div>
+                    </div>
+
+                    {/* AI Explanation */}
+                    <div className="rounded-xl bg-[#1B1E30] border border-[#353A5C] p-3.5 space-y-2">
+                      <p className="text-xs text-[#E6E8F6] leading-relaxed">
+                        {match.explanation}
+                      </p>
+                      {match.fitHighlights.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {match.fitHighlights.map((hl) => (
+                            <span
+                              key={hl}
+                              className="inline-flex items-center gap-1 rounded-md bg-[#252942] px-2 py-0.5 text-[10.5px] text-[#B8D7FF]"
+                            >
+                              <CheckCircle2 className="w-3 h-3 text-[#28C76F]" />
+                              {hl}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Matched Skills & Gaps */}
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {match.matchedSkills.map((s) => (
+                          <span
+                            key={`hit-${s}`}
+                            className="rounded-lg bg-[#28C76F]/15 border border-[#28C76F]/35 px-2.5 py-0.5 text-[11px] font-medium text-[#55E392]"
+                          >
+                            ✓ {s}
+                          </span>
+                        ))}
+                        {match.missingSkills.map((s) => (
+                          <span
+                            key={`gap-${s}`}
+                            className="rounded-lg bg-[#FF9F43]/10 border border-[#FF9F43]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#FFB976]"
+                          >
+                            Gap: {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Metadata */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[#A2A6C3]">
+                      <span className="inline-flex items-center gap-1">
+                        <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
+                        {match.rateFitSummary}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-[#00CFE8]" />
+                        {match.availabilitySummary}
+                      </span>
+                      {f.location && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#8E93B4]" />
+                          {f.location}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Footer Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#323652]">
+                    <div className="flex items-center gap-2 text-xs">
+                      {f.portfolioUrl && (
+                        <a
+                          href={f.portfolioUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Portfolio
+                        </a>
+                      )}
+                      {f.githubUrl && (
+                        <a
+                          href={f.githubUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
+                        >
+                          <Github className="w-3.5 h-3.5" />
+                          GitHub
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy || match.status === 'SHORTLISTED'}
+                        onClick={() => void handleUpdateMatchStatus(match.id, 'SHORTLISTED')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#4CE4F7] transition cursor-pointer"
+                      >
+                        <Star className="w-3 h-3" />
+                        {match.status === 'SHORTLISTED' ? 'Shortlisted' : 'Shortlist'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy || match.status === 'INVITED'}
+                        onClick={() => void handleUpdateMatchStatus(match.id, 'INVITED')}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                      >
+                        <UserCheck className="w-3 h-3" />
+                        {match.status === 'INVITED' ? 'Invited' : 'Invite to Project'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleUpdateMatchStatus(match.id, 'DISMISSED')}
+                        title="Dismiss match"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#1E2136] hover:bg-[#2B2F4A] px-2 py-1.5 text-[11px] text-[#A2A6C3] hover:text-white transition cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        /* OPTION 2: Unfiltered All Freelancers Directory */
+        <div className="space-y-4">
+          {/* Directory Filter Bar */}
+          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#8E93B4] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={localSearch}
+                  onChange={(e) => setLocalSearch(e.target.value)}
+                  placeholder="Search name, skill, role, location..."
+                  className="w-full rounded-xl border border-[#3B4063] bg-[#1B1E30] pl-8 pr-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+                />
+              </div>
+
+              <select
+                value={availabilityFilter}
+                onChange={(e) =>
+                  setAvailabilityFilter(e.target.value as 'ALL' | AvailabilityStatus)
+                }
+                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white focus:border-[#7367F0] focus:outline-none"
+              >
+                <option value="ALL">All Availability</option>
+                <option value="AVAILABLE">Available</option>
+                <option value="PARTIALLY_AVAILABLE">Partially Available</option>
+                <option value="UNAVAILABLE">Unavailable</option>
+              </select>
+
+              <input
+                type="text"
+                value={skillFilter}
+                onChange={(e) => setSkillFilter(e.target.value)}
+                placeholder="Filter by skill (e.g. React, Python)"
+                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+              />
+
+              <input
+                type="number"
+                min={1}
+                value={maxRateFilter}
+                onChange={(e) => setMaxRateFilter(e.target.value)}
+                placeholder="Max hourly rate (e.g. 60)"
+                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+              />
+            </div>
+
+            {availableSkills.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#8E93B4] mr-1">
+                  <Filter className="w-3 h-3" />
+                  Skills:
+                </span>
+                {skillFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setSkillFilter('')}
+                    className="rounded-lg bg-[#EA5455]/15 border border-[#EA5455]/40 px-2 py-0.5 text-[10.5px] text-[#FCA5A5] cursor-pointer"
+                  >
+                    Clear "{skillFilter}"
+                  </button>
+                )}
+                {availableSkills.slice(0, 14).map((skill) => {
+                  const active = skillFilter.toLowerCase() === skill.toLowerCase();
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() => setSkillFilter(active ? '' : skill)}
+                      className={`rounded-lg border px-2.5 py-0.5 text-[10.5px] font-medium transition cursor-pointer ${
+                        active
+                          ? 'bg-[#7367F0] border-[#7367F0] text-white'
+                          : 'bg-[#1D2034] border-[#383E63] text-[#C7CBE6] hover:border-[#7367F0]'
+                      }`}
+                    >
+                      {skill}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {loadingDirectory ? (
+            <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-10 flex items-center justify-center gap-2 text-xs text-[#B6BBD6]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#7367F0]" />
+              Loading all freelancer profiles...
+            </div>
+          ) : filteredDirectory.length === 0 ? (
+            <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-2">
+              <Users className="w-8 h-8 text-[#8E93B4] mx-auto" />
+              <p className="text-sm font-semibold text-white">No freelancer profiles found</p>
+              <p className="text-xs text-[#A2A6C3]">
+                {totalDirectoryCount === 0
+                  ? 'No freelancers have completed their profile yet.'
+                  : 'Try clearing or widening your search and skill filters.'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredDirectory.map((f) => {
+                const avail = AVAILABILITY_LABEL[f.availabilityStatus];
+                const linkedMatch = matchByProfileId.get(f.id);
+                return (
+                  <div
+                    key={f.id}
+                    className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 flex flex-col justify-between gap-4 shadow-[0_10px_28px_rgba(12,14,28,0.22)]"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-10 w-10 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shrink-0">
+                            {formatInitials(f.fullName)}
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-bold text-white truncate">
+                              {f.fullName}
+                            </h4>
+                            <p className="text-xs text-[#B6BBD6] truncate">
+                              {f.headline || 'VerifiedLog Freelancer'}
+                            </p>
+                          </div>
+                        </div>
+
+                        {linkedMatch && (
+                          <span className="rounded-full bg-[#28C76F]/15 border border-[#28C76F]/40 px-2 py-0.5 text-[10px] font-bold text-[#55E392] shrink-0">
+                            {linkedMatch.matchScore}% AI Fit
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${avail.className}`}
+                        >
+                          {avail.label}
+                        </span>
+                        {f.experienceYears !== null && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1F32] border border-[#323652] px-2.5 py-0.5 text-[10.5px] text-[#C7CBE6]">
+                            <Briefcase className="w-3 h-3 text-[#7367F0]" />
+                            {f.experienceYears} yrs exp
+                          </span>
+                        )}
+                      </div>
+
+                      {f.bio && (
+                        <p className="text-xs text-[#C7CBE6] leading-relaxed line-clamp-3">
+                          {f.bio}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {f.skills.slice(0, 8).map((skill) => (
+                          <span
+                            key={skill}
+                            className="rounded-lg bg-[#1D2034] border border-[#383E63] px-2.5 py-0.5 text-[11px] font-medium text-[#E2DFFF]"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                        {f.skills.length > 8 && (
+                          <span className="text-[11px] text-[#8E93B4] self-center">
+                            +{f.skills.length - 8} more
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 pt-3 border-t border-[#323652] text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[#B6BBD6]">
+                        <span className="font-semibold text-white">
+                          ${f.hourlyRateMin ?? 0}–${f.hourlyRateMax ?? 0} {f.currency}/hr
+                        </span>
+                        <span>{f.weeklyHours ?? 0} hrs/week</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                        <span className="inline-flex items-center gap-1 text-[#8E93B4]">
+                          <MapPin className="w-3.5 h-3.5" />
+                          {f.location || 'Remote'}
+                        </span>
+
+                        <div className="flex items-center gap-3">
+                          {f.portfolioUrl && (
+                            <a
+                              href={f.portfolioUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Portfolio
+                            </a>
+                          )}
+                          {f.githubUrl && (
+                            <a
+                              href={f.githubUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
+                            >
+                              <Github className="w-3.5 h-3.5" />
+                              GitHub
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

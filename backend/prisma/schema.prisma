@@ -45,6 +45,13 @@ enum IdeaMessageRole {
   SYSTEM
 }
 
+enum MatchStatus {
+  SUGGESTED
+  SHORTLISTED
+  INVITED
+  DISMISSED
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -61,6 +68,7 @@ model User {
   freelancerProfile FreelancerProfile?
   auditLogs         AuditLog[]
   ideaSessions      IdeaSession[]
+  freelancerMatches FreelancerMatch[]
 
   @@index([primaryRole])
 }
@@ -115,7 +123,8 @@ model FreelancerProfile {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches FreelancerMatch[]
 }
 
 model AuditLog {
@@ -154,8 +163,9 @@ model IdeaSession {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  client   User          @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
-  messages IdeaMessage[]
+  client            User              @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+  messages          IdeaMessage[]
+  freelancerMatches FreelancerMatch[]
 
   @@index([clientUserId, updatedAt])
   @@index([status])
@@ -176,4 +186,33 @@ model IdeaMessage {
   session IdeaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
+}
+
+model FreelancerMatch {
+  id                  String      @id @default(cuid())
+  ideaSessionId       String
+  freelancerProfileId String
+  freelancerUserId    String
+  matchScore          Int
+  skillScore          Int
+  rateFitScore        Int
+  availabilityScore   Int
+  matchedSkills       String[]    @default([])
+  missingSkills       String[]    @default([])
+  explanation         String
+  fitHighlights       String[]    @default([])
+  rateFitSummary      String
+  availabilitySummary String
+  aiProvider          String      @default("verifylog-matcher")
+  status              MatchStatus @default(SUGGESTED)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  ideaSession       IdeaSession       @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  freelancerProfile FreelancerProfile @relation(fields: [freelancerProfileId], references: [id], onDelete: Cascade)
+  freelancerUser    User              @relation(fields: [freelancerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([ideaSessionId, freelancerProfileId])
+  @@index([ideaSessionId, matchScore])
+  @@index([freelancerUserId, status])
 }

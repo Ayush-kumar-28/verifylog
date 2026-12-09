@@ -6,6 +6,7 @@ import authRoutes from './routes/auth.routes.js';
 import profileRoutes from './routes/profile.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import ideasRoutes from './routes/ideas.routes.js';
+import matchingRoutes from './routes/matching.routes.js';
 
 export function createApp() {
   const app = express();
@@ -23,7 +24,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'verifiedlog-backend',
-      phase: '2-ai-idea-explainer',
+      phase: '3-freelancer-matching',
     });
   });
 
@@ -31,6 +32,7 @@ export function createApp() {
   app.use('/api/profiles', profileRoutes);
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/ideas', ideasRoutes);
+  app.use('/api/matching', matchingRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route not found' });

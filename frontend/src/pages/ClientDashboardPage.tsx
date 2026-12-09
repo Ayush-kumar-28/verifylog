@@ -3,14 +3,15 @@ import {
   BarChart3,
   Clock,
   DollarSign,
-  FolderKanban,
   HelpCircle,
   LayoutDashboard,
   Lightbulb,
   Settings,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
+import { FindFreelancersWorkspace } from '../components/FindFreelancersWorkspace';
 import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
 import {
   VerifyLogDashboardView,
@@ -23,7 +24,7 @@ import type { ClientDashboardData } from '../types/auth';
 const CLIENT_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
   { id: 'idea-explain', label: 'Idea Explain', icon: Lightbulb, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 2' },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
+  { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
   { id: 'timeline', label: 'Timeline', icon: Clock, section: 'reports', badge: 2, badgeTone: 'red', hasChevron: true, phaseBadge: 'Phase 4' },
@@ -58,9 +59,27 @@ const CLIENT_PROJECT_ROWS: ProjectRow[] = [
 export function ClientDashboardPage() {
   const { user } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [selectedMatchSessionId, setSelectedMatchSessionId] = useState<string | null>(null);
+  const [findFreelancersMode, setFindFreelancersMode] = useState<'ai-match' | 'all-freelancers'>(
+    'all-freelancers',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<ClientDashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function handleSelectNav(navId: string) {
+    if (navId === 'projects') {
+      setSelectedMatchSessionId(null);
+      setFindFreelancersMode('all-freelancers');
+    }
+    setActiveNav(navId);
+  }
+
+  function handleOpenFindFreelancersForBrief(sessionId: string) {
+    setSelectedMatchSessionId(sessionId);
+    setFindFreelancersMode('ai-match');
+    setActiveNav('projects');
+  }
 
   const loadDashboard = useCallback(() => {
     apiRequest<ClientDashboardData>('/dashboard/client')
@@ -92,7 +111,7 @@ export function ClientDashboardPage() {
       workspaceSectionLabel="Tools"
       navItems={CLIENT_NAV}
       activeNav={activeNav}
-      onSelectNav={setActiveNav}
+      onSelectNav={handleSelectNav}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
     >
@@ -108,8 +127,8 @@ export function ClientDashboardPage() {
           role="CLIENT"
           monthlyLabel="Your monthly verified spend"
           monthlyValue="$48.9k"
-          ctaLabel="View Projects"
-          onCtaClick={() => setActiveNav('projects')}
+          ctaLabel="Find Freelancers"
+          onCtaClick={() => handleSelectNav('projects')}
           quickStats={[
             { label: 'Total Freelancers', value: 150, tone: 'purple' },
             { label: 'Active Projects', value: data?.stats.activeProjects ?? 0, tone: 'teal' },
@@ -127,6 +146,14 @@ export function ClientDashboardPage() {
         <IdeaExplainerWorkspace
           searchQuery={searchQuery}
           onSessionChanged={loadDashboard}
+          onFindFreelancers={handleOpenFindFreelancersForBrief}
+        />
+      ) : activeNav === 'projects' ? (
+        <FindFreelancersWorkspace
+          initialSessionId={selectedMatchSessionId}
+          initialMode={findFreelancersMode}
+          searchQuery={searchQuery}
+          onOpenIdeaExplain={() => handleSelectNav('idea-explain')}
         />
       ) : (
         <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">

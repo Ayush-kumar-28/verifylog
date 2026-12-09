@@ -29,6 +29,7 @@ import {
   Target,
   Trash2,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
@@ -42,6 +43,7 @@ import type {
 interface IdeaExplainerWorkspaceProps {
   searchQuery: string;
   onSessionChanged?: () => void;
+  onFindFreelancers?: (sessionId: string) => void;
 }
 
 type InspectorTab = 'blueprint' | 'milestones' | 'memory';
@@ -182,6 +184,7 @@ function formatBriefAsMarkdown(title: string, brief: StructuredIdeaBrief): strin
 export function IdeaExplainerWorkspace({
   searchQuery,
   onSessionChanged,
+  onFindFreelancers,
 }: IdeaExplainerWorkspaceProps) {
   const [sessions, setSessions] = useState<IdeaSessionSummary[]>([]);
   const [activeSession, setActiveSession] = useState<IdeaSessionDetail | null>(null);
@@ -796,23 +799,36 @@ export function IdeaExplainerWorkspace({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleApproveBrief}
-                  disabled={approvingBrief || activeSession.status === 'APPROVED'}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
-                    activeSession.status === 'APPROVED'
-                      ? 'bg-[#28C76F]/20 text-[#55E392] border border-[#28C76F]/50 cursor-default'
-                      : 'bg-[#28C76F] hover:bg-[#22B362] text-[#0D1F15] shadow-[0_4px_14px_rgba(40,199,111,0.3)]'
-                  }`}
-                >
-                  {approvingBrief ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeSession.status === 'APPROVED' && onFindFreelancers && (
+                    <button
+                      type="button"
+                      onClick={() => onFindFreelancers(activeSession.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)] transition cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      Find Freelancers
+                    </button>
                   )}
-                  {activeSession.status === 'APPROVED' ? 'Brief Approved' : 'Approve Brief'}
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={handleApproveBrief}
+                    disabled={approvingBrief || activeSession.status === 'APPROVED'}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                      activeSession.status === 'APPROVED'
+                        ? 'bg-[#28C76F]/20 text-[#55E392] border border-[#28C76F]/50 cursor-default'
+                        : 'bg-[#28C76F] hover:bg-[#22B362] text-[#0D1F15] shadow-[0_4px_14px_rgba(40,199,111,0.3)]'
+                    }`}
+                  >
+                    {approvingBrief ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                    {activeSession.status === 'APPROVED' ? 'Brief Approved' : 'Approve Brief'}
+                  </button>
+                </div>
               </div>
 
               {/* Chat Message Thread */}

@@ -1,0 +1,85 @@
+import type { AvailabilityStatus } from './auth';
+
+export type MatchStatus = 'SUGGESTED' | 'SHORTLISTED' | 'INVITED' | 'DISMISSED';
+
+export interface DirectoryFreelancer {
+  id: string;
+  userId: string;
+  fullName: string;
+  headline: string | null;
+  bio: string | null;
+  skills: string[];
+  experienceYears: number | null;
+  hourlyRateMin: number | null;
+  hourlyRateMax: number | null;
+  currency: string;
+  availabilityStatus: AvailabilityStatus;
+  weeklyHours: number | null;
+  portfolioUrl: string | null;
+  githubUsername: string | null;
+  githubUrl: string | null;
+  location: string | null;
+  isCompleted: boolean;
+  updatedAt: string;
+}
+
+export interface ApprovedBriefSummary {
+  id: string;
+  title: string;
+  projectTitle: string;
+  summary: string;
+  problemStatement: string | null;
+  platforms: string[];
+  recommendedSkills: string[];
+  coreFeatures: string[];
+  clientTargetBudget: string | null;
+  estimatedBudgetRange: string | null;
+  estimatedTimeline: string | null;
+  status: string;
+  approvedAt: string | null;
+  updatedAt: string;
+  matchCount?: number;
+}
+
+export interface FreelancerMatchRecord {
+  id: string;
+  ideaSessionId: string;
+  freelancerProfileId: string;
+  freelancerUserId: string;
+  matchScore: number;
+  skillScore: number;
+  rateFitScore: number;
+  availabilityScore: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  explanation: string;
+  fitHighlights: string[];
+  rateFitSummary: string;
+  availabilitySummary: string;
+  aiProvider: string;
+  status: MatchStatus;
+  updatedAt: string;
+  freelancer: DirectoryFreelancer | null;
+}
+
+export interface FreelancerMatchedJob {
+  matchId: string;
+  status: MatchStatus;
+  matchScore: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  explanation: string;
+  rateFitSummary: string;
+  updatedAt: string;
+  project: {
+    id: string;
+    title: string;
+    summary: string;
+    platforms: string[];
+    recommendedSkills: string[];
+    clientTargetBudget: string | null;
+    estimatedTimeline: string | null;
+    clientName: string;
+    companyName: string | null;
+  };
+}
