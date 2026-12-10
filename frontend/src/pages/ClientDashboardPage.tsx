@@ -3,6 +3,7 @@ import {
   BarChart3,
   Clock,
   DollarSign,
+  FolderKanban,
   HelpCircle,
   LayoutDashboard,
   Lightbulb,
@@ -10,6 +11,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
+import { ClientProjectsWorkspace } from '../components/ClientProjectsWorkspace';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { FindFreelancersWorkspace } from '../components/FindFreelancersWorkspace';
 import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
@@ -24,6 +26,7 @@ import type { ClientDashboardData } from '../types/auth';
 const CLIENT_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
   { id: 'idea-explain', label: 'Idea Explain', icon: Lightbulb, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 2' },
+  { id: 'client-projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
@@ -147,6 +150,12 @@ export function ClientDashboardPage() {
           searchQuery={searchQuery}
           onSessionChanged={loadDashboard}
           onFindFreelancers={handleOpenFindFreelancersForBrief}
+        />
+      ) : activeNav === 'client-projects' ? (
+        <ClientProjectsWorkspace
+          searchQuery={searchQuery}
+          onOpenIdeaExplain={() => handleSelectNav('idea-explain')}
+          onOpenFindFreelancers={handleOpenFindFreelancersForBrief}
         />
       ) : activeNav === 'projects' ? (
         <FindFreelancersWorkspace

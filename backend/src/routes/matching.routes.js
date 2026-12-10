@@ -42,6 +42,8 @@ function formatBriefSummary(session) {
     approvedAt: session.approvedAt,
     updatedAt: session.updatedAt,
     matchCount: session._count?.freelancerMatches ?? undefined,
+    shortlistedCount: session.shortlistedCount,
+    invitedCount: session.invitedCount,
   };
 }
 
@@ -195,11 +197,27 @@ router.get('/sessions', requireAuth, requireRole(RoleType.CLIENT), async (req, r
       orderBy: [{ approvedAt: 'desc' }, { updatedAt: 'desc' }],
       include: {
         _count: { select: { freelancerMatches: true } },
+        freelancerMatches: {
+          where: { status: { in: [MatchStatus.SHORTLISTED, MatchStatus.INVITED] } },
+          select: { status: true },
+        },
       },
     });
 
     res.json({
-      sessions: sessions.map(formatBriefSummary),
+      sessions: sessions.map((session) => {
+        const shortlistedCount = session.freelancerMatches.filter(
+          (m) => m.status === MatchStatus.SHORTLISTED,
+        ).length;
+        const invitedCount = session.freelancerMatches.filter(
+          (m) => m.status === MatchStatus.INVITED,
+        ).length;
+        return formatBriefSummary({
+          ...session,
+          shortlistedCount,
+          invitedCount,
+        });
+      }),
     });
   } catch (err) {
     next(err);

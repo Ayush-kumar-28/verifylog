@@ -41,6 +41,8 @@ export interface ApprovedBriefSummary {
   approvedAt: string | null;
   updatedAt: string;
   matchCount?: number;
+  shortlistedCount?: number;
+  invitedCount?: number;
 }
 
 export interface FreelancerMatchRecord {
