@@ -1,6 +1,12 @@
 import type { AvailabilityStatus } from './auth';
 
-export type MatchStatus = 'SUGGESTED' | 'SHORTLISTED' | 'INVITED' | 'DISMISSED';
+export type MatchStatus =
+  | 'SUGGESTED'
+  | 'SHORTLISTED'
+  | 'INVITED'
+  | 'ACCEPTED'
+  | 'DECLINED'
+  | 'DISMISSED';
 
 export interface DirectoryFreelancer {
   id: string;
@@ -43,6 +49,7 @@ export interface ApprovedBriefSummary {
   matchCount?: number;
   shortlistedCount?: number;
   invitedCount?: number;
+  acceptedCount?: number;
 }
 
 export interface FreelancerMatchRecord {
@@ -62,6 +69,7 @@ export interface FreelancerMatchRecord {
   availabilitySummary: string;
   aiProvider: string;
   status: MatchStatus;
+  conversationId?: string | null;
   updatedAt: string;
   freelancer: DirectoryFreelancer | null;
 }
@@ -69,6 +77,7 @@ export interface FreelancerMatchRecord {
 export interface FreelancerMatchedJob {
   matchId: string;
   status: MatchStatus;
+  conversationId?: string | null;
   matchScore: number;
   matchedSkills: string[];
   missingSkills: string[];

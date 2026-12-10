@@ -7,11 +7,13 @@ import {
   HelpCircle,
   LayoutDashboard,
   Lightbulb,
+  MessageSquare,
   Settings,
   Users,
   Wrench,
 } from 'lucide-react';
 import { ClientProjectsWorkspace } from '../components/ClientProjectsWorkspace';
+import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { FindFreelancersWorkspace } from '../components/FindFreelancersWorkspace';
 import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
@@ -21,13 +23,15 @@ import {
 } from '../components/VerifyLogDashboardView';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
+import { createChatWebSocket } from '../lib/chatSocket';
 import type { ClientDashboardData } from '../types/auth';
 
-const CLIENT_NAV: NavItem[] = [
+const CLIENT_BASE_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
   { id: 'idea-explain', label: 'Idea Explain', icon: Lightbulb, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 2' },
   { id: 'client-projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
+  { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
   { id: 'timeline', label: 'Timeline', icon: Clock, section: 'reports', badge: 2, badgeTone: 'red', hasChevron: true, phaseBadge: 'Phase 4' },
@@ -63,6 +67,8 @@ export function ClientDashboardPage() {
   const { user } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedMatchSessionId, setSelectedMatchSessionId] = useState<string | null>(null);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [findFreelancersMode, setFindFreelancersMode] = useState<'ai-match' | 'all-freelancers'>(
     'all-freelancers',
   );
@@ -84,6 +90,13 @@ export function ClientDashboardPage() {
     setActiveNav('projects');
   }
 
+  function handleOpenChat(conversationId?: string | null) {
+    if (conversationId) {
+      setSelectedConversationId(conversationId);
+    }
+    setActiveNav('communication');
+  }
+
   const loadDashboard = useCallback(() => {
     apiRequest<ClientDashboardData>('/dashboard/client')
       .then((res) => {
@@ -93,11 +106,45 @@ export function ClientDashboardPage() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
+  const refreshUnreadCount = useCallback(() => {
+    apiRequest<{ totalUnreadCount: number }>('/chat/conversations')
+      .then((res) => setChatUnreadCount(res.totalUnreadCount ?? 0))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     loadDashboard();
-  }, [loadDashboard]);
+    refreshUnreadCount();
+  }, [loadDashboard, refreshUnreadCount]);
 
-  const currentItem = CLIENT_NAV.find((i) => i.id === activeNav);
+  useEffect(() => {
+    const handle = createChatWebSocket({
+      onEvent: (event) => {
+        if (
+          event.type === 'message_created' ||
+          event.type === 'messages_read' ||
+          event.type === 'invitation_updated'
+        ) {
+          refreshUnreadCount();
+        }
+      },
+    });
+    return () => {
+      handle.close();
+    };
+  }, [refreshUnreadCount]);
+
+  const navItems = CLIENT_BASE_NAV.map((item) =>
+    item.id === 'communication'
+      ? {
+          ...item,
+          badge: chatUnreadCount > 0 ? chatUnreadCount : undefined,
+          badgeTone: 'purple' as const,
+        }
+      : item,
+  );
+
+  const currentItem = navItems.find((i) => i.id === activeNav);
 
   const profileSummary = data?.profile
     ? [
@@ -112,7 +159,7 @@ export function ClientDashboardPage() {
     <DashboardShell
       roleLabel="Client"
       workspaceSectionLabel="Tools"
-      navItems={CLIENT_NAV}
+      navItems={navItems}
       activeNav={activeNav}
       onSelectNav={handleSelectNav}
       searchQuery={searchQuery}
@@ -156,6 +203,7 @@ export function ClientDashboardPage() {
           searchQuery={searchQuery}
           onOpenIdeaExplain={() => handleSelectNav('idea-explain')}
           onOpenFindFreelancers={handleOpenFindFreelancersForBrief}
+          onOpenChat={handleOpenChat}
         />
       ) : activeNav === 'projects' ? (
         <FindFreelancersWorkspace
@@ -163,6 +211,14 @@ export function ClientDashboardPage() {
           initialMode={findFreelancersMode}
           searchQuery={searchQuery}
           onOpenIdeaExplain={() => handleSelectNav('idea-explain')}
+          onOpenChat={handleOpenChat}
+        />
+      ) : activeNav === 'communication' ? (
+        <CommunicationWorkspace
+          initialConversationId={selectedConversationId}
+          searchQuery={searchQuery}
+          onUnreadCountChange={setChatUnreadCount}
+          onOpenRelatedWorkspace={() => handleSelectNav('client-projects')}
         />
       ) : (
         <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">

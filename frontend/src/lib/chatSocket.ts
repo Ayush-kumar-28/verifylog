@@ -1,0 +1,121 @@
+import { getStoredToken } from './api';
+import type { ChatMessageItem } from '../types/chat';
+
+export type ChatSocketEvent =
+  | { type: 'connected'; userId: string }
+  | { type: 'message_created'; conversationId: string; message: ChatMessageItem }
+  | { type: 'messages_read'; conversationId: string; readerUserId: string; readAt: string }
+  | { type: 'typing'; conversationId: string; userId: string; isTyping: boolean }
+  | {
+      type: 'invitation_updated';
+      matchId: string;
+      ideaSessionId: string;
+      status: string;
+      conversationId?: string | null;
+    }
+  | { type: 'message_ack'; clientTempId: string; messageId: string; conversationId: string }
+  | { type: 'error'; message: string; clientTempId?: string | null };
+
+interface CreateChatWebSocketOptions {
+  onEvent: (event: ChatSocketEvent) => void;
+  onStatusChange?: (connected: boolean) => void;
+}
+
+export interface ChatWebSocketHandle {
+  sendJson: (payload: Record<string, unknown>) => boolean;
+  isOpen: () => boolean;
+  close: () => void;
+}
+
+export function buildChatWebSocketUrl(token: string): string {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/api/chat/ws?token=${encodeURIComponent(token)}`;
+}
+
+export function createChatWebSocket({
+  onEvent,
+  onStatusChange,
+}: CreateChatWebSocketOptions): ChatWebSocketHandle {
+  let socket: WebSocket | null = null;
+  let disposed = false;
+  let reconnectTimer: number | null = null;
+  let attempt = 0;
+
+  function clearReconnect() {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  }
+
+  function connect() {
+    if (disposed) return;
+    const token = getStoredToken();
+    if (!token) {
+      onStatusChange?.(false);
+      return;
+    }
+
+    const ws = new WebSocket(buildChatWebSocketUrl(token));
+    socket = ws;
+
+    ws.onopen = () => {
+      if (disposed) {
+        ws.close();
+        return;
+      }
+      attempt = 0;
+      onStatusChange?.(true);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const parsed = JSON.parse(String(event.data)) as ChatSocketEvent;
+        if (parsed && typeof parsed.type === 'string') {
+          onEvent(parsed);
+        }
+      } catch {
+        // Ignore malformed WebSocket frames
+      }
+    };
+
+    ws.onclose = () => {
+      if (socket === ws) {
+        socket = null;
+      }
+      onStatusChange?.(false);
+      if (disposed) return;
+      const delay = Math.min(5000, 1500 + attempt * 1000);
+      attempt += 1;
+      clearReconnect();
+      reconnectTimer = window.setTimeout(connect, delay);
+    };
+
+    ws.onerror = () => {
+      onStatusChange?.(false);
+    };
+  }
+
+  connect();
+
+  return {
+    sendJson(payload: Record<string, unknown>): boolean {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        return false;
+      }
+      socket.send(JSON.stringify(payload));
+      return true;
+    },
+    isOpen(): boolean {
+      return Boolean(socket && socket.readyState === WebSocket.OPEN);
+    },
+    close() {
+      disposed = true;
+      clearReconnect();
+      if (socket) {
+        socket.close();
+        socket = null;
+      }
+    },
+  };
+}

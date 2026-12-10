@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { attachChatWebSocketServer } from './lib/chatWs.js';
 import { prisma } from './lib/prisma.js';
 import { ensureFreelancersSeeded } from './scripts/seed-freelancers.js';
 
@@ -12,7 +13,10 @@ const server = app.listen(env.port, () => {
   });
 });
 
+const chatWss = attachChatWebSocketServer(server);
+
 async function shutdown() {
+  chatWss.close();
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);

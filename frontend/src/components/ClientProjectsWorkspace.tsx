@@ -14,6 +14,7 @@ import {
   Lightbulb,
   Loader2,
   MapPin,
+  MessageSquare,
   Search,
   Sparkles,
   Star,
@@ -36,19 +37,27 @@ interface ClientProjectsWorkspaceProps {
   searchQuery?: string;
   onOpenIdeaExplain?: () => void;
   onOpenFindFreelancers?: (sessionId: string) => void;
+  onOpenChat?: (conversationId?: string | null) => void;
 }
 
 function formatPlatform(platform: string): string {
   return platform === 'mobile_app' ? 'Mobile App' : 'Website';
 }
 
-const STATUS_BADGE: Record<'SHORTLISTED' | 'INVITED', { label: string; className: string }> = {
+const STATUS_BADGE: Record<
+  'SHORTLISTED' | 'INVITED' | 'ACCEPTED',
+  { label: string; className: string }
+> = {
   SHORTLISTED: {
     label: 'Shortlisted',
     className: 'bg-[#00CFE8]/20 text-[#4CE4F7] border-[#00CFE8]/45',
   },
   INVITED: {
-    label: 'Invited',
+    label: 'Invited (Pending)',
+    className: 'bg-[#FF9F43]/20 text-[#FFB976] border-[#FF9F43]/45',
+  },
+  ACCEPTED: {
+    label: 'Accepted · Chat Open',
     className: 'bg-[#28C76F]/20 text-[#55E392] border-[#28C76F]/45',
   },
 };
@@ -57,6 +66,7 @@ export function ClientProjectsWorkspace({
   searchQuery = '',
   onOpenIdeaExplain,
   onOpenFindFreelancers,
+  onOpenChat,
 }: ClientProjectsWorkspaceProps) {
   const [projects, setProjects] = useState<ApprovedBriefSummary[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -195,11 +205,17 @@ export function ClientProjectsWorkspace({
     [matches],
   );
   const invitedMatches = useMemo(
-    () => matches.filter((m) => m.status === 'INVITED'),
+    () => matches.filter((m) => m.status === 'INVITED' || m.status === 'ACCEPTED'),
     [matches],
   );
   const allSavedMatches = useMemo(
-    () => matches.filter((m) => m.status === 'SHORTLISTED' || m.status === 'INVITED'),
+    () =>
+      matches.filter(
+        (m) =>
+          m.status === 'SHORTLISTED' ||
+          m.status === 'INVITED' ||
+          m.status === 'ACCEPTED',
+      ),
     [matches],
   );
 
@@ -775,9 +791,11 @@ export function ClientProjectsWorkspace({
                   const f = match.freelancer;
                   if (!f) return null;
                   const badge =
-                    match.status === 'INVITED'
-                      ? STATUS_BADGE.INVITED
-                      : STATUS_BADGE.SHORTLISTED;
+                    match.status === 'ACCEPTED'
+                      ? STATUS_BADGE.ACCEPTED
+                      : match.status === 'INVITED'
+                        ? STATUS_BADGE.INVITED
+                        : STATUS_BADGE.SHORTLISTED;
                   const isBusy = updatingMatchId === match.id;
 
                   return (
@@ -924,31 +942,44 @@ export function ClientProjectsWorkspace({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          {match.status !== 'INVITED' && (
+                          {match.status === 'ACCEPTED' ? (
                             <button
                               type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleUpdateStatus(match.id, 'INVITED')}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                              onClick={() => onOpenChat?.(match.conversationId)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C76F] hover:bg-[#22B362] px-3 py-1.5 text-[11px] font-bold text-[#0B1E13] transition cursor-pointer"
                             >
-                              {isBusy ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                              ) : (
-                                <UserCheck className="w-3 h-3" />
-                              )}
-                              Invite
+                              <MessageSquare className="w-3 h-3" />
+                              Open Chat
                             </button>
+                          ) : (
+                            <>
+                              {match.status !== 'INVITED' && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleUpdateStatus(match.id, 'INVITED')}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <UserCheck className="w-3 h-3" />
+                                  )}
+                                  Invite
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleUpdateStatus(match.id, 'SUGGESTED')}
+                                title="Remove from shortlist"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#22253B] hover:bg-[#2B2F4A] disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-medium text-[#C7CBE6] hover:text-white transition cursor-pointer"
+                              >
+                                <UserMinus className="w-3 h-3" />
+                                Remove
+                              </button>
+                            </>
                           )}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleUpdateStatus(match.id, 'SUGGESTED')}
-                            title="Remove from shortlist"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#22253B] hover:bg-[#2B2F4A] disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-medium text-[#C7CBE6] hover:text-white transition cursor-pointer"
-                          >
-                            <UserMinus className="w-3 h-3" />
-                            Remove
-                          </button>
                         </div>
                       </div>
                     </div>

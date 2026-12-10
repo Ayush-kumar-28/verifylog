@@ -7,6 +7,7 @@ import profileRoutes from './routes/profile.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import ideasRoutes from './routes/ideas.routes.js';
 import matchingRoutes from './routes/matching.routes.js';
+import chatRoutes from './routes/chat.routes.js';
 
 export function createApp() {
   const app = express();
@@ -33,6 +34,7 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/ideas', ideasRoutes);
   app.use('/api/matching', matchingRoutes);
+  app.use('/api/chat', chatRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route not found' });

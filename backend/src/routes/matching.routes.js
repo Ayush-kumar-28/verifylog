@@ -9,13 +9,23 @@ import {
 import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
 import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from '../lib/avatar.js';
+import { publishToUsers } from '../lib/chatEvents.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { matchFreelancersForBrief } from '../services/ai/freelancerMatcher.js';
 
 const router = Router();
 
 const updateMatchStatusSchema = z.object({
-  status: z.nativeEnum(MatchStatus),
+  status: z.enum([
+    MatchStatus.SUGGESTED,
+    MatchStatus.SHORTLISTED,
+    MatchStatus.INVITED,
+    MatchStatus.DISMISSED,
+  ]),
+});
+
+const respondInvitationSchema = z.object({
+  action: z.enum(['ACCEPT', 'DECLINE']),
 });
 
 function formatBriefSummary(session) {
@@ -44,6 +54,7 @@ function formatBriefSummary(session) {
     matchCount: session._count?.freelancerMatches ?? undefined,
     shortlistedCount: session.shortlistedCount,
     invitedCount: session.invitedCount,
+    acceptedCount: session.acceptedCount,
   };
 }
 
@@ -91,6 +102,7 @@ function formatMatchRecord(match) {
     availabilitySummary: match.availabilitySummary,
     aiProvider: match.aiProvider,
     status: match.status,
+    conversationId: match.conversation?.id ?? null,
     updatedAt: match.updatedAt,
     freelancer: match.freelancerProfile
       ? formatDirectoryFreelancer({
@@ -198,7 +210,11 @@ router.get('/sessions', requireAuth, requireRole(RoleType.CLIENT), async (req, r
       include: {
         _count: { select: { freelancerMatches: true } },
         freelancerMatches: {
-          where: { status: { in: [MatchStatus.SHORTLISTED, MatchStatus.INVITED] } },
+          where: {
+            status: {
+              in: [MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED],
+            },
+          },
           select: { status: true },
         },
       },
@@ -212,10 +228,14 @@ router.get('/sessions', requireAuth, requireRole(RoleType.CLIENT), async (req, r
         const invitedCount = session.freelancerMatches.filter(
           (m) => m.status === MatchStatus.INVITED,
         ).length;
+        const acceptedCount = session.freelancerMatches.filter(
+          (m) => m.status === MatchStatus.ACCEPTED,
+        ).length;
         return formatBriefSummary({
           ...session,
           shortlistedCount,
           invitedCount,
+          acceptedCount,
         });
       }),
     });
@@ -254,6 +274,7 @@ router.get('/sessions/:sessionId', requireAuth, requireRole(RoleType.CLIENT), as
       include: {
         freelancerProfile: true,
         freelancerUser: { select: { id: true, fullName: true } },
+        conversation: { select: { id: true } },
       },
     });
 
@@ -382,6 +403,7 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
       include: {
         freelancerProfile: true,
         freelancerUser: { select: { id: true, fullName: true } },
+        conversation: { select: { id: true } },
       },
     });
 
@@ -425,7 +447,10 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
 
     const existing = await prisma.freelancerMatch.findUnique({
       where: { id: req.params.matchId },
-      include: { ideaSession: { select: { clientUserId: true } } },
+      include: {
+        ideaSession: { select: { clientUserId: true } },
+        conversation: { select: { id: true } },
+      },
     });
 
     if (!existing) {
@@ -436,6 +461,13 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
       res.status(403).json({ error: 'You do not have access to this match' });
       return;
     }
+    if (existing.status === MatchStatus.ACCEPTED) {
+      res.status(409).json({
+        error: 'Freelancer already accepted this project invitation',
+        conversationId: existing.conversation?.id ?? null,
+      });
+      return;
+    }
 
     const updated = await prisma.freelancerMatch.update({
       where: { id: existing.id },
@@ -443,6 +475,7 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
       include: {
         freelancerProfile: true,
         freelancerUser: { select: { id: true, fullName: true } },
+        conversation: { select: { id: true } },
       },
     });
 
@@ -454,6 +487,14 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
       metadata: { status: updated.status, freelancerUserId: updated.freelancerUserId },
       req,
     });
+
+    if (updated.status === MatchStatus.INVITED) {
+      publishToUsers([updated.freelancerUserId], 'invitation_updated', {
+        matchId: updated.id,
+        ideaSessionId: updated.ideaSessionId,
+        status: updated.status,
+      });
+    }
 
     res.json({ match: formatMatchRecord(updated) });
   } catch (err) {
@@ -473,6 +514,7 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
       },
       orderBy: [{ matchScore: 'desc' }, { updatedAt: 'desc' }],
       include: {
+        conversation: { select: { id: true } },
         ideaSession: {
           include: {
             client: {
@@ -492,6 +534,7 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
         return {
           matchId: m.id,
           status: m.status,
+          conversationId: m.conversation?.id ?? null,
           matchScore: m.matchScore,
           matchedSkills: m.matchedSkills,
           missingSkills: m.missingSkills,
@@ -511,6 +554,138 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
           },
         };
       }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Freelancer endpoint: accepts or declines a client's project invitation.
+ * Accepting unlocks a real-time Conversation between the client and freelancer.
+ */
+router.post('/freelancer/invitations/:matchId/respond', requireAuth, requireRole(RoleType.FREELANCER), async (req, res, next) => {
+  try {
+    const parsed = respondInvitationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Action must be ACCEPT or DECLINE' });
+      return;
+    }
+
+    const existing = await prisma.freelancerMatch.findUnique({
+      where: { id: req.params.matchId },
+      include: {
+        ideaSession: { select: { id: true, clientUserId: true, title: true } },
+        conversation: { select: { id: true } },
+      },
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Invitation not found' });
+      return;
+    }
+    if (existing.freelancerUserId !== req.user.id) {
+      res.status(403).json({ error: 'You do not have access to this invitation' });
+      return;
+    }
+
+    if (parsed.data.action === 'ACCEPT') {
+      if (existing.status !== MatchStatus.INVITED && existing.status !== MatchStatus.ACCEPTED) {
+        res.status(400).json({ error: 'Only invited projects can be accepted' });
+        return;
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const updatedMatch = await tx.freelancerMatch.update({
+          where: { id: existing.id },
+          data: { status: MatchStatus.ACCEPTED },
+        });
+
+        const conversation = await tx.conversation.upsert({
+          where: {
+            ideaSessionId_clientUserId_freelancerUserId: {
+              ideaSessionId: existing.ideaSession.id,
+              clientUserId: existing.ideaSession.clientUserId,
+              freelancerUserId: existing.freelancerUserId,
+            },
+          },
+          create: {
+            ideaSessionId: existing.ideaSession.id,
+            freelancerMatchId: existing.id,
+            clientUserId: existing.ideaSession.clientUserId,
+            freelancerUserId: existing.freelancerUserId,
+          },
+          update: {
+            freelancerMatchId: existing.id,
+          },
+        });
+
+        return { updatedMatch, conversation };
+      });
+
+      await recordAuditLog({
+        actorUserId: req.user.id,
+        action: 'FREELANCER_INVITATION_ACCEPTED',
+        entityType: 'FreelancerMatch',
+        entityId: existing.id,
+        metadata: {
+          ideaSessionId: existing.ideaSession.id,
+          conversationId: result.conversation.id,
+        },
+        req,
+      });
+
+      publishToUsers(
+        [existing.ideaSession.clientUserId, existing.freelancerUserId],
+        'invitation_updated',
+        {
+          matchId: existing.id,
+          ideaSessionId: existing.ideaSession.id,
+          status: MatchStatus.ACCEPTED,
+          conversationId: result.conversation.id,
+        },
+      );
+
+      res.json({
+        status: MatchStatus.ACCEPTED,
+        conversationId: result.conversation.id,
+      });
+      return;
+    }
+
+    if (existing.status !== MatchStatus.INVITED) {
+      res.status(400).json({ error: 'Only pending invitations can be declined' });
+      return;
+    }
+
+    await prisma.freelancerMatch.update({
+      where: { id: existing.id },
+      data: { status: MatchStatus.DECLINED },
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: 'FREELANCER_INVITATION_DECLINED',
+      entityType: 'FreelancerMatch',
+      entityId: existing.id,
+      metadata: { ideaSessionId: existing.ideaSession.id },
+      req,
+    });
+
+    publishToUsers(
+      [existing.ideaSession.clientUserId, existing.freelancerUserId],
+      'invitation_updated',
+      {
+        matchId: existing.id,
+        ideaSessionId: existing.ideaSession.id,
+        status: MatchStatus.DECLINED,
+        conversationId: null,
+      },
+    );
+
+    res.json({
+      status: MatchStatus.DECLINED,
+      conversationId: null,
     });
   } catch (err) {
     next(err);

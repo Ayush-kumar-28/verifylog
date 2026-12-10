@@ -10,6 +10,7 @@ import {
   Lightbulb,
   Loader2,
   MapPin,
+  MessageSquare,
   Search,
   Sparkles,
   Star,
@@ -33,6 +34,7 @@ interface FindFreelancersWorkspaceProps {
   initialMode?: 'ai-match' | 'all-freelancers';
   searchQuery?: string;
   onOpenIdeaExplain?: () => void;
+  onOpenChat?: (conversationId?: string | null) => void;
 }
 
 const AVAILABILITY_LABEL: Record<AvailabilityStatus, { label: string; className: string }> = {
@@ -60,8 +62,16 @@ const MATCH_STATUS_BADGE: Record<MatchStatus, { label: string; className: string
     className: 'bg-[#00CFE8]/20 text-[#4CE4F7] border-[#00CFE8]/45',
   },
   INVITED: {
-    label: 'Invited',
+    label: 'Invited (Pending)',
+    className: 'bg-[#FF9F43]/20 text-[#FFB976] border-[#FF9F43]/45',
+  },
+  ACCEPTED: {
+    label: 'Accepted · Chat Open',
     className: 'bg-[#28C76F]/20 text-[#55E392] border-[#28C76F]/45',
+  },
+  DECLINED: {
+    label: 'Declined',
+    className: 'bg-[#EA5455]/15 text-[#FCA5A5] border-[#EA5455]/40',
   },
   DISMISSED: {
     label: 'Dismissed',
@@ -78,6 +88,7 @@ export function FindFreelancersWorkspace({
   initialMode = 'all-freelancers',
   searchQuery = '',
   onOpenIdeaExplain,
+  onOpenChat,
 }: FindFreelancersWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<'ai-match' | 'all-freelancers'>(
     initialSessionId ? initialMode : 'all-freelancers',
@@ -757,35 +768,48 @@ export function FindFreelancersWorkspace({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isBusy || match.status === 'SHORTLISTED'}
-                        onClick={() => void handleUpdateMatchStatus(match.id, 'SHORTLISTED')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#4CE4F7] transition cursor-pointer"
-                      >
-                        <Star className="w-3 h-3" />
-                        {match.status === 'SHORTLISTED' ? 'Shortlisted' : 'Shortlist'}
-                      </button>
+                      {match.status === 'ACCEPTED' ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenChat?.(match.conversationId)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C76F] hover:bg-[#22B362] px-3 py-1.5 text-[11px] font-bold text-[#0B1E13] transition cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          Open Chat
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy || match.status === 'SHORTLISTED'}
+                            onClick={() => void handleUpdateMatchStatus(match.id, 'SHORTLISTED')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#4CE4F7] transition cursor-pointer"
+                          >
+                            <Star className="w-3 h-3" />
+                            {match.status === 'SHORTLISTED' ? 'Shortlisted' : 'Shortlist'}
+                          </button>
 
-                      <button
-                        type="button"
-                        disabled={isBusy || match.status === 'INVITED'}
-                        onClick={() => void handleUpdateMatchStatus(match.id, 'INVITED')}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
-                      >
-                        <UserCheck className="w-3 h-3" />
-                        {match.status === 'INVITED' ? 'Invited' : 'Invite to Project'}
-                      </button>
+                          <button
+                            type="button"
+                            disabled={isBusy || match.status === 'INVITED'}
+                            onClick={() => void handleUpdateMatchStatus(match.id, 'INVITED')}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                          >
+                            <UserCheck className="w-3 h-3" />
+                            {match.status === 'INVITED' ? 'Invited' : 'Invite to Project'}
+                          </button>
 
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleHideMatchTemporarily(match.id)}
-                        title="Hide for now (reappears on refresh or re-run)"
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#1E2136] hover:bg-[#2B2F4A] px-2 py-1.5 text-[11px] text-[#A2A6C3] hover:text-white transition cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                      </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleHideMatchTemporarily(match.id)}
+                            title="Hide for now (reappears on refresh or re-run)"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#1E2136] hover:bg-[#2B2F4A] px-2 py-1.5 text-[11px] text-[#A2A6C3] hover:text-white transition cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
