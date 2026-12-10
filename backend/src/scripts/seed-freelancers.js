@@ -561,10 +561,17 @@ export async function seedFreelancers({ disconnect = true } = {}) {
 }
 
 export async function ensureFreelancersSeeded() {
-  const existingCount = await prisma.freelancerProfile.count({
-    where: { isCompleted: true },
+  const seedEmails = FREELANCER_SEEDS.map((item) => item.email);
+  const existingSeededCount = await prisma.freelancerProfile.count({
+    where: {
+      isCompleted: true,
+      user: {
+        email: { in: seedEmails },
+        isActive: true,
+      },
+    },
   });
-  if (existingCount === 0) {
+  if (existingSeededCount < FREELANCER_SEEDS.length) {
     await seedFreelancers({ disconnect: false });
   }
 }

@@ -18,7 +18,7 @@ Follow these steps after cloning or pulling from GitHub so your local PostgreSQL
    npx prisma generate
    npm run seed:freelancers
    ```
-   > `npx prisma db seed` also runs `src/scripts/seed-freelancers.js`. In addition, when the backend starts up against a fresh database with zero completed freelancer profiles, it automatically seeds the 30 sample profiles once.
+   > `npx prisma db seed` also runs `src/scripts/seed-freelancers.js`. In addition, when the backend starts up, it automatically checks for any missing sample profiles and seeds all 30 fake freelancer profiles without overwriting your own test accounts.
 
 3. Start the backend API:
    ```powershell
