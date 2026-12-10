@@ -10,6 +10,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import type { FreelancerProfile } from '../types/auth';
+import { FreelancerAvatar } from './FreelancerAvatar';
 
 export interface NavItem {
   id: string;
@@ -43,7 +45,11 @@ export function DashboardShell({
   onSearchChange,
   children,
 }: DashboardShellProps) {
-  const { user, logout } = useAuth();
+  const { user, profile, logout } = useAuth();
+  const freelancerAvatarUrl =
+    user?.primaryRole === 'FREELANCER'
+      ? (profile as FreelancerProfile | null)?.avatarUrl
+      : null;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -230,8 +236,19 @@ export function DashboardShell({
 
             {/* User Avatar */}
             <div className="relative flex items-center gap-2 pl-1" title={user?.email}>
-              <div className="relative h-9 w-9 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shadow-md">
-                {initials}
+              <div className="relative h-9 w-9">
+                {freelancerAvatarUrl ? (
+                  <FreelancerAvatar
+                    name={user?.fullName || 'VL'}
+                    avatarUrl={freelancerAvatarUrl}
+                    fallbackSeed={user?.id || 'verifylog'}
+                    sizeClassName="h-9 w-9"
+                  />
+                ) : (
+                  <div className="h-9 w-9 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shadow-md">
+                    {initials}
+                  </div>
+                )}
                 <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[#28C76F] ring-2 ring-[#23263A]" />
               </div>
             </div>

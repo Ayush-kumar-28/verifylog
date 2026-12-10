@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { MatchStatus, RoleType } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from '../lib/avatar.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
@@ -8,13 +9,19 @@ const router = Router();
 router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const [profile, recentAuditLogs] = await Promise.all([
+    const [profile, recentAuditLogs, totalFreelancers] = await Promise.all([
       prisma.clientProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
         where: { actorUserId: userId },
         orderBy: { createdAt: 'desc' },
         take: 10,
         select: { id: true, action: true, entityType: true, createdAt: true },
+      }),
+      prisma.freelancerProfile.count({
+        where: {
+          isCompleted: true,
+          user: { isActive: true },
+        },
       }),
     ]);
 
@@ -23,6 +30,7 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       profileCompleted: Boolean(profile?.isCompleted),
       profile,
       stats: {
+        totalFreelancers,
         activeProjects: 0,
         pendingAgreements: 0,
         milestonesAwaitingReview: 0,
@@ -56,7 +64,14 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
     res.json({
       role: RoleType.FREELANCER,
       profileCompleted: Boolean(profile?.isCompleted),
-      profile,
+      profile: profile
+        ? {
+            ...profile,
+            avatarUrl: profile.avatarUrl || buildDefaultFreelancerAvatarUrl(userId),
+            backgroundImageUrl:
+              profile.backgroundImageUrl || buildDefaultFreelancerCoverUrl(userId),
+          }
+        : null,
       stats: {
         matchedJobs: matchedJobsCount,
         activeApplications: 0,

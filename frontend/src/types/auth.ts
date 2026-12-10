@@ -43,6 +43,8 @@ export interface FreelancerProfile {
   portfolioUrl: string | null;
   githubUsername: string | null;
   githubUrl: string | null;
+  avatarUrl: string | null;
+  backgroundImageUrl: string | null;
   location: string | null;
   isCompleted: boolean;
 }
@@ -59,6 +61,7 @@ export interface ClientDashboardData {
   profileCompleted: boolean;
   profile: ClientProfile | null;
   stats: {
+    totalFreelancers?: number;
     activeProjects: number;
     pendingAgreements: number;
     milestonesAwaitingReview: number;

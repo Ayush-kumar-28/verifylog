@@ -18,6 +18,8 @@ export interface DirectoryFreelancer {
   portfolioUrl: string | null;
   githubUsername: string | null;
   githubUrl: string | null;
+  avatarUrl: string | null;
+  backgroundImageUrl: string | null;
   location: string | null;
   isCompleted: boolean;
   updatedAt: string;

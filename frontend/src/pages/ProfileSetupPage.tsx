@@ -1,7 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { LogOut, Save } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { LogOut, Save, Upload } from 'lucide-react';
+import { FreelancerAvatar } from '../components/FreelancerAvatar';
+import { FreelancerCover } from '../components/FreelancerCover';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, apiRequest } from '../lib/api';
+import {
+  getDefaultAvatarUrl,
+  getDefaultCoverUrl,
+  readAvatarFileAsDataUrl,
+  readCoverFileAsDataUrl,
+} from '../lib/avatar';
 import type { AvailabilityStatus, ClientProfile, ClientType, FreelancerProfile } from '../types/auth';
 
 export function ProfileSetupPage() {
@@ -34,6 +42,10 @@ export function ProfileSetupPage() {
   const [portfolioUrl, setPortfolioUrl] = useState(freelancerData?.portfolioUrl ?? '');
   const [githubUsername, setGithubUsername] = useState(freelancerData?.githubUsername ?? '');
   const [githubUrl, setGithubUrl] = useState(freelancerData?.githubUrl ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(freelancerData?.avatarUrl ?? '');
+  const [backgroundImageUrl, setBackgroundImageUrl] = useState(
+    freelancerData?.backgroundImageUrl ?? '',
+  );
   const [location, setLocation] = useState(freelancerData?.location ?? '');
 
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +76,8 @@ export function ProfileSetupPage() {
       setPortfolioUrl(f.portfolioUrl ?? '');
       setGithubUsername(f.githubUsername ?? '');
       setGithubUrl(f.githubUrl ?? '');
+      setAvatarUrl(f.avatarUrl ?? '');
+      setBackgroundImageUrl(f.backgroundImageUrl ?? '');
       setLocation(f.location ?? '');
     }
   }, [profile, isClient]);
@@ -108,6 +122,8 @@ export function ProfileSetupPage() {
             portfolioUrl,
             githubUsername,
             githubUrl,
+            avatarUrl,
+            backgroundImageUrl,
             location,
           }),
         });
@@ -122,6 +138,34 @@ export function ProfileSetupPage() {
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAvatarUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const dataUrl = await readAvatarFileAsDataUrl(file);
+      setAvatarUrl(dataUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process profile image');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  async function handleCoverUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const dataUrl = await readCoverFileAsDataUrl(file);
+      setBackgroundImageUrl(dataUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process background image');
+    } finally {
+      e.target.value = '';
     }
   }
 
@@ -255,6 +299,100 @@ export function ProfileSetupPage() {
             </>
           ) : (
             <>
+              <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/70">
+                <div className="relative h-28 w-full">
+                  <FreelancerCover
+                    name={user?.fullName || 'Freelancer'}
+                    backgroundImageUrl={
+                      backgroundImageUrl || getDefaultCoverUrl(user?.id || 'verifylog')
+                    }
+                    fallbackSeed={user?.id || 'verifylog'}
+                    className="h-28 w-full"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
+                </div>
+
+                <div className="p-4 pt-0 space-y-3">
+                  <div className="relative -mt-8 flex flex-wrap items-end justify-between gap-3">
+                    <FreelancerAvatar
+                      name={user?.fullName || 'Freelancer'}
+                      avatarUrl={avatarUrl || getDefaultAvatarUrl(user?.id || 'verifylog')}
+                      fallbackSeed={user?.id || 'verifylog'}
+                      sizeClassName="h-16 w-16 ring-4 ring-slate-950"
+                    />
+                    <div className="flex flex-wrap items-center gap-2 pb-0.5">
+                      <label className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        Upload Profile Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleAvatarUpload(e)}
+                          className="hidden"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        Upload Background Image
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleCoverUpload(e)}
+                          className="hidden"
+                        />
+                      </label>
+                      {((avatarUrl && !avatarUrl.startsWith('/api/profiles/avatar/')) ||
+                        (backgroundImageUrl &&
+                          !backgroundImageUrl.startsWith('/api/profiles/cover/'))) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAvatarUrl('');
+                            setBackgroundImageUrl('');
+                          }}
+                          className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                        >
+                          Reset Defaults
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <input
+                      value={
+                        avatarUrl.startsWith('data:') ||
+                        avatarUrl.startsWith('/api/profiles/avatar/')
+                          ? ''
+                          : avatarUrl
+                      }
+                      onChange={(e) => setAvatarUrl(e.target.value)}
+                      placeholder={
+                        avatarUrl.startsWith('data:')
+                          ? 'Custom profile photo uploaded (or paste URL to replace)'
+                          : 'Profile photo URL (https://...)'
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder:text-slate-500"
+                    />
+                    <input
+                      value={
+                        backgroundImageUrl.startsWith('data:') ||
+                        backgroundImageUrl.startsWith('/api/profiles/cover/')
+                          ? ''
+                          : backgroundImageUrl
+                      }
+                      onChange={(e) => setBackgroundImageUrl(e.target.value)}
+                      placeholder={
+                        backgroundImageUrl.startsWith('data:')
+                          ? 'Custom background uploaded (or paste URL to replace)'
+                          : 'Background banner URL (https://...)'
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
                   Professional Headline *

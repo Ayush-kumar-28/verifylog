@@ -18,6 +18,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { FreelancerAvatar } from './FreelancerAvatar';
+import { FreelancerCover } from './FreelancerCover';
 import type { AvailabilityStatus } from '../types/auth';
 import type {
   ApprovedBriefSummary,
@@ -66,17 +68,6 @@ const MATCH_STATUS_BADGE: Record<MatchStatus, { label: string; className: string
     className: 'bg-[#363B59] text-[#A2A6C3] border-[#4B5178]',
   },
 };
-
-function formatInitials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join('') || 'FL'
-  );
-}
 
 function formatPlatform(platform: string): string {
   return platform === 'mobile_app' ? 'Mobile App' : 'Website';
@@ -213,6 +204,9 @@ export function FindFreelancersWorkspace({
 
   useEffect(() => {
     setHiddenMatchIds([]);
+  }, [selectedSessionId]);
+
+  useEffect(() => {
     if (!selectedSessionId) {
       setSelectedSession(null);
       setMatches([]);
@@ -612,42 +606,52 @@ export function FindFreelancersWorkspace({
               return (
                 <div
                   key={match.id}
-                  className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 flex flex-col justify-between gap-4 shadow-[0_10px_28px_rgba(12,14,28,0.24)]"
+                  className="overflow-hidden rounded-2xl border border-[#323652] bg-[#25283E] flex flex-col justify-between shadow-[0_10px_28px_rgba(12,14,28,0.24)]"
                 >
-                  <div className="space-y-3.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="h-11 w-11 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shrink-0">
-                          {formatInitials(f.fullName)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[11px] font-bold text-[#7367F0]">
-                              #{index + 1}
-                            </span>
-                            <h4 className="text-sm font-bold text-white truncate">
-                              {f.fullName}
-                            </h4>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadge.className}`}
-                            >
-                              {statusBadge.label}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[#B6BBD6] truncate">
-                            {f.headline || 'VerifiedLog Freelancer'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="inline-flex items-center gap-1 rounded-xl bg-[#28C76F]/15 border border-[#28C76F]/40 px-3 py-1 text-sm font-bold text-[#55E392]">
-                          {match.matchScore}% Match
-                        </div>
+                  <div>
+                    <div className="relative h-24 w-full">
+                      <FreelancerCover
+                        name={f.fullName}
+                        backgroundImageUrl={f.backgroundImageUrl}
+                        fallbackSeed={f.githubUsername || f.userId}
+                        className="h-24 w-full"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#25283E]/90 via-transparent to-transparent" />
+                      <div className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-xl bg-[#16192B]/85 backdrop-blur-sm border border-[#28C76F]/45 px-3 py-1 text-xs font-bold text-[#55E392]">
+                        {match.matchScore}% Match
                       </div>
                     </div>
 
-                    {/* Score Breakdown */}
+                    <div className="px-5 pb-4 pt-0 space-y-3.5">
+                      <div className="relative -mt-7 flex items-end justify-between gap-3">
+                        <FreelancerAvatar
+                          name={f.fullName}
+                          avatarUrl={f.avatarUrl}
+                          fallbackSeed={f.githubUsername || f.userId}
+                          sizeClassName="h-14 w-14 ring-4 ring-[#25283E]"
+                        />
+                        <span
+                          className={`mb-0.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold shrink-0 ${statusBadge.className}`}
+                        >
+                          {statusBadge.label}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-bold text-[#7367F0] shrink-0">
+                            #{index + 1}
+                          </span>
+                          <h4 className="text-sm font-bold text-white truncate">
+                            {f.fullName}
+                          </h4>
+                        </div>
+                        <p className="text-xs text-[#B6BBD6] leading-snug line-clamp-2">
+                          {f.headline || 'VerifiedLog Freelancer'}
+                        </p>
+                      </div>
+
+                      {/* Score Breakdown */}
                     <div className="grid grid-cols-3 gap-2 text-[11px]">
                       <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
                         <span className="text-[#8E93B4]">Skills: </span>
@@ -722,11 +726,12 @@ export function FindFreelancersWorkspace({
                         </span>
                       )}
                     </div>
+                    </div>
                   </div>
 
                   {/* Footer Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#323652]">
-                    <div className="flex items-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#323652] bg-[#202338]/60">
+                    <div className="flex items-center gap-3 text-xs">
                       {f.portfolioUrl && (
                         <a
                           href={f.portfolioUrl}
@@ -895,69 +900,81 @@ export function FindFreelancersWorkspace({
                 return (
                   <div
                     key={f.id}
-                    className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 flex flex-col justify-between gap-4 shadow-[0_10px_28px_rgba(12,14,28,0.22)]"
+                    className="overflow-hidden rounded-2xl border border-[#323652] bg-[#25283E] flex flex-col justify-between shadow-[0_10px_28px_rgba(12,14,28,0.22)]"
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="h-10 w-10 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shrink-0">
-                            {formatInitials(f.fullName)}
-                          </div>
-                          <div className="min-w-0">
-                            <h4 className="text-sm font-bold text-white truncate">
-                              {f.fullName}
-                            </h4>
-                            <p className="text-xs text-[#B6BBD6] truncate">
-                              {f.headline || 'VerifiedLog Freelancer'}
-                            </p>
-                          </div>
-                        </div>
-
+                    <div>
+                      <div className="relative h-20 w-full">
+                        <FreelancerCover
+                          name={f.fullName}
+                          backgroundImageUrl={f.backgroundImageUrl}
+                          fallbackSeed={f.githubUsername || f.userId}
+                          className="h-20 w-full"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#25283E]/90 via-transparent to-transparent" />
                         {linkedMatch && (
-                          <span className="rounded-full bg-[#28C76F]/15 border border-[#28C76F]/40 px-2 py-0.5 text-[10px] font-bold text-[#55E392] shrink-0">
+                          <span className="absolute top-2.5 right-2.5 rounded-full bg-[#16192B]/85 backdrop-blur-sm border border-[#28C76F]/45 px-2.5 py-0.5 text-[10px] font-bold text-[#55E392]">
                             {linkedMatch.matchScore}% AI Fit
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${avail.className}`}
-                        >
-                          {avail.label}
-                        </span>
-                        {f.experienceYears !== null && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1F32] border border-[#323652] px-2.5 py-0.5 text-[10.5px] text-[#C7CBE6]">
-                            <Briefcase className="w-3 h-3 text-[#7367F0]" />
-                            {f.experienceYears} yrs exp
-                          </span>
-                        )}
-                      </div>
+                      <div className="px-5 pb-4 pt-0 space-y-3">
+                        <div className="relative -mt-6 flex items-end justify-between gap-2">
+                          <FreelancerAvatar
+                            name={f.fullName}
+                            avatarUrl={f.avatarUrl}
+                            fallbackSeed={f.githubUsername || f.userId}
+                            sizeClassName="h-12 w-12 ring-4 ring-[#25283E]"
+                          />
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 mb-0.5">
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${avail.className}`}
+                            >
+                              {avail.label}
+                            </span>
+                            {f.experienceYears !== null && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1F32] border border-[#323652] px-2.5 py-0.5 text-[10.5px] text-[#C7CBE6]">
+                                <Briefcase className="w-3 h-3 text-[#7367F0]" />
+                                {f.experienceYears} yrs
+                              </span>
+                            )}
+                          </div>
+                        </div>
 
-                      {f.bio && (
-                        <p className="text-xs text-[#C7CBE6] leading-relaxed line-clamp-3">
-                          {f.bio}
-                        </p>
-                      )}
+                        <div className="space-y-1 min-w-0">
+                          <h4 className="text-sm font-bold text-white truncate">
+                            {f.fullName}
+                          </h4>
+                          <p className="text-xs text-[#B6BBD6] leading-snug line-clamp-2">
+                            {f.headline || 'VerifiedLog Freelancer'}
+                          </p>
+                        </div>
 
-                      <div className="flex flex-wrap gap-1.5">
-                        {f.skills.slice(0, 8).map((skill) => (
-                          <span
-                            key={skill}
-                            className="rounded-lg bg-[#1D2034] border border-[#383E63] px-2.5 py-0.5 text-[11px] font-medium text-[#E2DFFF]"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                        {f.skills.length > 8 && (
-                          <span className="text-[11px] text-[#8E93B4] self-center">
-                            +{f.skills.length - 8} more
-                          </span>
+                        {f.bio && (
+                          <p className="text-xs text-[#C7CBE6] leading-relaxed line-clamp-3">
+                            {f.bio}
+                          </p>
                         )}
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {f.skills.slice(0, 8).map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-lg bg-[#1D2034] border border-[#383E63] px-2.5 py-0.5 text-[11px] font-medium text-[#E2DFFF]"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                          {f.skills.length > 8 && (
+                            <span className="text-[11px] text-[#8E93B4] self-center">
+                              +{f.skills.length - 8} more
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="space-y-2.5 pt-3 border-t border-[#323652] text-xs">
+                    <div className="space-y-2 px-5 py-3.5 border-t border-[#323652] bg-[#202338]/60 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[#B6BBD6]">
                         <span className="font-semibold text-white">
                           ${f.hourlyRateMin ?? 0}–${f.hourlyRateMax ?? 0} {f.currency}/hr

@@ -118,6 +118,8 @@ model FreelancerProfile {
   portfolioUrl       String?
   githubUsername     String?
   githubUrl          String?
+  avatarUrl          String?
+  backgroundImageUrl String?
   location           String?
   isCompleted        Boolean            @default(false)
   createdAt          DateTime           @default(now())

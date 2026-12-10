@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
+import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from '../lib/avatar.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { matchFreelancersForBrief } from '../services/ai/freelancerMatcher.js';
 
@@ -61,6 +62,9 @@ function formatDirectoryFreelancer(profile) {
     portfolioUrl: profile.portfolioUrl,
     githubUsername: profile.githubUsername,
     githubUrl: profile.githubUrl,
+    avatarUrl: profile.avatarUrl || buildDefaultFreelancerAvatarUrl(profile.userId),
+    backgroundImageUrl:
+      profile.backgroundImageUrl || buildDefaultFreelancerCoverUrl(profile.userId),
     location: profile.location,
     isCompleted: profile.isCompleted,
     updatedAt: profile.updatedAt,

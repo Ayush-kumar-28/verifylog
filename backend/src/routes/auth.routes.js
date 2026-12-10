@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { RoleType } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
+import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from '../lib/avatar.js';
 import { requireAuth, signAccessToken } from '../middleware/auth.js';
 
 const router = Router();
@@ -210,6 +211,16 @@ router.get('/me', requireAuth, async (req, res, next) => {
           ? user.clientProfile
           : user.primaryRole === RoleType.FREELANCER
             ? user.freelancerProfile
+              ? {
+                  ...user.freelancerProfile,
+                  avatarUrl:
+                    user.freelancerProfile.avatarUrl ||
+                    buildDefaultFreelancerAvatarUrl(user.id),
+                  backgroundImageUrl:
+                    user.freelancerProfile.backgroundImageUrl ||
+                    buildDefaultFreelancerCoverUrl(user.id),
+                }
+              : null
             : null,
     });
   } catch (err) {

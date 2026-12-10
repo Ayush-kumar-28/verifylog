@@ -2,6 +2,30 @@ import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { AvailabilityStatus, RoleType } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from '../lib/avatar.js';
+
+const FEMININE_FIRST_NAMES = new Set([
+  'Elena',
+  'Priya',
+  'Sofia',
+  'Hannah',
+  'Fatima',
+  'Ananya',
+  'Chloe',
+  'Nadia',
+  'Meera',
+  'Yuki',
+  'Claire',
+  'Grace',
+  'Isabella',
+  'Zara',
+]);
+
+function getSeedAvatarUrl(item) {
+  const firstName = item.fullName.split(' ')[0];
+  const style = FEMININE_FIRST_NAMES.has(firstName) ? 'f' : 'm';
+  return buildDefaultFreelancerAvatarUrl(item.githubUsername, style);
+}
 
 const FREELANCER_SEEDS = [
   {
@@ -456,8 +480,18 @@ const FREELANCER_SEEDS = [
   },
 ];
 
+async function ensureFreelancerMediaColumns() {
+  await prisma.$executeRawUnsafe(
+    'ALTER TABLE "FreelancerProfile" ADD COLUMN IF NOT EXISTS "avatarUrl" TEXT;',
+  );
+  await prisma.$executeRawUnsafe(
+    'ALTER TABLE "FreelancerProfile" ADD COLUMN IF NOT EXISTS "backgroundImageUrl" TEXT;',
+  );
+}
+
 export async function seedFreelancers({ disconnect = true } = {}) {
   await prisma.$connect();
+  await ensureFreelancerMediaColumns();
   const passwordHash = await bcrypt.hash('VerifyLogTalent123!', 10);
 
   let createdCount = 0;
@@ -501,6 +535,8 @@ export async function seedFreelancers({ disconnect = true } = {}) {
       });
 
       const githubUrl = `https://github.com/${item.githubUsername}`;
+      const avatarUrl = getSeedAvatarUrl(item);
+      const backgroundImageUrl = buildDefaultFreelancerCoverUrl(item.githubUsername);
 
       await prisma.freelancerProfile.upsert({
         where: { userId: user.id },
@@ -518,6 +554,8 @@ export async function seedFreelancers({ disconnect = true } = {}) {
           portfolioUrl: item.portfolioUrl,
           githubUsername: item.githubUsername,
           githubUrl,
+          avatarUrl,
+          backgroundImageUrl,
           location: item.location,
           isCompleted: true,
         },
@@ -534,6 +572,8 @@ export async function seedFreelancers({ disconnect = true } = {}) {
           portfolioUrl: item.portfolioUrl,
           githubUsername: item.githubUsername,
           githubUrl,
+          avatarUrl,
+          backgroundImageUrl,
           location: item.location,
           isCompleted: true,
         },
@@ -561,10 +601,13 @@ export async function seedFreelancers({ disconnect = true } = {}) {
 }
 
 export async function ensureFreelancersSeeded() {
+  await ensureFreelancerMediaColumns();
   const seedEmails = FREELANCER_SEEDS.map((item) => item.email);
   const existingSeededCount = await prisma.freelancerProfile.count({
     where: {
       isCompleted: true,
+      avatarUrl: { not: null },
+      backgroundImageUrl: { not: null },
       user: {
         email: { in: seedEmails },
         isActive: true,
