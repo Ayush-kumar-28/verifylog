@@ -112,6 +112,7 @@ export function FindFreelancersWorkspace({
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [runningAiMatch, setRunningAiMatch] = useState(false);
   const [updatingMatchId, setUpdatingMatchId] = useState<string | null>(null);
+  const [hiddenMatchIds, setHiddenMatchIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -168,6 +169,7 @@ export function FindFreelancersWorkspace({
       });
       setSelectedSession(res.session);
       setMatches(res.matches);
+      setHiddenMatchIds([]);
       setMatchingProvider(res.aiProvider);
       setTotalEvaluated(res.totalEvaluated);
       setSessions((prev) =>
@@ -210,6 +212,7 @@ export function FindFreelancersWorkspace({
   }, [loadDirectory, loadApprovedSessions]);
 
   useEffect(() => {
+    setHiddenMatchIds([]);
     if (!selectedSessionId) {
       setSelectedSession(null);
       setMatches([]);
@@ -242,6 +245,10 @@ export function FindFreelancersWorkspace({
     } finally {
       setUpdatingMatchId(null);
     }
+  }
+
+  function handleHideMatchTemporarily(matchId: string) {
+    setHiddenMatchIds((prev) => (prev.includes(matchId) ? prev : [...prev, matchId]));
   }
 
   const effectiveSearch = (localSearch || searchQuery).trim().toLowerCase();
@@ -284,9 +291,14 @@ export function FindFreelancersWorkspace({
     [matches],
   );
 
+  const visibleMatches = useMemo(
+    () => matches.filter((m) => !hiddenMatchIds.includes(m.id)),
+    [matches, hiddenMatchIds],
+  );
+
   const filteredMatches = useMemo(() => {
-    if (!effectiveSearch) return matches;
-    return matches.filter((m) => {
+    if (!effectiveSearch) return visibleMatches;
+    return visibleMatches.filter((m) => {
       const f = m.freelancer;
       const haystack = [
         f?.fullName,
@@ -301,7 +313,7 @@ export function FindFreelancersWorkspace({
         .toLowerCase();
       return haystack.includes(effectiveSearch);
     });
-  }, [matches, effectiveSearch]);
+  }, [visibleMatches, effectiveSearch]);
 
   function handleSelectSession(sessionId: string) {
     if (!sessionId) {
@@ -380,9 +392,9 @@ export function FindFreelancersWorkspace({
             >
               <Sparkles className="w-3.5 h-3.5" />
               Find Freelancers (AI Match)
-              {selectedSessionId && matches.length > 0 && (
+              {selectedSessionId && visibleMatches.length > 0 && (
                 <span className="rounded-full bg-black/25 px-2 py-0.5 text-[10px]">
-                  {matches.length}
+                  {visibleMatches.length}
                 </span>
               )}
             </button>
@@ -402,19 +414,30 @@ export function FindFreelancersWorkspace({
           </div>
 
           {selectedSession && activeTab === 'ai-match' && (
-            <button
-              type="button"
-              onClick={() => void runAiMatching(selectedSession.id)}
-              disabled={runningAiMatch}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-60 px-4 py-2 text-xs font-semibold text-[#0D1F15] shadow-[0_4px_14px_rgba(40,199,111,0.3)] transition cursor-pointer"
-            >
-              {runningAiMatch ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
+            <div className="flex flex-wrap items-center gap-2">
+              {hiddenMatchIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHiddenMatchIds([])}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-3 py-2 text-xs font-semibold text-[#D3CEFF] transition cursor-pointer"
+                >
+                  Show hidden ({hiddenMatchIds.length})
+                </button>
               )}
-              {matches.length > 0 ? 'Re-run AI Matching' : 'Run AI Matching'}
-            </button>
+              <button
+                type="button"
+                onClick={() => void runAiMatching(selectedSession.id)}
+                disabled={runningAiMatch}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-60 px-4 py-2 text-xs font-semibold text-[#0D1F15] shadow-[0_4px_14px_rgba(40,199,111,0.3)] transition cursor-pointer"
+              >
+                {runningAiMatch ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                {matches.length > 0 ? 'Re-run AI Matching' : 'Run AI Matching'}
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -549,20 +572,35 @@ export function FindFreelancersWorkspace({
           <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-3">
             <Users className="w-8 h-8 text-[#8E93B4] mx-auto" />
             <h3 className="text-sm font-semibold text-white">
-              No eligible available freelancers matched yet
+              {matches.length > 0 && visibleMatches.length === 0
+                ? 'All matched freelancers are temporarily hidden'
+                : 'No eligible available freelancers matched yet'}
             </h3>
             <p className="text-xs text-[#A2A6C3] max-w-md mx-auto">
-              {totalEvaluated === 0
-                ? 'No freelancers currently have a completed available profile in the database. Check the All Freelancer Profiles tab or try re-running once freelancers complete their profiles.'
-                : 'Try adjusting your search or switch to All Freelancer Profiles to inspect every registered freelancer.'}
+              {matches.length > 0 && visibleMatches.length === 0
+                ? 'Hidden profiles reappear automatically when you refresh, re-run AI matching, or restore them below.'
+                : totalEvaluated === 0
+                  ? 'No freelancers currently have a completed available profile in the database. Check the All Freelancer Profiles tab or try re-running once freelancers complete their profiles.'
+                  : 'Try adjusting your search or switch to All Freelancer Profiles to inspect every registered freelancer.'}
             </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab('all-freelancers')}
-              className="rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
-            >
-              Browse All Freelancers
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {hiddenMatchIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHiddenMatchIds([])}
+                  className="rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                >
+                  Show Hidden Profiles ({hiddenMatchIds.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('all-freelancers')}
+                className="rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              >
+                Browse All Freelancers
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -737,8 +775,8 @@ export function FindFreelancersWorkspace({
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleUpdateMatchStatus(match.id, 'DISMISSED')}
-                        title="Dismiss match"
+                        onClick={() => handleHideMatchTemporarily(match.id)}
+                        title="Hide for now (reappears on refresh or re-run)"
                         className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#1E2136] hover:bg-[#2B2F4A] px-2 py-1.5 text-[11px] text-[#A2A6C3] hover:text-white transition cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" />

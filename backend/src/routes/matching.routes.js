@@ -342,7 +342,10 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
             rateFitSummary: match.rateFitSummary,
             availabilitySummary: match.availabilitySummary,
             aiProvider: result.aiProvider,
-            status: prior?.status ?? MatchStatus.SUGGESTED,
+            status:
+              prior?.status && prior.status !== MatchStatus.DISMISSED
+                ? prior.status
+                : MatchStatus.SUGGESTED,
           },
         });
       }
