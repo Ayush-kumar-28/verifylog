@@ -3,6 +3,7 @@ import {
   BarChart3,
   Clock,
   DollarSign,
+  FileSignature,
   FolderKanban,
   HelpCircle,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ClientProjectsWorkspace } from '../components/ClientProjectsWorkspace';
 import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
+import { ContractsWorkspace } from '../components/ContractsWorkspace';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { FindFreelancersWorkspace } from '../components/FindFreelancersWorkspace';
 import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
@@ -32,6 +34,7 @@ const CLIENT_BASE_NAV: NavItem[] = [
   { id: 'client-projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
+  { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
   { id: 'timeline', label: 'Timeline', icon: Clock, section: 'reports', badge: 2, badgeTone: 'red', hasChevron: true, phaseBadge: 'Phase 4' },
@@ -68,6 +71,8 @@ export function ClientDashboardPage() {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedMatchSessionId, setSelectedMatchSessionId] = useState<string | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [findFreelancersMode, setFindFreelancersMode] = useState<'ai-match' | 'all-freelancers'>(
     'all-freelancers',
@@ -97,6 +102,12 @@ export function ClientDashboardPage() {
     setActiveNav('communication');
   }
 
+  function handleOpenContracts(matchId?: string | null, contractId?: string | null) {
+    setSelectedContractMatchId(matchId ?? null);
+    setSelectedContractId(contractId ?? null);
+    setActiveNav('contracts');
+  }
+
   const loadDashboard = useCallback(() => {
     apiRequest<ClientDashboardData>('/dashboard/client')
       .then((res) => {
@@ -123,16 +134,20 @@ export function ClientDashboardPage() {
         if (
           event.type === 'message_created' ||
           event.type === 'messages_read' ||
-          event.type === 'invitation_updated'
+          event.type === 'invitation_updated' ||
+          event.type === 'contract_updated'
         ) {
           refreshUnreadCount();
+          if (event.type === 'contract_updated') {
+            loadDashboard();
+          }
         }
       },
     });
     return () => {
       handle.close();
     };
-  }, [refreshUnreadCount]);
+  }, [refreshUnreadCount, loadDashboard]);
 
   const navItems = CLIENT_BASE_NAV.map((item) =>
     item.id === 'communication'
@@ -219,6 +234,16 @@ export function ClientDashboardPage() {
           searchQuery={searchQuery}
           onUnreadCountChange={setChatUnreadCount}
           onOpenRelatedWorkspace={() => handleSelectNav('client-projects')}
+          onOpenContracts={handleOpenContracts}
+        />
+      ) : activeNav === 'contracts' ? (
+        <ContractsWorkspace
+          initialMatchId={selectedContractMatchId}
+          initialContractId={selectedContractId}
+          searchQuery={searchQuery}
+          onOpenChat={handleOpenChat}
+          onOpenRelatedWorkspace={() => handleSelectNav('client-projects')}
+          onContractsChanged={loadDashboard}
         />
       ) : (
         <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">

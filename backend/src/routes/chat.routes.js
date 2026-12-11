@@ -52,6 +52,8 @@ export function formatConversationSummary(conv, currentUserId, unreadCount = 0) 
     ideaSessionId: conv.ideaSessionId,
     freelancerMatchId: conv.freelancerMatchId,
     matchStatus: conv.freelancerMatch?.status ?? MatchStatus.ACCEPTED,
+    contractId: conv.contract?.id ?? null,
+    contractStatus: conv.contract?.status ?? null,
     lastMessageAt: conv.lastMessageAt,
     updatedAt: conv.updatedAt,
     unreadCount,
@@ -100,6 +102,7 @@ router.get('/conversations', requireAuth, async (req, res, next) => {
       include: {
         ideaSession: true,
         freelancerMatch: { select: { id: true, status: true } },
+        contract: { select: { id: true, status: true } },
         client: {
           select: {
             id: true,
@@ -161,6 +164,7 @@ router.get('/conversations/:conversationId/messages', requireAuth, async (req, r
       include: {
         ideaSession: true,
         freelancerMatch: { select: { id: true, status: true } },
+        contract: { select: { id: true, status: true } },
         client: {
           select: {
             id: true,

@@ -54,6 +54,28 @@ enum MatchStatus {
   DISMISSED
 }
 
+enum ContractStatus {
+  DRAFT
+  SENT_FOR_REVIEW
+  CHANGES_REQUESTED
+  SIGNED_ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ContractMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ContractMilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  SUBMITTED
+  APPROVED
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -74,6 +96,9 @@ model User {
   clientConversations     Conversation[]    @relation("ClientConversations")
   freelancerConversations Conversation[]    @relation("FreelancerConversations")
   sentChatMessages        ChatMessage[]
+  clientContracts         Contract[]        @relation("ClientContracts")
+  freelancerContracts     Contract[]        @relation("FreelancerContracts")
+  contractMessages        ContractMessage[]
 
   @@index([primaryRole])
 }
@@ -174,6 +199,7 @@ model IdeaSession {
   messages          IdeaMessage[]
   freelancerMatches FreelancerMatch[]
   conversations     Conversation[]
+  contracts         Contract[]
 
   @@index([clientUserId, updatedAt])
   @@index([status])
@@ -220,6 +246,7 @@ model FreelancerMatch {
   freelancerProfile FreelancerProfile @relation(fields: [freelancerProfileId], references: [id], onDelete: Cascade)
   freelancerUser    User              @relation(fields: [freelancerUserId], references: [id], onDelete: Cascade)
   conversation      Conversation?
+  contract          Contract?
 
   @@unique([ideaSessionId, freelancerProfileId])
   @@index([ideaSessionId, matchScore])
@@ -241,6 +268,7 @@ model Conversation {
   client          User            @relation("ClientConversations", fields: [clientUserId], references: [id], onDelete: Cascade)
   freelancer      User            @relation("FreelancerConversations", fields: [freelancerUserId], references: [id], onDelete: Cascade)
   messages        ChatMessage[]
+  contract        Contract?
 
   @@unique([ideaSessionId, clientUserId, freelancerUserId])
   @@index([clientUserId, lastMessageAt])
@@ -260,4 +288,85 @@ model ChatMessage {
 
   @@index([conversationId, createdAt])
   @@index([senderUserId])
+}
+
+model Contract {
+  id                    String         @id @default(cuid())
+  contractCode          String         @unique
+  ideaSessionId         String
+  freelancerMatchId     String         @unique
+  conversationId        String?        @unique
+  clientUserId          String
+  freelancerUserId      String
+  title                 String
+  summary               String
+  scopeOfWork           String
+  deliverables          String[]       @default([])
+  totalAmount           Int
+  currency              String         @default("USD")
+  paymentStructure      String
+  estimatedTimeline     String
+  revisionPolicy        String
+  ipOwnershipClause     String
+  confidentialityClause String
+  terminationClause     String
+  customClauses         Json?
+  status                ContractStatus @default(DRAFT)
+  version               Int            @default(1)
+  aiProvider            String         @default("verifylog-contract-agent")
+  clientSignedAt        DateTime?
+  freelancerSignedAt    DateTime?
+  clientSignatureName   String?
+  freelancerSignatureName String?
+  changeRequestNote     String?
+  sentAt                DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  ideaSession     IdeaSession         @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  freelancerMatch FreelancerMatch     @relation(fields: [freelancerMatchId], references: [id], onDelete: Cascade)
+  conversation    Conversation?       @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  client          User                @relation("ClientContracts", fields: [clientUserId], references: [id], onDelete: Cascade)
+  freelancer      User                @relation("FreelancerContracts", fields: [freelancerUserId], references: [id], onDelete: Cascade)
+  milestones      ContractMilestone[]
+  messages        ContractMessage[]
+
+  @@index([clientUserId, updatedAt])
+  @@index([freelancerUserId, updatedAt])
+  @@index([status])
+}
+
+model ContractMilestone {
+  id                 String                  @id @default(cuid())
+  contractId         String
+  orderIndex         Int
+  title              String
+  description        String
+  deliverables       String[]                @default([])
+  acceptanceCriteria String[]                @default([])
+  amount             Int
+  estimatedDuration  String
+  status             ContractMilestoneStatus @default(PENDING)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId, orderIndex])
+}
+
+model ContractMessage {
+  id               String              @id @default(cuid())
+  contractId       String
+  senderUserId     String?
+  senderRole       RoleType?
+  role             ContractMessageRole
+  content          String
+  contractSnapshot Json?
+  createdAt        DateTime            @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  sender   User?    @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
+
+  @@index([contractId, createdAt])
 }

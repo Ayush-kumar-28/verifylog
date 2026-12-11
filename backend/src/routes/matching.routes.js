@@ -28,12 +28,10 @@ const respondInvitationSchema = z.object({
   action: z.enum(['ACCEPT', 'DECLINE']),
 });
 
-function formatBriefSummary(session) {
+function extractProjectBriefFields(session) {
   const brief = session.approvedBrief ?? session.structuredBrief ?? {};
   const memory = session.projectMemory ?? {};
   return {
-    id: session.id,
-    title: session.title,
     projectTitle: brief.projectTitle ?? session.title,
     summary: brief.summary ?? session.rawIdea,
     problemStatement: brief.problemStatement ?? null,
@@ -42,12 +40,34 @@ function formatBriefSummary(session) {
       : Array.isArray(memory.platforms)
         ? memory.platforms
         : ['website'],
-    recommendedSkills: Array.isArray(brief.recommendedSkills) ? brief.recommendedSkills : [],
+    targetUsers: Array.isArray(brief.targetUsers) ? brief.targetUsers : [],
     coreFeatures: Array.isArray(brief.coreFeatures) ? brief.coreFeatures : [],
+    recommendedSkills: Array.isArray(brief.recommendedSkills) ? brief.recommendedSkills : [],
+    suggestedMilestones: Array.isArray(brief.suggestedMilestones) ? brief.suggestedMilestones : [],
     clientTargetBudget:
       brief.clientTargetBudget ?? memory?.confirmedFacts?.budget ?? session.budgetHint ?? null,
     estimatedBudgetRange: brief.estimatedBudgetRange ?? null,
     estimatedTimeline: brief.estimatedTimeline ?? session.timelineHint ?? null,
+    openQuestions: Array.isArray(brief.openQuestions) ? brief.openQuestions : [],
+    clarityScore: typeof brief.clarityScore === 'number' ? brief.clarityScore : null,
+    category: session.category ?? memory?.domain ?? null,
+  };
+}
+
+function formatBriefSummary(session) {
+  const extracted = extractProjectBriefFields(session);
+  return {
+    id: session.id,
+    title: session.title,
+    projectTitle: extracted.projectTitle,
+    summary: extracted.summary,
+    problemStatement: extracted.problemStatement,
+    platforms: extracted.platforms,
+    recommendedSkills: extracted.recommendedSkills,
+    coreFeatures: extracted.coreFeatures,
+    clientTargetBudget: extracted.clientTargetBudget,
+    estimatedBudgetRange: extracted.estimatedBudgetRange,
+    estimatedTimeline: extracted.estimatedTimeline,
     status: session.status,
     approvedAt: session.approvedAt,
     updatedAt: session.updatedAt,
@@ -520,7 +540,9 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
             client: {
               select: {
                 fullName: true,
-                clientProfile: { select: { companyName: true, clientType: true, country: true } },
+                clientProfile: {
+                  select: { companyName: true, clientType: true, country: true, industry: true },
+                },
               },
             },
           },
@@ -530,27 +552,45 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
 
     res.json({
       jobs: matches.map((m) => {
-        const brief = m.ideaSession.approvedBrief ?? m.ideaSession.structuredBrief ?? {};
+        const extracted = extractProjectBriefFields(m.ideaSession);
         return {
           matchId: m.id,
           status: m.status,
           conversationId: m.conversation?.id ?? null,
           matchScore: m.matchScore,
-          matchedSkills: m.matchedSkills,
-          missingSkills: m.missingSkills,
+          skillScore: m.skillScore,
+          rateFitScore: m.rateFitScore,
+          availabilityScore: m.availabilityScore,
+          matchedSkills: m.matchedSkills ?? [],
+          missingSkills: m.missingSkills ?? [],
           explanation: m.explanation,
+          fitHighlights: m.fitHighlights ?? [],
           rateFitSummary: m.rateFitSummary,
+          availabilitySummary: m.availabilitySummary,
+          createdAt: m.createdAt,
           updatedAt: m.updatedAt,
           project: {
             id: m.ideaSession.id,
-            title: brief.projectTitle ?? m.ideaSession.title,
-            summary: brief.summary ?? m.ideaSession.rawIdea,
-            platforms: brief.platforms ?? ['website'],
-            recommendedSkills: brief.recommendedSkills ?? [],
-            clientTargetBudget: brief.clientTargetBudget ?? m.ideaSession.budgetHint ?? null,
-            estimatedTimeline: brief.estimatedTimeline ?? m.ideaSession.timelineHint ?? null,
+            title: extracted.projectTitle,
+            summary: extracted.summary,
+            problemStatement: extracted.problemStatement,
+            platforms: extracted.platforms,
+            targetUsers: extracted.targetUsers,
+            coreFeatures: extracted.coreFeatures,
+            recommendedSkills: extracted.recommendedSkills,
+            suggestedMilestones: extracted.suggestedMilestones,
+            clientTargetBudget: extracted.clientTargetBudget,
+            estimatedBudgetRange: extracted.estimatedBudgetRange,
+            estimatedTimeline: extracted.estimatedTimeline,
+            openQuestions: extracted.openQuestions,
+            clarityScore: extracted.clarityScore,
+            category: extracted.category,
+            approvedAt: m.ideaSession.approvedAt,
             clientName: m.ideaSession.client.fullName,
             companyName: m.ideaSession.client.clientProfile?.companyName ?? null,
+            clientType: m.ideaSession.client.clientProfile?.clientType ?? null,
+            clientCountry: m.ideaSession.client.clientProfile?.country ?? null,
+            clientIndustry: m.ideaSession.client.clientProfile?.industry ?? null,
           },
         };
       }),

@@ -4,6 +4,7 @@ import {
   CheckCheck,
   Clock,
   DollarSign,
+  FileSignature,
   FolderKanban,
   Loader2,
   MessageSquare,
@@ -23,6 +24,7 @@ interface CommunicationWorkspaceProps {
   searchQuery?: string;
   onUnreadCountChange?: (count: number) => void;
   onOpenRelatedWorkspace?: () => void;
+  onOpenContracts?: (matchId?: string | null, contractId?: string | null) => void;
 }
 
 function formatMessageTime(iso: string): string {
@@ -91,6 +93,7 @@ export function CommunicationWorkspace({
   searchQuery = '',
   onUnreadCountChange,
   onOpenRelatedWorkspace,
+  onOpenContracts,
 }: CommunicationWorkspaceProps) {
   const { user } = useAuth();
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -696,25 +699,44 @@ export function CommunicationWorkspace({
                   </div>
 
                   {/* Project Reminder Pill so neither person forgets which project they are discussing */}
-                  <div className="rounded-xl border border-[#3B4063] bg-[#181B2C] px-3 py-2 text-[11px] max-w-sm">
-                    <div className="flex items-center gap-1.5 font-semibold text-[#D3CEFF]">
-                      <FolderKanban className="w-3.5 h-3.5 text-[#00CFE8] shrink-0" />
-                      <span className="truncate">{activeConversation.project.title}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="rounded-xl border border-[#3B4063] bg-[#181B2C] px-3 py-2 text-[11px] max-w-sm">
+                      <div className="flex items-center gap-1.5 font-semibold text-[#D3CEFF]">
+                        <FolderKanban className="w-3.5 h-3.5 text-[#00CFE8] shrink-0" />
+                        <span className="truncate">{activeConversation.project.title}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 mt-0.5 text-[10px] text-[#9AA0C2]">
+                        {activeConversation.project.clientTargetBudget && (
+                          <span className="inline-flex items-center gap-1 text-[#55E392]">
+                            <DollarSign className="w-3 h-3" />
+                            {activeConversation.project.clientTargetBudget}
+                          </span>
+                        )}
+                        {activeConversation.project.estimatedTimeline && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-[#00CFE8]" />
+                            {activeConversation.project.estimatedTimeline}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 mt-0.5 text-[10px] text-[#9AA0C2]">
-                      {activeConversation.project.clientTargetBudget && (
-                        <span className="inline-flex items-center gap-1 text-[#55E392]">
-                          <DollarSign className="w-3 h-3" />
-                          {activeConversation.project.clientTargetBudget}
-                        </span>
+
+                    {onOpenContracts &&
+                      (user?.primaryRole === 'CLIENT' || activeConversation.contractId) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenContracts(
+                              activeConversation.freelancerMatchId,
+                              activeConversation.contractId ?? null,
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0]/20 border border-[#7367F0]/50 hover:bg-[#7367F0]/30 px-3 py-2 text-[11px] font-semibold text-[#D3CEFF] transition cursor-pointer"
+                        >
+                          <FileSignature className="w-3.5 h-3.5 text-[#00CFE8]" />
+                          {activeConversation.contractId ? 'View Contract' : 'Draft Contract'}
+                        </button>
                       )}
-                      {activeConversation.project.estimatedTimeline && (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-[#00CFE8]" />
-                          {activeConversation.project.estimatedTimeline}
-                        </span>
-                      )}
-                    </div>
                   </div>
                 </div>
 

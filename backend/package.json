@@ -15,6 +15,7 @@
     "prisma:validate": "prisma validate",
     "verify:phase1": "node src/scripts/verify-phase1.js",
     "verify:phase2": "node src/scripts/verify-phase2.js",
+    "verify:phase4": "node src/scripts/verify-phase4.js",
     "seed:freelancers": "node src/scripts/seed-freelancers.js"
   },
   "prisma": {

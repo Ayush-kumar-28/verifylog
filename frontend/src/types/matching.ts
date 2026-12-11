@@ -1,4 +1,5 @@
 import type { AvailabilityStatus } from './auth';
+import type { IdeaMilestoneDraft } from './idea';
 
 export type MatchStatus =
   | 'SUGGESTED'
@@ -79,20 +80,38 @@ export interface FreelancerMatchedJob {
   status: MatchStatus;
   conversationId?: string | null;
   matchScore: number;
+  skillScore?: number;
+  rateFitScore?: number;
+  availabilityScore?: number;
   matchedSkills: string[];
   missingSkills: string[];
   explanation: string;
+  fitHighlights?: string[];
   rateFitSummary: string;
+  availabilitySummary?: string;
+  createdAt?: string;
   updatedAt: string;
   project: {
     id: string;
     title: string;
     summary: string;
+    problemStatement?: string | null;
     platforms: string[];
+    targetUsers?: string[];
+    coreFeatures?: string[];
     recommendedSkills: string[];
+    suggestedMilestones?: IdeaMilestoneDraft[];
     clientTargetBudget: string | null;
+    estimatedBudgetRange?: string | null;
     estimatedTimeline: string | null;
+    openQuestions?: string[];
+    clarityScore?: number | null;
+    category?: string | null;
+    approvedAt?: string | null;
     clientName: string;
     companyName: string | null;
+    clientType?: string | null;
+    clientCountry?: string | null;
+    clientIndustry?: string | null;
   };
 }

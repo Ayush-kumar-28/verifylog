@@ -647,7 +647,7 @@ export function VerifyLogDashboardView({
                 {filteredProjects.length === 0 && (
                   <tr>
                     <td colSpan={6} className="py-6 text-center text-xs text-[#8E93B4]">
-                      No projects match "{searchQuery}".
+                      {searchQuery ? `No projects match "${searchQuery}".` : 'No projects yet.'}
                     </td>
                   </tr>
                 )}

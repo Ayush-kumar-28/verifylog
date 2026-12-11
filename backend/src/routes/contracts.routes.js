@@ -1,0 +1,1177 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  ContractMessageRole,
+  ContractStatus,
+  MatchStatus,
+  RoleType,
+} from '@prisma/client';
+import { prisma } from '../lib/prisma.js';
+import { recordAuditLog } from '../lib/audit.js';
+import { buildDefaultFreelancerAvatarUrl } from '../lib/avatar.js';
+import { publishToUsers } from '../lib/chatEvents.js';
+import { createAndBroadcastMessage } from '../lib/chatService.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import {
+  generateInitialContractDraft,
+  rebalanceMilestones,
+  refineContractWithAI,
+  validateAndNormalizeContractDraft,
+} from '../services/ai/contractAgent.js';
+
+const router = Router();
+
+const generateContractSchema = z.object({
+  matchId: z.string().min(1, 'matchId is required'),
+  customInstructions: z.string().trim().max(1500).optional(),
+  regenerate: z.boolean().optional(),
+});
+
+const aiMessageSchema = z.object({
+  message: z.string().trim().min(2, 'Message cannot be empty').max(2500),
+});
+
+const updateContractSchema = z.object({
+  title: z.string().trim().min(3).max(180).optional(),
+  summary: z.string().trim().min(10).max(2000).optional(),
+  scopeOfWork: z.string().trim().min(10).max(4000).optional(),
+  deliverables: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
+  totalAmount: z.number().int().min(100).max(5000000).optional(),
+  currency: z.string().trim().min(3).max(6).optional(),
+  paymentStructure: z.string().trim().min(3).max(500).optional(),
+  estimatedTimeline: z.string().trim().min(2).max(120).optional(),
+  revisionPolicy: z.string().trim().min(5).max(1500).optional(),
+  ipOwnershipClause: z.string().trim().min(10).max(2500).optional(),
+  confidentialityClause: z.string().trim().min(10).max(2500).optional(),
+  terminationClause: z.string().trim().min(10).max(2500).optional(),
+  customClauses: z
+    .array(
+      z.object({
+        title: z.string().trim().min(2).max(140),
+        body: z.string().trim().min(5).max(2000),
+      }),
+    )
+    .max(10)
+    .optional(),
+  milestones: z
+    .array(
+      z.object({
+        title: z.string().trim().min(2).max(160),
+        description: z.string().trim().min(2).max(1000),
+        deliverables: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
+        acceptanceCriteria: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
+        amount: z.number().int().min(1),
+        estimatedDuration: z.string().trim().min(2).max(80),
+      }),
+    )
+    .min(1)
+    .max(8)
+    .optional(),
+});
+
+const requestChangesSchema = z.object({
+  note: z.string().trim().min(5, 'Please explain what changes are needed').max(2000),
+});
+
+const signContractSchema = z.object({
+  signatureName: z.string().trim().min(2, 'Signature name is required').max(120),
+});
+
+function generateContractCode() {
+  const randomDigits = Math.floor(1000 + Math.random() * 9000);
+  const suffix = Date.now().toString(36).slice(-3).toUpperCase();
+  return `VL-CTR-${randomDigits}${suffix}`;
+}
+
+const CONTRACT_INCLUDE = {
+  ideaSession: {
+    select: {
+      id: true,
+      title: true,
+      category: true,
+    },
+  },
+  milestones: {
+    orderBy: { orderIndex: 'asc' },
+  },
+  messages: {
+    orderBy: { createdAt: 'asc' },
+    include: {
+      sender: { select: { id: true, fullName: true } },
+    },
+  },
+  client: {
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      clientProfile: {
+        select: {
+          companyName: true,
+          clientType: true,
+          country: true,
+          industry: true,
+        },
+      },
+    },
+  },
+  freelancer: {
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      freelancerProfile: {
+        select: {
+          headline: true,
+          hourlyRateMin: true,
+          hourlyRateMax: true,
+          currency: true,
+          avatarUrl: true,
+          location: true,
+          skills: true,
+        },
+      },
+    },
+  },
+};
+
+function formatContract(contract, viewerUserId) {
+  const isClient = contract.clientUserId === viewerUserId;
+  const editableByClient =
+    isClient &&
+    (contract.status === ContractStatus.DRAFT ||
+      contract.status === ContractStatus.CHANGES_REQUESTED);
+
+  const canClientSign =
+    isClient &&
+    !contract.clientSignedAt &&
+    (contract.status === ContractStatus.DRAFT ||
+      contract.status === ContractStatus.SENT_FOR_REVIEW ||
+      contract.status === ContractStatus.CHANGES_REQUESTED);
+
+  const canFreelancerSign =
+    !isClient &&
+    !contract.freelancerSignedAt &&
+    contract.status === ContractStatus.SENT_FOR_REVIEW;
+
+  return {
+    id: contract.id,
+    contractCode: contract.contractCode,
+    ideaSessionId: contract.ideaSessionId,
+    freelancerMatchId: contract.freelancerMatchId,
+    conversationId: contract.conversationId,
+    clientUserId: contract.clientUserId,
+    freelancerUserId: contract.freelancerUserId,
+    title: contract.title,
+    summary: contract.summary,
+    scopeOfWork: contract.scopeOfWork,
+    deliverables: contract.deliverables ?? [],
+    totalAmount: contract.totalAmount,
+    currency: contract.currency,
+    paymentStructure: contract.paymentStructure,
+    estimatedTimeline: contract.estimatedTimeline,
+    revisionPolicy: contract.revisionPolicy,
+    ipOwnershipClause: contract.ipOwnershipClause,
+    confidentialityClause: contract.confidentialityClause,
+    terminationClause: contract.terminationClause,
+    customClauses: Array.isArray(contract.customClauses) ? contract.customClauses : [],
+    status: contract.status,
+    version: contract.version,
+    aiProvider: contract.aiProvider,
+    clientSignedAt: contract.clientSignedAt,
+    freelancerSignedAt: contract.freelancerSignedAt,
+    clientSignatureName: contract.clientSignatureName,
+    freelancerSignatureName: contract.freelancerSignatureName,
+    changeRequestNote: contract.changeRequestNote,
+    sentAt: contract.sentAt,
+    createdAt: contract.createdAt,
+    updatedAt: contract.updatedAt,
+    permissions: {
+      viewerRole: isClient ? RoleType.CLIENT : RoleType.FREELANCER,
+      canEdit: editableByClient,
+      canSend: editableByClient,
+      canSign: isClient ? canClientSign : canFreelancerSign,
+      canRequestChanges: !isClient && contract.status === ContractStatus.SENT_FOR_REVIEW,
+    },
+    project: {
+      id: contract.ideaSession?.id ?? contract.ideaSessionId,
+      title: contract.ideaSession?.title ?? contract.title,
+      category: contract.ideaSession?.category ?? null,
+    },
+    client: {
+      id: contract.client.id,
+      fullName: contract.client.fullName,
+      companyName: contract.client.clientProfile?.companyName ?? null,
+      clientType: contract.client.clientProfile?.clientType ?? null,
+      country: contract.client.clientProfile?.country ?? null,
+      industry: contract.client.clientProfile?.industry ?? null,
+    },
+    freelancer: {
+      id: contract.freelancer.id,
+      fullName: contract.freelancer.fullName,
+      headline: contract.freelancer.freelancerProfile?.headline ?? 'VerifiedLog Freelancer',
+      avatarUrl:
+        contract.freelancer.freelancerProfile?.avatarUrl ||
+        buildDefaultFreelancerAvatarUrl(contract.freelancer.id),
+      location: contract.freelancer.freelancerProfile?.location ?? null,
+      hourlyRateMin: contract.freelancer.freelancerProfile?.hourlyRateMin ?? null,
+      hourlyRateMax: contract.freelancer.freelancerProfile?.hourlyRateMax ?? null,
+      currency: contract.freelancer.freelancerProfile?.currency ?? 'USD',
+    },
+    milestones: (contract.milestones ?? []).map((m) => ({
+      id: m.id,
+      orderIndex: m.orderIndex,
+      title: m.title,
+      description: m.description,
+      deliverables: m.deliverables ?? [],
+      acceptanceCriteria: m.acceptanceCriteria ?? [],
+      amount: m.amount,
+      estimatedDuration: m.estimatedDuration,
+      status: m.status,
+    })),
+    messages: (contract.messages ?? []).map((msg) => ({
+      id: msg.id,
+      contractId: msg.contractId,
+      senderUserId: msg.senderUserId,
+      senderName: msg.sender?.fullName ?? null,
+      senderRole: msg.senderRole,
+      role: msg.role,
+      content: msg.content,
+      contractSnapshot: msg.contractSnapshot ?? null,
+      createdAt: msg.createdAt,
+    })),
+  };
+}
+
+async function notifyProjectChatSafely(conversationId, senderUserId, content) {
+  if (!conversationId) return;
+  try {
+    await createAndBroadcastMessage({
+      conversationId,
+      senderUserId,
+      content,
+    });
+  } catch (err) {
+    console.warn('[Contracts] Skipped chat notice broadcast:', err?.message || err);
+  }
+}
+
+router.use(requireAuth);
+
+/**
+ * Client endpoint: lists ACCEPTED freelancer matches eligible for AI contract generation.
+ */
+router.get('/eligible-matches', requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const matches = await prisma.freelancerMatch.findMany({
+      where: {
+        status: MatchStatus.ACCEPTED,
+        ideaSession: { clientUserId: req.user.id },
+      },
+      orderBy: { updatedAt: 'desc' },
+      include: {
+        ideaSession: {
+          select: {
+            id: true,
+            title: true,
+            budgetHint: true,
+            timelineHint: true,
+            approvedBrief: true,
+            structuredBrief: true,
+          },
+        },
+        freelancerUser: {
+          select: { id: true, fullName: true },
+        },
+        freelancerProfile: {
+          select: {
+            headline: true,
+            hourlyRateMin: true,
+            hourlyRateMax: true,
+            currency: true,
+            avatarUrl: true,
+          },
+        },
+        conversation: { select: { id: true } },
+        contract: { select: { id: true, status: true, contractCode: true } },
+      },
+    });
+
+    res.json({
+      matches: matches.map((m) => {
+        const brief = m.ideaSession.approvedBrief ?? m.ideaSession.structuredBrief ?? {};
+        return {
+          matchId: m.id,
+          ideaSessionId: m.ideaSession.id,
+          projectTitle: brief.projectTitle ?? m.ideaSession.title,
+          clientTargetBudget: brief.clientTargetBudget ?? m.ideaSession.budgetHint ?? null,
+          estimatedBudgetRange: brief.estimatedBudgetRange ?? null,
+          estimatedTimeline: brief.estimatedTimeline ?? m.ideaSession.timelineHint ?? null,
+          conversationId: m.conversation?.id ?? null,
+          freelancer: {
+            id: m.freelancerUser.id,
+            fullName: m.freelancerUser.fullName,
+            headline: m.freelancerProfile?.headline ?? 'VerifiedLog Freelancer',
+            avatarUrl:
+              m.freelancerProfile?.avatarUrl ||
+              buildDefaultFreelancerAvatarUrl(m.freelancerUser.id),
+            hourlyRateMin: m.freelancerProfile?.hourlyRateMin ?? null,
+            hourlyRateMax: m.freelancerProfile?.hourlyRateMax ?? null,
+            currency: m.freelancerProfile?.currency ?? 'USD',
+          },
+          existingContract: m.contract
+            ? {
+                id: m.contract.id,
+                contractCode: m.contract.contractCode,
+                status: m.contract.status,
+              }
+            : null,
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Lists all contracts visible to the authenticated client or freelancer.
+ */
+router.get('/', async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const isClient = req.user.primaryRole === RoleType.CLIENT;
+
+    const contracts = await prisma.contract.findMany({
+      where: isClient
+        ? { clientUserId: userId }
+        : {
+            freelancerUserId: userId,
+            status: { not: ContractStatus.DRAFT },
+          },
+      orderBy: { updatedAt: 'desc' },
+      include: CONTRACT_INCLUDE,
+    });
+
+    res.json({
+      contracts: contracts.map((c) => formatContract(c, userId)),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Returns full contract details including milestones and AI contract agent conversation.
+ */
+router.get('/:contractId', async (req, res, next) => {
+  try {
+    const contract = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+
+    if (!contract) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+
+    const isClient = contract.clientUserId === req.user.id;
+    const isFreelancer = contract.freelancerUserId === req.user.id;
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({ error: 'You do not have access to this contract' });
+      return;
+    }
+    if (isFreelancer && contract.status === ContractStatus.DRAFT) {
+      res.status(403).json({ error: 'This contract draft has not been sent by the client yet' });
+      return;
+    }
+
+    res.json({ contract: formatContract(contract, req.user.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Client endpoint: generates (or loads/regenerates) an AI-drafted contract from an ACCEPTED match.
+ */
+router.post('/generate', requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const parsed = generateContractSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid contract generation request',
+      });
+      return;
+    }
+
+    const { matchId, customInstructions, regenerate } = parsed.data;
+    const match = await prisma.freelancerMatch.findUnique({
+      where: { id: matchId },
+      include: {
+        ideaSession: {
+          include: {
+            client: {
+              include: { clientProfile: true },
+            },
+          },
+        },
+        freelancerUser: true,
+        freelancerProfile: true,
+        conversation: {
+          include: {
+            messages: {
+              orderBy: { createdAt: 'asc' },
+              take: 25,
+              include: { sender: { select: { id: true, fullName: true } } },
+            },
+          },
+        },
+        contract: {
+          include: CONTRACT_INCLUDE,
+        },
+      },
+    });
+
+    if (!match) {
+      res.status(404).json({ error: 'Matched freelancer engagement not found' });
+      return;
+    }
+    if (match.ideaSession.clientUserId !== req.user.id) {
+      res.status(403).json({ error: 'You do not own this project' });
+      return;
+    }
+    if (match.status !== MatchStatus.ACCEPTED) {
+      res.status(400).json({
+        error: 'Contracts can only be generated after the freelancer accepts the invitation',
+      });
+      return;
+    }
+
+    if (match.contract && !regenerate) {
+      res.json({
+        contract: formatContract(match.contract, req.user.id),
+        alreadyExists: true,
+      });
+      return;
+    }
+
+    if (
+      match.contract &&
+      regenerate &&
+      match.contract.status !== ContractStatus.DRAFT &&
+      match.contract.status !== ContractStatus.CHANGES_REQUESTED
+    ) {
+      res.status(400).json({
+        error: 'Cannot regenerate a contract that is already sent or signed',
+      });
+      return;
+    }
+
+    const aiResult = await generateInitialContractDraft({
+      ideaSession: match.ideaSession,
+      match,
+      clientUser: match.ideaSession.client,
+      freelancerUser: match.freelancerUser,
+      freelancerProfile: match.freelancerProfile,
+      chatMessages: match.conversation?.messages ?? [],
+      customInstructions: customInstructions ?? '',
+    });
+
+    const { draft, assistantReply, suggestedPrompts, aiProvider } = aiResult;
+
+    const saved = await prisma.$transaction(async (tx) => {
+      if (match.contract) {
+        await tx.contractMilestone.deleteMany({ where: { contractId: match.contract.id } });
+        const updated = await tx.contract.update({
+          where: { id: match.contract.id },
+          data: {
+            title: draft.title,
+            summary: draft.summary,
+            scopeOfWork: draft.scopeOfWork,
+            deliverables: draft.deliverables,
+            totalAmount: draft.totalAmount,
+            currency: draft.currency,
+            paymentStructure: draft.paymentStructure,
+            estimatedTimeline: draft.estimatedTimeline,
+            revisionPolicy: draft.revisionPolicy,
+            ipOwnershipClause: draft.ipOwnershipClause,
+            confidentialityClause: draft.confidentialityClause,
+            terminationClause: draft.terminationClause,
+            customClauses: draft.customClauses,
+            aiProvider,
+            version: { increment: 1 },
+            clientSignedAt: null,
+            clientSignatureName: null,
+            milestones: {
+              create: draft.milestones.map((m, idx) => ({
+                orderIndex: idx + 1,
+                title: m.title,
+                description: m.description,
+                deliverables: m.deliverables,
+                acceptanceCriteria: m.acceptanceCriteria,
+                amount: m.amount,
+                estimatedDuration: m.estimatedDuration,
+              })),
+            },
+            messages: {
+              create: {
+                role: ContractMessageRole.ASSISTANT,
+                content: assistantReply,
+                contractSnapshot: {
+                  version: match.contract.version + 1,
+                  suggestedPrompts,
+                },
+              },
+            },
+          },
+          include: CONTRACT_INCLUDE,
+        });
+        return updated;
+      }
+
+      return tx.contract.create({
+        data: {
+          contractCode: generateContractCode(),
+          ideaSessionId: match.ideaSession.id,
+          freelancerMatchId: match.id,
+          conversationId: match.conversation?.id ?? null,
+          clientUserId: req.user.id,
+          freelancerUserId: match.freelancerUserId,
+          title: draft.title,
+          summary: draft.summary,
+          scopeOfWork: draft.scopeOfWork,
+          deliverables: draft.deliverables,
+          totalAmount: draft.totalAmount,
+          currency: draft.currency,
+          paymentStructure: draft.paymentStructure,
+          estimatedTimeline: draft.estimatedTimeline,
+          revisionPolicy: draft.revisionPolicy,
+          ipOwnershipClause: draft.ipOwnershipClause,
+          confidentialityClause: draft.confidentialityClause,
+          terminationClause: draft.terminationClause,
+          customClauses: draft.customClauses,
+          aiProvider,
+          milestones: {
+            create: draft.milestones.map((m, idx) => ({
+              orderIndex: idx + 1,
+              title: m.title,
+              description: m.description,
+              deliverables: m.deliverables,
+              acceptanceCriteria: m.acceptanceCriteria,
+              amount: m.amount,
+              estimatedDuration: m.estimatedDuration,
+            })),
+          },
+          messages: {
+            create: {
+              role: ContractMessageRole.ASSISTANT,
+              content: assistantReply,
+              contractSnapshot: {
+                version: 1,
+                suggestedPrompts,
+              },
+            },
+          },
+        },
+        include: CONTRACT_INCLUDE,
+      });
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: match.contract ? 'CONTRACT_AI_REGENERATED' : 'CONTRACT_AI_GENERATED',
+      entityType: 'Contract',
+      entityId: saved.id,
+      metadata: {
+        contractCode: saved.contractCode,
+        totalAmount: saved.totalAmount,
+        milestoneCount: saved.milestones.length,
+        aiProvider,
+      },
+      req,
+    });
+
+    res.status(match.contract ? 200 : 201).json({
+      contract: formatContract(saved, req.user.id),
+      alreadyExists: false,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Interactive AI Contract Agent chat for drafting revisions (client) or clause analysis (both parties).
+ */
+router.post('/:contractId/ai-message', async (req, res, next) => {
+  try {
+    const parsed = aiMessageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid message',
+      });
+      return;
+    }
+
+    const contract = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+
+    if (!contract) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+
+    const isClient = contract.clientUserId === req.user.id;
+    const isFreelancer = contract.freelancerUserId === req.user.id;
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({ error: 'You do not have access to this contract' });
+      return;
+    }
+    if (isFreelancer && contract.status === ContractStatus.DRAFT) {
+      res.status(403).json({ error: 'Contract draft has not been sent yet' });
+      return;
+    }
+
+    const canMutate =
+      isClient &&
+      (contract.status === ContractStatus.DRAFT ||
+        contract.status === ContractStatus.CHANGES_REQUESTED);
+
+    const userRole = isClient ? RoleType.CLIENT : RoleType.FREELANCER;
+
+    const aiResult = await refineContractWithAI({
+      contract,
+      userRole,
+      canMutate,
+      history: contract.messages,
+      message: parsed.data.message,
+    });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.contractMessage.create({
+        data: {
+          contractId: contract.id,
+          senderUserId: req.user.id,
+          senderRole: userRole,
+          role: ContractMessageRole.USER,
+          content: parsed.data.message,
+        },
+      });
+
+      if (aiResult.shouldUpdateContract && aiResult.updatedContract) {
+        const nextDraft = aiResult.updatedContract;
+        await tx.contractMilestone.deleteMany({ where: { contractId: contract.id } });
+        return tx.contract.update({
+          where: { id: contract.id },
+          data: {
+            title: nextDraft.title,
+            summary: nextDraft.summary,
+            scopeOfWork: nextDraft.scopeOfWork,
+            deliverables: nextDraft.deliverables,
+            totalAmount: nextDraft.totalAmount,
+            currency: nextDraft.currency,
+            paymentStructure: nextDraft.paymentStructure,
+            estimatedTimeline: nextDraft.estimatedTimeline,
+            revisionPolicy: nextDraft.revisionPolicy,
+            ipOwnershipClause: nextDraft.ipOwnershipClause,
+            confidentialityClause: nextDraft.confidentialityClause,
+            terminationClause: nextDraft.terminationClause,
+            customClauses: nextDraft.customClauses,
+            aiProvider: aiResult.aiProvider,
+            version: { increment: 1 },
+            clientSignedAt: null,
+            clientSignatureName: null,
+            milestones: {
+              create: nextDraft.milestones.map((m, idx) => ({
+                orderIndex: idx + 1,
+                title: m.title,
+                description: m.description,
+                deliverables: m.deliverables,
+                acceptanceCriteria: m.acceptanceCriteria,
+                amount: m.amount,
+                estimatedDuration: m.estimatedDuration,
+              })),
+            },
+            messages: {
+              create: {
+                role: ContractMessageRole.ASSISTANT,
+                content: aiResult.assistantReply,
+                contractSnapshot: {
+                  version: contract.version + 1,
+                  suggestedPrompts: aiResult.suggestedPrompts,
+                },
+              },
+            },
+          },
+          include: CONTRACT_INCLUDE,
+        });
+      }
+
+      await tx.contractMessage.create({
+        data: {
+          contractId: contract.id,
+          role: ContractMessageRole.ASSISTANT,
+          content: aiResult.assistantReply,
+          contractSnapshot: {
+            version: contract.version,
+            suggestedPrompts: aiResult.suggestedPrompts,
+            suggestedChangeRequestNote: aiResult.suggestedChangeRequestNote ?? null,
+          },
+        },
+      });
+
+      return tx.contract.findUnique({
+        where: { id: contract.id },
+        include: CONTRACT_INCLUDE,
+      });
+    });
+
+    if (aiResult.shouldUpdateContract) {
+      await recordAuditLog({
+        actorUserId: req.user.id,
+        action: 'CONTRACT_AI_REVISED',
+        entityType: 'Contract',
+        entityId: contract.id,
+        metadata: { version: updated.version, aiProvider: aiResult.aiProvider },
+        req,
+      });
+      publishToUsers([contract.clientUserId, contract.freelancerUserId], 'contract_updated', {
+        contractId: contract.id,
+        status: updated.status,
+      });
+    }
+
+    res.json({
+      contract: formatContract(updated, req.user.id),
+      updatedContractFields: Boolean(aiResult.shouldUpdateContract),
+      suggestedChangeRequestNote: aiResult.suggestedChangeRequestNote ?? null,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Client endpoint: directly edits contract terms or milestones while DRAFT or CHANGES_REQUESTED.
+ */
+router.patch('/:contractId', requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const parsed = updateContractSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid contract update',
+        details: parsed.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const existing = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+    if (existing.clientUserId !== req.user.id) {
+      res.status(403).json({ error: 'Only the client owner can edit this contract' });
+      return;
+    }
+    if (
+      existing.status !== ContractStatus.DRAFT &&
+      existing.status !== ContractStatus.CHANGES_REQUESTED
+    ) {
+      res.status(400).json({
+        error: 'Only draft or change-requested contracts can be edited',
+      });
+      return;
+    }
+
+    const data = parsed.data;
+    const nextTotal = data.totalAmount ?? existing.totalAmount;
+    const sourceMilestones = data.milestones ?? existing.milestones;
+    const normalizedMilestones = rebalanceMilestones(sourceMilestones, nextTotal);
+
+    const validated = validateAndNormalizeContractDraft(
+      {
+        ...existing,
+        ...data,
+        totalAmount: nextTotal,
+        milestones: normalizedMilestones,
+      },
+      existing,
+    );
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.contractMilestone.deleteMany({ where: { contractId: existing.id } });
+      return tx.contract.update({
+        where: { id: existing.id },
+        data: {
+          title: validated.title,
+          summary: validated.summary,
+          scopeOfWork: validated.scopeOfWork,
+          deliverables: validated.deliverables,
+          totalAmount: validated.totalAmount,
+          currency: validated.currency,
+          paymentStructure: validated.paymentStructure,
+          estimatedTimeline: validated.estimatedTimeline,
+          revisionPolicy: validated.revisionPolicy,
+          ipOwnershipClause: validated.ipOwnershipClause,
+          confidentialityClause: validated.confidentialityClause,
+          terminationClause: validated.terminationClause,
+          customClauses: validated.customClauses,
+          version: { increment: 1 },
+          clientSignedAt: null,
+          clientSignatureName: null,
+          milestones: {
+            create: validated.milestones.map((m, idx) => ({
+              orderIndex: idx + 1,
+              title: m.title,
+              description: m.description,
+              deliverables: m.deliverables,
+              acceptanceCriteria: m.acceptanceCriteria,
+              amount: m.amount,
+              estimatedDuration: m.estimatedDuration,
+            })),
+          },
+        },
+        include: CONTRACT_INCLUDE,
+      });
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: 'CONTRACT_UPDATED',
+      entityType: 'Contract',
+      entityId: updated.id,
+      metadata: { version: updated.version },
+      req,
+    });
+
+    publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+      contractId: updated.id,
+      status: updated.status,
+    });
+
+    res.json({ contract: formatContract(updated, req.user.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Client endpoint: sends a DRAFT or revised contract to the freelancer for review & signing.
+ */
+router.post('/:contractId/send', requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const existing = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+    if (existing.clientUserId !== req.user.id) {
+      res.status(403).json({ error: 'Only the client owner can send this contract' });
+      return;
+    }
+    if (
+      existing.status !== ContractStatus.DRAFT &&
+      existing.status !== ContractStatus.CHANGES_REQUESTED
+    ) {
+      res.status(400).json({ error: 'Contract has already been sent or finalized' });
+      return;
+    }
+
+    const updated = await prisma.contract.update({
+      where: { id: existing.id },
+      data: {
+        status: ContractStatus.SENT_FOR_REVIEW,
+        sentAt: new Date(),
+        changeRequestNote: null,
+        messages: {
+          create: {
+            role: ContractMessageRole.SYSTEM,
+            content: `${existing.client.fullName} sent contract v${existing.version} (${existing.contractCode}) to ${existing.freelancer.fullName} for review and signature.`,
+          },
+        },
+      },
+      include: CONTRACT_INCLUDE,
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: 'CONTRACT_SENT_FOR_REVIEW',
+      entityType: 'Contract',
+      entityId: updated.id,
+      metadata: { contractCode: updated.contractCode, version: updated.version },
+      req,
+    });
+
+    await notifyProjectChatSafely(
+      updated.conversationId,
+      req.user.id,
+      `[Contract ${updated.contractCode} v${updated.version}] Sent "${updated.title}" (${updated.currency} ${updated.totalAmount.toLocaleString()}) for your review in the Contracts workspace.`,
+    );
+
+    publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+      contractId: updated.id,
+      status: updated.status,
+    });
+
+    res.json({ contract: formatContract(updated, req.user.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Freelancer endpoint: requests revisions on a SENT_FOR_REVIEW contract with a note.
+ */
+router.post(
+  '/:contractId/request-changes',
+  requireRole(RoleType.FREELANCER),
+  async (req, res, next) => {
+    try {
+      const parsed = requestChangesSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Please enter change details',
+        });
+        return;
+      }
+
+      const existing = await prisma.contract.findUnique({
+        where: { id: req.params.contractId },
+        include: CONTRACT_INCLUDE,
+      });
+
+      if (!existing) {
+        res.status(404).json({ error: 'Contract not found' });
+        return;
+      }
+      if (existing.freelancerUserId !== req.user.id) {
+        res.status(403).json({ error: 'You do not have access to this contract' });
+        return;
+      }
+      if (existing.status !== ContractStatus.SENT_FOR_REVIEW) {
+        res.status(400).json({
+          error: 'Changes can only be requested while a contract is awaiting review',
+        });
+        return;
+      }
+
+      const updated = await prisma.contract.update({
+        where: { id: existing.id },
+        data: {
+          status: ContractStatus.CHANGES_REQUESTED,
+          changeRequestNote: parsed.data.note,
+          clientSignedAt: null,
+          clientSignatureName: null,
+          freelancerSignedAt: null,
+          freelancerSignatureName: null,
+          messages: {
+            create: {
+              role: ContractMessageRole.SYSTEM,
+              content: `${existing.freelancer.fullName} requested contract changes: "${parsed.data.note}"`,
+            },
+          },
+        },
+        include: CONTRACT_INCLUDE,
+      });
+
+      await recordAuditLog({
+        actorUserId: req.user.id,
+        action: 'CONTRACT_CHANGES_REQUESTED',
+        entityType: 'Contract',
+        entityId: updated.id,
+        metadata: { contractCode: updated.contractCode },
+        req,
+      });
+
+      await notifyProjectChatSafely(
+        updated.conversationId,
+        req.user.id,
+        `[Contract ${updated.contractCode}] Requested changes: ${parsed.data.note}`,
+      );
+
+      publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+        contractId: updated.id,
+        status: updated.status,
+      });
+
+      res.json({ contract: formatContract(updated, req.user.id) });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * Dual-party e-signature endpoint. When both Client and Freelancer sign, contract becomes SIGNED_ACTIVE.
+ */
+router.post('/:contractId/sign', async (req, res, next) => {
+  try {
+    const parsed = signContractSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Signature name is required',
+      });
+      return;
+    }
+
+    const existing = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+
+    const isClient = existing.clientUserId === req.user.id;
+    const isFreelancer = existing.freelancerUserId === req.user.id;
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({ error: 'You do not have access to this contract' });
+      return;
+    }
+
+    if (
+      existing.status === ContractStatus.SIGNED_ACTIVE ||
+      existing.status === ContractStatus.COMPLETED ||
+      existing.status === ContractStatus.CANCELLED
+    ) {
+      res.status(400).json({ error: 'This contract is already finalized' });
+      return;
+    }
+
+    const now = new Date();
+    const signatureName = parsed.data.signatureName;
+
+    if (isClient) {
+      if (existing.clientSignedAt) {
+        res.status(400).json({ error: 'Client has already signed this contract version' });
+        return;
+      }
+      const bothSigned = Boolean(existing.freelancerSignedAt);
+      const nextStatus = bothSigned
+        ? ContractStatus.SIGNED_ACTIVE
+        : ContractStatus.SENT_FOR_REVIEW;
+
+      const updated = await prisma.contract.update({
+        where: { id: existing.id },
+        data: {
+          clientSignedAt: now,
+          clientSignatureName: signatureName,
+          sentAt: existing.sentAt ?? now,
+          changeRequestNote: null,
+          status: nextStatus,
+          messages: {
+            create: {
+              role: ContractMessageRole.SYSTEM,
+              content: bothSigned
+                ? `${signatureName} (Client) signed. Both parties have signed — contract ${existing.contractCode} is now SIGNED_ACTIVE.`
+                : `${signatureName} (Client) signed and sent contract ${existing.contractCode} for ${existing.freelancer.fullName}'s signature.`,
+            },
+          },
+        },
+        include: CONTRACT_INCLUDE,
+      });
+
+      await recordAuditLog({
+        actorUserId: req.user.id,
+        action: bothSigned ? 'CONTRACT_ACTIVATED' : 'CONTRACT_CLIENT_SIGNED',
+        entityType: 'Contract',
+        entityId: updated.id,
+        metadata: { contractCode: updated.contractCode, status: updated.status },
+        req,
+      });
+
+      await notifyProjectChatSafely(
+        updated.conversationId,
+        req.user.id,
+        bothSigned
+          ? `[Contract ${updated.contractCode}] Signed and activated by both parties!`
+          : `[Contract ${updated.contractCode}] Signed by ${signatureName} and sent for your review & signature.`,
+      );
+
+      publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+        contractId: updated.id,
+        status: updated.status,
+      });
+
+      res.json({ contract: formatContract(updated, req.user.id) });
+      return;
+    }
+
+    if (existing.status !== ContractStatus.SENT_FOR_REVIEW) {
+      res.status(400).json({
+        error: 'Contract must be sent for review before freelancer signature',
+      });
+      return;
+    }
+    if (existing.freelancerSignedAt) {
+      res.status(400).json({ error: 'Freelancer has already signed this contract version' });
+      return;
+    }
+
+    const bothSigned = Boolean(existing.clientSignedAt);
+    const nextStatus = bothSigned
+      ? ContractStatus.SIGNED_ACTIVE
+      : ContractStatus.SENT_FOR_REVIEW;
+
+    const updated = await prisma.contract.update({
+      where: { id: existing.id },
+      data: {
+        freelancerSignedAt: now,
+        freelancerSignatureName: signatureName,
+        status: nextStatus,
+        messages: {
+          create: {
+            role: ContractMessageRole.SYSTEM,
+            content: bothSigned
+              ? `${signatureName} (Freelancer) signed. Both parties have signed — contract ${existing.contractCode} is now SIGNED_ACTIVE.`
+              : `${signatureName} (Freelancer) signed contract ${existing.contractCode}. Awaiting client countersignature.`,
+          },
+        },
+      },
+      include: CONTRACT_INCLUDE,
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: bothSigned ? 'CONTRACT_ACTIVATED' : 'CONTRACT_FREELANCER_SIGNED',
+      entityType: 'Contract',
+      entityId: updated.id,
+      metadata: { contractCode: updated.contractCode, status: updated.status },
+      req,
+    });
+
+    await notifyProjectChatSafely(
+      updated.conversationId,
+      req.user.id,
+      bothSigned
+        ? `[Contract ${updated.contractCode}] Signed by ${signatureName} — contract is now active!`
+        : `[Contract ${updated.contractCode}] Signed by ${signatureName}. Ready for your final countersignature.`,
+    );
+
+    publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+      contractId: updated.id,
+      status: updated.status,
+    });
+
+    res.json({ contract: formatContract(updated, req.user.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

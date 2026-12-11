@@ -2,30 +2,34 @@ import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import {
   BarChart3,
   Briefcase,
-  CheckCircle2,
   Clock,
   DollarSign,
+  FileSignature,
   FolderKanban,
   HelpCircle,
   LayoutDashboard,
-  Loader2,
   MessageSquare,
   Settings,
   Upload,
   UserCircle,
-  XCircle,
 } from 'lucide-react';
 import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
+import { ContractsWorkspace } from '../components/ContractsWorkspace';
 import { DashboardShell, type NavItem } from '../components/DashboardShell';
 import { FreelancerAvatar } from '../components/FreelancerAvatar';
 import { FreelancerCover } from '../components/FreelancerCover';
+import { FreelancerJobsWorkspace } from '../components/FreelancerJobsWorkspace';
 import {
   VerifyLogDashboardView,
   type ProjectRow,
 } from '../components/VerifyLogDashboardView';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
-import { readAvatarFileAsDataUrl, readCoverFileAsDataUrl } from '../lib/avatar';
+import {
+  formatInitials,
+  readAvatarFileAsDataUrl,
+  readCoverFileAsDataUrl,
+} from '../lib/avatar';
 import { createChatWebSocket } from '../lib/chatSocket';
 import type { FreelancerDashboardData } from '../types/auth';
 import type { FreelancerMatchedJob } from '../types/matching';
@@ -33,8 +37,9 @@ import type { FreelancerMatchedJob } from '../types/matching';
 const FREELANCER_BASE_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
   { id: 'jobs', label: 'Matched Jobs', icon: Briefcase, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
+  { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
+  { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
   { id: 'financials', label: 'Earnings', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
   { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', badge: 2, badgeTone: 'red', hasChevron: true, phaseBadge: 'Phase 4' },
@@ -70,6 +75,8 @@ export function FreelancerDashboardPage() {
   const { user, refreshSession } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<FreelancerDashboardData | null>(null);
@@ -111,7 +118,7 @@ export function FreelancerDashboardPage() {
   }, [loadDashboard, loadMatchedJobs, refreshUnreadCount]);
 
   useEffect(() => {
-    if (activeNav === 'jobs') {
+    if (activeNav === 'jobs' || activeNav === 'projects') {
       loadMatchedJobs();
     }
   }, [activeNav, loadMatchedJobs]);
@@ -123,16 +130,19 @@ export function FreelancerDashboardPage() {
           refreshUnreadCount();
           return;
         }
-        if (event.type === 'invitation_updated') {
+        if (event.type === 'invitation_updated' || event.type === 'contract_updated') {
           refreshUnreadCount();
           loadMatchedJobs();
+          if (event.type === 'contract_updated') {
+            loadDashboard();
+          }
         }
       },
     });
     return () => {
       handle.close();
     };
-  }, [refreshUnreadCount, loadMatchedJobs]);
+  }, [refreshUnreadCount, loadMatchedJobs, loadDashboard]);
 
   async function handleRespondToInvitation(matchId: string, action: 'ACCEPT' | 'DECLINE') {
     setRespondingMatchId(matchId);
@@ -201,6 +211,28 @@ export function FreelancerDashboardPage() {
   }
 
   const pendingInvitesCount = matchedJobs.filter((j) => j.status === 'INVITED').length;
+  const activeEngagements = matchedJobs.filter(
+    (j) => j.status === 'INVITED' || j.status === 'ACCEPTED',
+  );
+  const dashboardProjects: ProjectRow[] =
+    activeEngagements.length > 0
+      ? activeEngagements.map((j) => {
+          const counterparty = j.project.companyName || j.project.clientName;
+          return {
+            id: `#${j.project.id.slice(-4).toUpperCase()} · ${j.project.title}`,
+            counterparty,
+            initials: formatInitials(counterparty),
+            avatarGradient:
+              j.status === 'ACCEPTED'
+                ? 'from-emerald-400 to-teal-600'
+                : 'from-amber-400 to-orange-600',
+            status: j.status === 'ACCEPTED' ? 'IN PROGRESS' : 'SENT',
+            submissionDate: j.project.estimatedTimeline || 'Flexible',
+            orderedOn: new Date(j.updatedAt).toLocaleDateString('en-GB').replace(/\//g, '-'),
+            amount: j.project.clientTargetBudget || j.project.estimatedBudgetRange || 'Flexible',
+          };
+        })
+      : FREELANCER_PROJECT_ROWS;
 
   const navItems = FREELANCER_BASE_NAV.map((item) => {
     if (item.id === 'communication') {
@@ -210,7 +242,7 @@ export function FreelancerDashboardPage() {
         badgeTone: 'purple' as const,
       };
     }
-    if (item.id === 'jobs' && pendingInvitesCount > 0) {
+    if ((item.id === 'jobs' || item.id === 'projects') && pendingInvitesCount > 0) {
       return {
         ...item,
         badge: pendingInvitesCount,
@@ -268,7 +300,7 @@ export function FreelancerDashboardPage() {
             { label: 'Delivery Score', value: '85%', tone: 'green' },
           ]}
           counterpartyHeader="Client"
-          projects={FREELANCER_PROJECT_ROWS}
+          projects={dashboardProjects}
           recentActivity={data?.recentActivity ?? []}
           profileSummary={profileSummary}
           searchQuery={searchQuery}
@@ -280,6 +312,25 @@ export function FreelancerDashboardPage() {
           searchQuery={searchQuery}
           onUnreadCountChange={setChatUnreadCount}
           onOpenRelatedWorkspace={() => setActiveNav('jobs')}
+          onOpenContracts={(matchId, contractId) => {
+            setSelectedContractMatchId(matchId ?? null);
+            setSelectedContractId(contractId ?? null);
+            setActiveNav('contracts');
+          }}
+        />
+      ) : activeNav === 'contracts' ? (
+        <ContractsWorkspace
+          initialMatchId={selectedContractMatchId}
+          initialContractId={selectedContractId}
+          searchQuery={searchQuery}
+          onOpenChat={(conversationId) => {
+            if (conversationId) {
+              setSelectedConversationId(conversationId);
+            }
+            setActiveNav('communication');
+          }}
+          onOpenRelatedWorkspace={() => setActiveNav('jobs')}
+          onContractsChanged={loadDashboard}
         />
       ) : (
         <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">
@@ -298,114 +349,22 @@ export function FreelancerDashboardPage() {
               Back to Dashboard
             </button>
           </div>
-          {activeNav === 'jobs' ? (
-            loadingJobs ? (
-              <p className="text-xs text-[#A2A6C3] pt-2">Loading AI-matched project briefs...</p>
-            ) : matchedJobs.length === 0 ? (
-              <p className="text-xs text-[#A2A6C3] pt-2">
-                No AI-matched project briefs yet. Once a client approves a brief and runs Phase 3 matching, matching opportunities will appear here.
-              </p>
-            ) : (
-              <div className="grid gap-4 pt-2">
-                {matchedJobs.map((job) => (
-                    <div
-                      key={job.matchId}
-                      className="rounded-xl border border-[#323652] bg-[#1E2136] p-4 space-y-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-white">{job.project.title}</h3>
-                            {job.status === 'INVITED' && (
-                              <span className="rounded-full bg-[#FF9F43]/20 border border-[#FF9F43]/45 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#FFB976]">
-                                Client Invited You
-                              </span>
-                            )}
-                            {job.status === 'ACCEPTED' && (
-                              <span className="rounded-full bg-[#28C76F]/20 border border-[#28C76F]/45 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#55E392]">
-                                Accepted · Chat Open
-                              </span>
-                            )}
-                            {job.status === 'DECLINED' && (
-                              <span className="rounded-full bg-[#EA5455]/15 border border-[#EA5455]/40 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#FCA5A5]">
-                                Declined
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#8E93B4] mt-0.5">
-                            {job.project.companyName || job.project.clientName} · Target Budget:{' '}
-                            {job.project.clientTargetBudget || 'Flexible'} · Timeline:{' '}
-                            {job.project.estimatedTimeline || 'Flexible'}
-                          </p>
-                        </div>
-                        <span className="rounded-full bg-[#7367F0]/15 border border-[#7367F0]/40 px-2.5 py-0.5 text-xs font-bold text-[#D3CEFF]">
-                          {job.matchScore}% Match
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#C7CBE6] leading-relaxed">{job.project.summary}</p>
-                      <p className="text-xs text-[#A9AEE0]">{job.explanation}</p>
-                      {job.matchedSkills.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {job.matchedSkills.map((s) => (
-                            <span
-                              key={s}
-                              className="rounded-md bg-[#28C76F]/15 border border-[#28C76F]/35 px-2 py-0.5 text-[11px] text-[#55E392]"
-                            >
-                              {s}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {(job.status === 'INVITED' || job.status === 'ACCEPTED') && (
-                        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#2E3350]">
-                          {job.status === 'INVITED' && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={respondingMatchId === job.matchId}
-                                onClick={() => void handleRespondToInvitation(job.matchId, 'DECLINE')}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#EA5455]/45 bg-[#EA5455]/10 hover:bg-[#EA5455]/20 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-[#FCA5A5] transition cursor-pointer"
-                              >
-                                <XCircle className="w-3.5 h-3.5" />
-                                Decline
-                              </button>
-                              <button
-                                type="button"
-                                disabled={respondingMatchId === job.matchId}
-                                onClick={() => void handleRespondToInvitation(job.matchId, 'ACCEPT')}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-50 px-3.5 py-1.5 text-xs font-bold text-[#0B1E13] transition cursor-pointer"
-                              >
-                                {respondingMatchId === job.matchId ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                )}
-                                Accept Invitation & Open Chat
-                              </button>
-                            </>
-                          )}
-                          {job.status === 'ACCEPTED' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (job.conversationId) {
-                                  setSelectedConversationId(job.conversationId);
-                                }
-                                setActiveNav('communication');
-                              }}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              Open Chat with Client
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                ))}
-              </div>
-            )
+          {activeNav === 'jobs' || activeNav === 'projects' ? (
+            <FreelancerJobsWorkspace
+              mode={activeNav}
+              jobs={matchedJobs}
+              loading={loadingJobs}
+              respondingMatchId={respondingMatchId}
+              searchQuery={searchQuery}
+              onRespondToInvitation={handleRespondToInvitation}
+              onOpenChat={(conversationId) => {
+                if (conversationId) {
+                  setSelectedConversationId(conversationId);
+                }
+                setActiveNav('communication');
+              }}
+              onSwitchMode={(nextMode) => setActiveNav(nextMode)}
+            />
           ) : activeNav === 'profile' && data?.profile ? (
             <div className="space-y-4 pt-2">
               <div className="overflow-hidden rounded-xl border border-[#323652] bg-[#1E2136]">

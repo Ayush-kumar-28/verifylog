@@ -8,6 +8,7 @@ import dashboardRoutes from './routes/dashboard.routes.js';
 import ideasRoutes from './routes/ideas.routes.js';
 import matchingRoutes from './routes/matching.routes.js';
 import chatRoutes from './routes/chat.routes.js';
+import contractsRoutes from './routes/contracts.routes.js';
 
 export function createApp() {
   const app = express();
@@ -25,7 +26,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'verifiedlog-backend',
-      phase: '3-freelancer-matching',
+      phase: '4-ai-contracts',
     });
   });
 
@@ -35,6 +36,7 @@ export function createApp() {
   app.use('/api/ideas', ideasRoutes);
   app.use('/api/matching', matchingRoutes);
   app.use('/api/chat', chatRoutes);
+  app.use('/api/contracts', contractsRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route not found' });

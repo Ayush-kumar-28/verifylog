@@ -13,6 +13,11 @@ export type ChatSocketEvent =
       status: string;
       conversationId?: string | null;
     }
+  | {
+      type: 'contract_updated';
+      contractId: string;
+      status: string;
+    }
   | { type: 'message_ack'; clientTempId: string; messageId: string; conversationId: string }
   | { type: 'error'; message: string; clientTempId?: string | null };
 
@@ -113,8 +118,13 @@ export function createChatWebSocket({
       disposed = true;
       clearReconnect();
       if (socket) {
-        socket.close();
+        const current = socket;
         socket = null;
+        if (current.readyState === WebSocket.OPEN) {
+          current.close(1000, 'Component unmounted');
+        }
+        // If still CONNECTING (e.g. React StrictMode double-mount), ws.onopen checks `disposed`
+        // and closes cleanly after handshake instead of aborting the TCP stream with ECONNRESET.
       }
     },
   };

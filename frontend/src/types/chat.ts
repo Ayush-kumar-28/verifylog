@@ -33,6 +33,8 @@ export interface ChatConversation {
   ideaSessionId: string;
   freelancerMatchId: string;
   matchStatus: string;
+  contractId?: string | null;
+  contractStatus?: string | null;
   lastMessageAt: string | null;
   updatedAt: string;
   unreadCount: number;

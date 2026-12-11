@@ -16,6 +16,13 @@ const server = app.listen(env.port, () => {
 const chatWss = attachChatWebSocketServer(server);
 
 async function shutdown() {
+  for (const client of chatWss.clients) {
+    try {
+      client.close(1001, 'Server restarting');
+    } catch {
+      // Ignore already-closing sockets
+    }
+  }
   chatWss.close();
   server.close(async () => {
     await prisma.$disconnect();

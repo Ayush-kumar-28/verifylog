@@ -11,6 +11,20 @@ export default defineConfig({
         target: 'http://localhost:5000',
         changeOrigin: true,
         ws: true,
+        configure: (proxy) => {
+          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+            socket.on('error', (err: NodeJS.ErrnoException) => {
+              if (err.code !== 'ECONNRESET' && err.code !== 'ECONNABORTED') {
+                console.error('[vite] ws socket error:', err);
+              }
+            });
+          });
+          proxy.on('error', (err: NodeJS.ErrnoException) => {
+            if (err.code !== 'ECONNRESET' && err.code !== 'ECONNABORTED') {
+              console.error('[vite] proxy error:', err);
+            }
+          });
+        },
       },
     },
   },
