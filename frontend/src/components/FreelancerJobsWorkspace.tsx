@@ -182,7 +182,7 @@ export function FreelancerJobsWorkspace({
           <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
             {mode === 'projects'
               ? 'When a client invites you to a project, the full project brief, features, and milestones will appear here so you can review what to build before accepting.'
-              : 'Once a client approves a brief and runs Phase 3 matching or invites you, matching project briefs will appear here.'}
+              : 'Once a client approves a brief and runs AI matching or invites you, matching project briefs will appear here.'}
           </p>
         </div>
         {mode === 'projects' && jobs.length > 0 && onSwitchMode && (

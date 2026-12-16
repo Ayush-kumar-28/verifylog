@@ -28,12 +28,12 @@ import type { ClientDashboardData } from '../types/auth';
 
 const CLIENT_BASE_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
-  { id: 'idea-explain', label: 'Idea Explain', icon: Lightbulb, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 2' },
-  { id: 'client-projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
-  { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
+  { id: 'idea-explain', label: 'Idea Explain', icon: Lightbulb, section: 'workspace', hasChevron: true, phaseBadge: 'AI Scoper' },
+  { id: 'client-projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Shortlist' },
+  { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'AI Matching' },
   { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
-  { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
-  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Phase 4' },
+  { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'AI Contracts' },
+  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Tracker' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Ledger' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Insights' },
   { id: 'resources', label: 'Resources', icon: Wrench, section: 'reports', hasChevron: true },
@@ -254,7 +254,7 @@ export function ClientDashboardPage() {
           onSecondaryCtaClick={() => handleSelectNav('projects')}
           workflowStages={[
             {
-              step: 'Phase 2 · Scope',
+              step: 'Step 1 · Scope',
               title: 'Idea Explain',
               metric: `${stats?.totalIdeas ?? 0} Sessions`,
               subtitle: `${stats?.approvedIdeas ?? 0} approved · Avg clarity ${overview?.averageClarityScore ?? 0}%`,
@@ -262,7 +262,7 @@ export function ClientDashboardPage() {
               navTarget: 'idea-explain',
             },
             {
-              step: 'Phase 3 · Talent',
+              step: 'Step 2 · Talent',
               title: 'AI Matching',
               metric: `${stats?.shortlistedCount ?? 0} Shortlisted`,
               subtitle: `${stats?.invitedCount ?? 0} invited · ${stats?.acceptedCount ?? 0} accepted`,
@@ -270,7 +270,7 @@ export function ClientDashboardPage() {
               navTarget: 'client-projects',
             },
             {
-              step: 'Live WebSocket',
+              step: 'Step 3 · Live Chat',
               title: 'Project Chat',
               metric: `${chatUnreadCount} Unread`,
               subtitle: `${stats?.acceptedCount ?? 0} unlocked client-freelancer rooms`,
@@ -278,7 +278,7 @@ export function ClientDashboardPage() {
               navTarget: 'communication',
             },
             {
-              step: 'Phase 4 · Agreements',
+              step: 'Step 4 · Agreements',
               title: 'AI Contracts',
               metric: `${stats?.activeProjects ?? 0} Signed Active`,
               subtitle: `${stats?.pendingAgreements ?? 0} in draft or review · ${totalMilestones} milestones`,
@@ -329,7 +329,7 @@ export function ClientDashboardPage() {
           readinessCard={{
             title: 'Milestone Execution',
             subtitle: 'Contract Deliverables',
-            percentage: totalMilestones > 0 ? readinessPct : (stats?.approvedIdeas ?? 0) > 0 ? 100 : 0,
+            percentage: totalMilestones > 0 ? readinessPct : 0,
             caption: `${totalMilestones} scoped milestone${totalMilestones === 1 ? '' : 's'}`,
             footerText:
               totalMilestones > 0

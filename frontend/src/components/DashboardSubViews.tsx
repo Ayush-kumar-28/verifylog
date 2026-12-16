@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -81,6 +81,17 @@ export function DashboardSubViews({
     });
   }, [milestones, milestoneFilter, q]);
 
+  const filteredContracts = useMemo(() => {
+    if (!q) return contracts;
+    return contracts.filter(
+      (c) =>
+        c.projectTitle.toLowerCase().includes(q) ||
+        c.contractCode.toLowerCase().includes(q) ||
+        c.counterpartyName.toLowerCase().includes(q) ||
+        c.status.toLowerCase().includes(q),
+    );
+  }, [contracts, q]);
+
   // Settings profile editor state
   const clientProfile = isClient
     ? ((clientData?.profile ?? profile) as ClientProfile | null)
@@ -120,8 +131,23 @@ export function DashboardSubViews({
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const lastSettingsSyncKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (section !== 'settings') {
+      lastSettingsSyncKeyRef.current = null;
+      setSettingsMessage(null);
+      setSettingsError(null);
+      return;
+    }
+
+    const activeProfileId = isClient ? (clientProfile?.id ?? '') : (freelancerProfile?.id ?? '');
+    const nextSyncKey = `settings:${activeProfileId}`;
+    if (lastSettingsSyncKeyRef.current === nextSyncKey) {
+      return;
+    }
+    lastSettingsSyncKeyRef.current = nextSyncKey;
+
     if (clientProfile) {
       setClientType(clientProfile.clientType ?? 'STARTUP');
       setCompanyName(clientProfile.companyName ?? '');
@@ -141,7 +167,7 @@ export function DashboardSubViews({
       setWeeklyHours(String(freelancerProfile.weeklyHours ?? 30));
       setLocation(freelancerProfile.location ?? '');
     }
-  }, [clientProfile, freelancerProfile]);
+  }, [section, isClient, clientProfile, freelancerProfile]);
 
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
@@ -343,7 +369,7 @@ export function DashboardSubViews({
                 {isClient ? 'Contract Financials & Escrow Summary' : 'Contract Earnings & Payout Schedule'}
               </h2>
               <p className="text-xs text-[#B6BBD6] mt-0.5">
-                Live contract amounts and milestone allocations (automated payment gateway settlement arrives in Phase 6).
+                Live contract amounts and milestone-backed escrow allocations across your agreements.
               </p>
             </div>
           </div>
@@ -389,14 +415,16 @@ export function DashboardSubViews({
         </div>
 
         <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-3">
-          <h3 className="text-sm font-bold text-white">Contract Ledger ({contracts.length})</h3>
-          {contracts.length === 0 ? (
+          <h3 className="text-sm font-bold text-white">Contract Ledger ({filteredContracts.length})</h3>
+          {filteredContracts.length === 0 ? (
             <p className="text-xs text-[#9AA0C2]">
-              No contracts available yet. Generate or accept a contract to see milestone payouts here.
+              {contracts.length === 0
+                ? 'No contracts available yet. Generate or accept a contract to see milestone payouts here.'
+                : 'No contracts match your current search query.'}
             </p>
           ) : (
             <div className="space-y-2.5">
-              {contracts.map((c) => (
+              {filteredContracts.map((c) => (
                 <div
                   key={c.id}
                   className="rounded-xl border border-[#323652] bg-[#1A1D30] p-4 flex flex-wrap items-center justify-between gap-3"
@@ -446,6 +474,61 @@ export function DashboardSubViews({
       APPROVED: 0,
     };
 
+    const funnelItems = isClient
+      ? [
+          {
+            label: 'Total Idea Sessions',
+            count: clientData?.stats.totalIdeas ?? 0,
+            color: '#7367F0',
+          },
+          {
+            label: 'Approved Project Briefs',
+            count: clientData?.stats.approvedIdeas ?? 0,
+            color: '#00CFE8',
+          },
+          {
+            label: 'Shortlisted / Invited Freelancers',
+            count:
+              (clientData?.stats.shortlistedCount ?? 0) +
+              (clientData?.stats.invitedCount ?? 0) +
+              (clientData?.stats.acceptedCount ?? 0),
+            color: '#FF9F43',
+          },
+          {
+            label: 'Accepted & Active Contracts',
+            count:
+              (clientData?.stats.acceptedCount ?? 0) +
+              (clientData?.stats.activeProjects ?? 0),
+            color: '#28C76F',
+          },
+        ]
+      : [
+          {
+            label: 'AI Matched Briefs',
+            count: freelancerData?.stats.matchedJobs ?? 0,
+            color: '#7367F0',
+          },
+          {
+            label: 'Client Invitations',
+            count:
+              (freelancerData?.overview?.matchStatusCounts.INVITED ?? 0) +
+              (freelancerData?.overview?.matchStatusCounts.ACCEPTED ?? 0),
+            color: '#FF9F43',
+          },
+          {
+            label: 'Accepted Engagements',
+            count: freelancerData?.stats.acceptedProjects ?? 0,
+            color: '#00CFE8',
+          },
+          {
+            label: 'Signed Active Contracts',
+            count: freelancerData?.stats.activeApplications ?? 0,
+            color: '#28C76F',
+          },
+        ];
+
+    const maxFunnel = Math.max(1, ...funnelItems.map((i) => i.count));
+
     return (
       <div className="space-y-5">
         <div className="rounded-2xl border border-[#3B4063] bg-gradient-to-r from-[#23263D] via-[#272B47] to-[#1D243C] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
@@ -463,11 +546,11 @@ export function DashboardSubViews({
         </div>
 
         <div className="grid md:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-2">
+          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-2 shadow-[0_10px_28px_rgba(10,12,26,0.22)]">
             <div className="text-xs text-[#8E93B4]">
               {isClient ? 'Average Idea Clarity Score' : 'Average AI Match Fit'}
             </div>
-            <div className="text-3xl font-bold text-[#4CE4F7]">
+            <div className="text-3xl font-bold tabular-nums text-[#4CE4F7]">
               {isClient
                 ? avgClarity !== null && avgClarity !== undefined
                   ? `${avgClarity}%`
@@ -483,11 +566,11 @@ export function DashboardSubViews({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-2">
+          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-2 shadow-[0_10px_28px_rgba(10,12,26,0.22)]">
             <div className="text-xs text-[#8E93B4]">
               {isClient ? 'Average Talent Match Score' : 'Invitation Acceptance'}
             </div>
-            <div className="text-3xl font-bold text-[#55E392]">
+            <div className="text-3xl font-bold tabular-nums text-[#55E392]">
               {isClient
                 ? avgMatch !== null && avgMatch !== undefined
                   ? `${avgMatch}%`
@@ -501,15 +584,55 @@ export function DashboardSubViews({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-2">
+          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-2 shadow-[0_10px_28px_rgba(10,12,26,0.22)]">
             <div className="text-xs text-[#8E93B4]">Milestone Progress</div>
-            <div className="text-3xl font-bold text-white">
+            <div className="text-3xl font-bold tabular-nums text-white">
               {overview?.totalMilestones ?? 0}
             </div>
             <div className="text-[11px] text-[#9AA0C2]">
               {milestoneCounts.APPROVED} approved · {milestoneCounts.IN_PROGRESS} active ·{' '}
               {milestoneCounts.PENDING} pending
             </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {isClient ? 'Idea-to-Contract Conversion Funnel' : 'Match-to-Contract Funnel'}
+              </h3>
+              <p className="text-[11px] text-[#8E93B4] mt-0.5">
+                Live stage progression across your VerifyLog workspace
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('contracts')}
+              className="text-xs font-semibold text-[#4CE4F7] hover:underline cursor-pointer"
+            >
+              Open Contracts →
+            </button>
+          </div>
+          <div className="space-y-3">
+            {funnelItems.map((item) => {
+              const widthPct =
+                item.count > 0 ? Math.max(8, Math.round((item.count / maxFunnel) * 100)) : 0;
+              return (
+                <div key={item.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#CBD0EC] font-medium">{item.label}</span>
+                    <span className="font-bold tabular-nums text-white">{item.count}</span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-[#181B2C] border border-[#2F3452] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{ width: `${widthPct}%`, backgroundColor: item.color }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -774,13 +897,13 @@ export function DashboardSubViews({
   const guideCards = isClient
     ? [
         {
-          title: '1. AI Idea Explainer (Phase 2)',
+          title: '1. AI Idea Explainer',
           desc: 'Describe your idea in plain English. VerifyLog structures features, market estimates, and verifiable milestones.',
           icon: Lightbulb,
           navTarget: 'idea-explain',
         },
         {
-          title: '2. AI Freelancer Matching (Phase 3)',
+          title: '2. AI Freelancer Matching',
           desc: 'Rank verified talent by skill fit, hourly rate fit, and availability, then shortlist or invite.',
           icon: Users,
           navTarget: 'projects',
@@ -792,7 +915,7 @@ export function DashboardSubViews({
           navTarget: 'communication',
         },
         {
-          title: '4. AI Contracts & Dual E-Sign (Phase 4)',
+          title: '4. AI Contracts & Dual E-Sign',
           desc: 'Auto-generate milestone-backed agreements from your brief and chat, refine with AI, and sign.',
           icon: FileSignature,
           navTarget: 'contracts',
@@ -841,7 +964,7 @@ export function DashboardSubViews({
               {section === 'help' ? 'VerifyLog Help & Workflow Guide' : 'VerifyLog Playbooks & Resources'}
             </h2>
             <p className="text-xs text-[#B6BBD6] mt-0.5">
-              End-to-end verified delivery workflow active across Phases 1–4.
+              End-to-end verified delivery workflow from idea scoping to signed agreements.
             </p>
           </div>
         </div>

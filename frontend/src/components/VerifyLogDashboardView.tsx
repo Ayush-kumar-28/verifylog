@@ -289,7 +289,7 @@ export function VerifyLogDashboardView({
               <div className="text-[11px] uppercase tracking-wider text-[#8E93B4]">
                 {primaryValueLabel}
               </div>
-              <div className="text-[28px] font-bold bg-gradient-to-r from-[#8B80FF] via-[#7367F0] to-[#00CFE8] bg-clip-text text-transparent leading-tight">
+              <div className="text-[28px] font-bold tabular-nums bg-gradient-to-r from-[#8B80FF] via-[#7367F0] to-[#00CFE8] bg-clip-text text-transparent leading-tight">
                 {primaryValue}
               </div>
               {secondaryValueNote && (
@@ -400,7 +400,7 @@ export function VerifyLogDashboardView({
                   >
                     <QuickStatIcon tone={stat.tone} />
                   </span>
-                  <span className="text-[20px] font-bold text-white tracking-tight">
+                  <span className="text-[20px] font-bold tabular-nums text-white tracking-tight">
                     {stat.value}
                   </span>
                 </div>
@@ -417,7 +417,7 @@ export function VerifyLogDashboardView({
             key={stage.step}
             type="button"
             onClick={() => onNavigate(stage.navTarget)}
-            className={`group text-left rounded-2xl border bg-gradient-to-br p-4 transition-all shadow-[0_8px_22px_rgba(10,12,26,0.22)] cursor-pointer ${STAGE_BADGE[stage.tone]}`}
+            className={`group text-left rounded-2xl border bg-gradient-to-br p-4 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_8px_22px_rgba(10,12,26,0.22),inset_0_1px_0_rgba(255,255,255,0.06)] cursor-pointer ${STAGE_BADGE[stage.tone]}`}
           >
             <div className="flex items-center justify-between gap-2">
               <span
@@ -628,7 +628,7 @@ export function VerifyLogDashboardView({
 
           <div className="md:col-span-4 border-t md:border-t-0 md:border-l border-[#353A5B] p-5 sm:p-6 flex flex-col items-center justify-between text-center bg-[#1F2238]/60">
             <span className="rounded-full border border-[#474D70] bg-[#2B2F4A] px-3 py-1 text-[11px] font-semibold text-[#D3CEFF]">
-              Phase 4 Active
+              Contract Pipeline
             </span>
 
             <div className="my-4 space-y-1">
@@ -823,7 +823,7 @@ export function VerifyLogDashboardView({
                             {row.estimatedTimeline} · {row.milestoneCount}ms
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-right font-bold text-white">
+                        <td className="py-3.5 px-4 text-right font-bold tabular-nums text-white">
                           {row.currency} {row.totalAmount.toLocaleString('en-US')}
                         </td>
                         <td className="py-3.5 pl-4 text-right">

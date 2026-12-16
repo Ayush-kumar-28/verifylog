@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { LogOut, Save, Upload } from 'lucide-react';
+import { Check, LogOut, Save, ShieldCheck, Upload } from 'lucide-react';
 import { FreelancerAvatar } from '../components/FreelancerAvatar';
 import { FreelancerCover } from '../components/FreelancerCover';
 import { useAuth } from '../context/AuthContext';
@@ -170,30 +170,65 @@ export function ProfileSetupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 py-10 px-6">
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-wider text-indigo-400 font-semibold">
-              Step 3 of Onboarding — {isClient ? 'Client Profile' : 'Freelancer Profile'}
-            </p>
-            <h1 className="text-2xl font-bold text-white mt-1">
-              Complete your {isClient ? 'Client' : 'Freelancer'} Profile
-            </h1>
+    <div className="relative min-h-screen bg-[#0C0D12] text-white py-8 px-5 sm:px-8 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-[680px] rounded-full opacity-45 blur-3xl"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(115,103,240,0.3) 0%, rgba(0,207,232,0.12) 55%, transparent 100%)',
+        }}
+      />
+
+      <div className="relative z-10 max-w-3xl mx-auto space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#7367F0] via-[#5E72E4] to-[#00CFE8] flex items-center justify-center shadow-[0_6px_20px_rgba(115,103,240,0.45)]">
+              <ShieldCheck className="w-4 h-4 text-white" />
+            </div>
+            <span className="text-sm font-bold tracking-wide text-white">VerifyLog</span>
           </div>
+
           <button
             type="button"
             onClick={logout}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] px-3.5 py-2 text-xs font-medium text-[#A6ABD0] hover:text-white transition cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-3.5 h-3.5" />
             Sign out
           </button>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#28C76F]/15 border border-[#28C76F]/35 px-3 py-1 font-semibold text-[#55E392]">
+            <Check className="w-3 h-3" />
+            1. Account
+          </span>
+          <span className="h-px w-4 bg-white/15" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#28C76F]/15 border border-[#28C76F]/35 px-3 py-1 font-semibold text-[#55E392]">
+            <Check className="w-3 h-3" />
+            2. {isClient ? 'Client' : 'Freelancer'} Role
+          </span>
+          <span className="h-px w-4 bg-white/15" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7367F0]/20 border border-[#7367F0]/50 px-3 py-1 font-semibold text-[#D3CEFF]">
+            3. Profile Setup
+          </span>
+        </div>
+
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Complete your {isClient ? 'Client' : 'Freelancer'} Profile
+          </h1>
+          <p className="text-xs sm:text-sm text-[#9AA0C2] mt-1">
+            {isClient
+              ? 'This context powers AI Idea Scoping and helps matched freelancers understand your organization.'
+              : 'Your verified skills, rates, and availability power AI Freelancer Matching.'}
+          </p>
+        </div>
+
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4"
+          className="rounded-2xl border border-white/10 bg-[#171A28]/95 p-6 sm:p-7 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
         >
           {isClient ? (
             <>
@@ -565,7 +600,7 @@ export function ProfileSetupPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-6 py-2.5 text-sm font-semibold text-white"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7367F0] to-[#5E72E4] hover:brightness-110 disabled:opacity-50 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(115,103,240,0.35)] transition cursor-pointer"
             >
               <Save className="w-4 h-4" />
               {saving ? 'Saving Profile...' : 'Save & Enter Dashboard'}

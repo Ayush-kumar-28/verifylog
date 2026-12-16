@@ -496,7 +496,7 @@ export function IdeaExplainerWorkspace({
                 AI Idea Explainer
               </h2>
               <span className="rounded-full bg-[#7367F0]/25 border border-[#7367F0]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#D3CEFF]">
-                Phase 2
+                AI Scoping
               </span>
               {activeStatusBadge && (
                 <span

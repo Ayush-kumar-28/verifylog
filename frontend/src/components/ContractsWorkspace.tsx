@@ -477,7 +477,7 @@ export function ContractsWorkspace({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-white">AI Contracts Studio</h2>
               <span className="rounded-full bg-[#7367F0]/20 border border-[#7367F0]/45 px-2.5 py-0.5 text-[10px] font-semibold text-[#D3CEFF]">
-                Phase 4 · AI Contract Agent
+                AI Contract Agent
               </span>
             </div>
             <p className="text-xs text-[#B6BBD6] mt-0.5">
@@ -699,6 +699,50 @@ export function ContractsWorkspace({
                   </div>
                 </div>
 
+                {/* Contract Lifecycle Stepper */}
+                <div className="grid grid-cols-4 gap-1.5 text-[10px]">
+                  {[
+                    {
+                      label: '1. AI Draft',
+                      done: true,
+                    },
+                    {
+                      label: '2. Sent',
+                      done:
+                        Boolean(activeContract.sentAt) ||
+                        activeContract.status !== 'DRAFT',
+                    },
+                    {
+                      label: '3. Dual E-Sign',
+                      done:
+                        Boolean(activeContract.clientSignedAt) &&
+                        Boolean(activeContract.freelancerSignedAt),
+                      partial:
+                        Boolean(activeContract.clientSignedAt) ||
+                        Boolean(activeContract.freelancerSignedAt),
+                    },
+                    {
+                      label: '4. Active',
+                      done:
+                        activeContract.status === 'SIGNED_ACTIVE' ||
+                        activeContract.status === 'COMPLETED',
+                    },
+                  ].map((step) => (
+                    <div
+                      key={step.label}
+                      className={`rounded-lg border px-2 py-1 text-center font-semibold transition ${
+                        step.done
+                          ? 'border-[#28C76F]/45 bg-[#28C76F]/15 text-[#55E392]'
+                          : step.partial
+                            ? 'border-[#00CFE8]/45 bg-[#00CFE8]/15 text-[#4CE4F7]'
+                            : 'border-[#323652] bg-[#181B2C] text-[#8E93B4]'
+                      }`}
+                    >
+                      {step.label}
+                    </div>
+                  ))}
+                </div>
+
                 {/* Parties & Signatures */}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-2.5">
@@ -837,7 +881,7 @@ export function ContractsWorkspace({
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-2.5">
                         <div className="text-[10px] text-[#8E93B4]">Total Contract</div>
-                        <div className="text-sm font-bold text-[#55E392] mt-0.5">
+                        <div className="text-sm font-bold tabular-nums text-[#55E392] mt-0.5">
                           {formatCurrency(activeContract.totalAmount, activeContract.currency)}
                         </div>
                       </div>
@@ -878,7 +922,7 @@ export function ContractsWorkspace({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="font-bold text-white">{m.title}</div>
-                            <span className="rounded-md bg-[#28C76F]/15 border border-[#28C76F]/35 px-2 py-0.5 text-[11px] font-bold text-[#55E392] shrink-0">
+                            <span className="rounded-md bg-[#28C76F]/15 border border-[#28C76F]/35 px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#55E392] shrink-0">
                               {formatCurrency(m.amount, activeContract.currency)}
                             </span>
                           </div>

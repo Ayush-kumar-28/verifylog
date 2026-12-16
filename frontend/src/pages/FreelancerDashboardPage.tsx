@@ -33,11 +33,11 @@ import type { FreelancerMatchedJob } from '../types/matching';
 
 const FREELANCER_BASE_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, section: 'primary' },
-  { id: 'jobs', label: 'Matched Jobs', icon: Briefcase, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
-  { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
+  { id: 'jobs', label: 'Matched Jobs', icon: Briefcase, section: 'workspace', hasChevron: true, phaseBadge: 'AI Matching' },
+  { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Invitations' },
   { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
-  { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
-  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Phase 4' },
+  { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'AI Contracts' },
+  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Tracker' },
   { id: 'financials', label: 'Earnings', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Ledger' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Insights' },
   { id: 'profile', label: 'My Profile', icon: UserCircle, section: 'reports', hasChevron: true },
@@ -319,7 +319,7 @@ export function FreelancerDashboardPage() {
           onSecondaryCtaClick={() => handleSelectNav('contracts')}
           workflowStages={[
             {
-              step: 'Phase 1 · Identity',
+              step: 'Step 1 · Identity',
               title: 'Verified Profile',
               metric: `$${data?.profile?.hourlyRateMin ?? 0}–$${data?.profile?.hourlyRateMax ?? 0}/hr`,
               subtitle: `${data?.profile?.skills?.length ?? 0} skills · ${data?.profile?.weeklyHours ?? 0} hrs/wk`,
@@ -327,7 +327,7 @@ export function FreelancerDashboardPage() {
               navTarget: 'profile',
             },
             {
-              step: 'Phase 3 · Matching',
+              step: 'Step 2 · Matching',
               title: 'Matched Jobs',
               metric: `${stats?.matchedJobs ?? 0} Matches`,
               subtitle: `${pendingInvitesCount} pending invites · ${stats?.acceptedProjects ?? 0} accepted`,
@@ -335,7 +335,7 @@ export function FreelancerDashboardPage() {
               navTarget: 'jobs',
             },
             {
-              step: 'Live WebSocket',
+              step: 'Step 3 · Live Chat',
               title: 'Client Chat',
               metric: `${chatUnreadCount} Unread`,
               subtitle: `${stats?.acceptedProjects ?? 0} active project conversations`,
@@ -343,7 +343,7 @@ export function FreelancerDashboardPage() {
               navTarget: 'communication',
             },
             {
-              step: 'Phase 4 · Agreements',
+              step: 'Step 4 · Agreements',
               title: 'AI Contracts',
               metric: `${stats?.activeApplications ?? 0} Signed Active`,
               subtitle: `${contractsAwaitingReview} awaiting review · ${stats?.activeMilestones ?? 0} milestones`,
@@ -396,7 +396,7 @@ export function FreelancerDashboardPage() {
           readinessCard={{
             title: 'Milestone Readiness',
             subtitle: 'Active Contract Phases',
-            percentage: totalMilestones > 0 ? readinessPct : (stats?.activeApplications ?? 0) > 0 ? 100 : 0,
+            percentage: totalMilestones > 0 ? readinessPct : 0,
             caption: `${totalMilestones} contract milestone${totalMilestones === 1 ? '' : 's'}`,
             footerText:
               totalMilestones > 0
@@ -509,7 +509,7 @@ export function FreelancerDashboardPage() {
                 {activeNav === 'jobs' ? 'Matched Jobs' : 'Projects & Invitations'}
               </h2>
               <p className="text-xs text-[#8E93B4] mt-1">
-                VerifyLog Freelancer Workspace · Phase 3 AI Matching
+                VerifyLog Freelancer Workspace · AI Matching
               </p>
             </div>
             <button

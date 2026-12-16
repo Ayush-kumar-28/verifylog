@@ -338,11 +338,11 @@ export function FindFreelancersWorkspace({
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-[#7367F0]/15 border border-[#7367F0]/40 px-3 py-1 text-[11px] font-semibold text-[#D3CEFF]">
               <Sparkles className="w-3.5 h-3.5 text-[#7367F0]" />
-              Phase 3 · AI Freelancer Matching & Directory
+              AI Freelancer Matching &amp; Directory
             </div>
             <h2 className="text-xl font-bold text-white mt-2">Find Freelancers</h2>
             <p className="text-xs text-[#A2A6C3] mt-1 max-w-2xl">
-              Browse all verified freelancer profiles across VerifyLog, or select an approved project brief to run the Phase 3 AI Matching Agent.
+              Browse all verified freelancer profiles across VerifyLog, or select an approved project brief to run the AI Matching Agent.
             </p>
           </div>
 
@@ -531,7 +531,7 @@ export function FindFreelancersWorkspace({
               </h3>
               <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
                 {sessions.length > 0
-                  ? 'Pick one of your approved briefs from the selector above to let the Phase 3 AI Agent rank matching freelancers, or browse all freelancers directly.'
+                  ? 'Pick one of your approved briefs from the selector above to let the AI Matching Agent rank matching freelancers, or browse all freelancers directly.'
                   : 'Approve a project brief in Idea Explain first, then come here to see AI-matched freelancers. You can still browse every freelancer profile right now.'}
               </p>
             </div>

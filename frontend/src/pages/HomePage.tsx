@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Award,
@@ -8,6 +8,7 @@ import {
   Cpu,
   FileCheck2,
   Lock,
+  Menu,
   Palette,
   PenTool,
   Search,
@@ -16,6 +17,7 @@ import {
   TrendingUp,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 
 interface HomePageProps {
@@ -100,7 +102,31 @@ export function HomePage({ onNavigateAuth }: HomePageProps) {
   const [searchScope, setSearchScope] = useState<'Jobs' | 'Talent' | 'Projects'>('Jobs');
   const [showScopeMenu, setShowScopeMenu] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchBanner, setSearchBanner] = useState<string | null>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setShowCategories(false);
+        setShowScopeMenu(false);
+      }
+    }
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setShowCategories(false);
+        setShowScopeMenu(false);
+        setMobileNavOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   function scrollToSection(id: string) {
     setShowCategories(false);
@@ -125,7 +151,10 @@ export function HomePage({ onNavigateAuth }: HomePageProps) {
   return (
     <div className="min-h-screen w-full bg-white text-slate-900 overflow-x-hidden">
       {/* Full-Width Sticky Website Header */}
-      <header className="sticky top-0 z-40 w-full bg-white/85 backdrop-blur-md border-b border-slate-100">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-md border-b border-slate-100"
+      >
         <div className="mx-auto max-w-7xl px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           {/* Left: Brand + Nav Links */}
           <div className="flex items-center gap-7 lg:gap-9">
@@ -269,8 +298,60 @@ export function HomePage({ onNavigateAuth }: HomePageProps) {
             >
               Sign Up
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-label="Toggle mobile navigation"
+              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+        {mobileNavOpen && (
+          <div className="lg:hidden border-t border-slate-100 bg-white px-4 py-3 space-y-2 text-sm font-medium text-slate-700">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                scrollToSection('categories');
+              }}
+              className="block w-full text-left rounded-lg px-3 py-2 hover:bg-indigo-50 hover:text-[#4B3DF5]"
+            >
+              Categories
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                onNavigateAuth('register');
+              }}
+              className="block w-full text-left rounded-lg px-3 py-2 hover:bg-indigo-50 hover:text-[#4B3DF5]"
+            >
+              Find Candidates &amp; Browse Jobs
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                scrollToSection('how-it-works');
+              }}
+              className="block w-full text-left rounded-lg px-3 py-2 hover:bg-indigo-50 hover:text-[#4B3DF5]"
+            >
+              How It Works
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                scrollToSection('pricing');
+              }}
+              className="block w-full text-left rounded-lg px-3 py-2 hover:bg-indigo-50 hover:text-[#4B3DF5]"
+            >
+              Pricing
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Full-Width Hero Section */}
