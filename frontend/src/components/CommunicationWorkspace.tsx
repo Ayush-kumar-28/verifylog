@@ -160,9 +160,10 @@ export function CommunicationWorkspace({
   }, [loadConversations]);
 
   useEffect(() => {
+    if (loadingConversations) return;
     const total = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
     onUnreadCountChange?.(total);
-  }, [conversations, onUnreadCountChange]);
+  }, [conversations, loadingConversations, onUnreadCountChange]);
 
   useEffect(() => {
     if (!selectedConversationId) {
@@ -211,6 +212,9 @@ export function CommunicationWorkspace({
     const handle = createChatWebSocket({
       onStatusChange: (connected) => {
         setWsConnected(connected);
+        if (!connected) {
+          setSending(false);
+        }
       },
       onEvent: (event) => {
         if (event.type === 'message_created') {
@@ -308,7 +312,7 @@ export function CommunicationWorkspace({
           return;
         }
 
-        if (event.type === 'invitation_updated') {
+        if (event.type === 'invitation_updated' || event.type === 'contract_updated') {
           void loadConversations();
           return;
         }

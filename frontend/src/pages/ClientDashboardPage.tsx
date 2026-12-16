@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Clock,
@@ -16,13 +16,11 @@ import {
 import { ClientProjectsWorkspace } from '../components/ClientProjectsWorkspace';
 import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
 import { ContractsWorkspace } from '../components/ContractsWorkspace';
-import { DashboardShell, type NavItem } from '../components/DashboardShell';
+import { DashboardShell, type DashboardNotification, type NavItem } from '../components/DashboardShell';
+import { DashboardSubViews } from '../components/DashboardSubViews';
 import { FindFreelancersWorkspace } from '../components/FindFreelancersWorkspace';
 import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
-import {
-  VerifyLogDashboardView,
-  type ProjectRow,
-} from '../components/VerifyLogDashboardView';
+import { VerifyLogDashboardView } from '../components/VerifyLogDashboardView';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { createChatWebSocket } from '../lib/chatSocket';
@@ -35,35 +33,12 @@ const CLIENT_BASE_NAV: NavItem[] = [
   { id: 'projects', label: 'Find Freelancers', icon: Users, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 3' },
   { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
   { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'Phase 4' },
-  { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Phase 6' },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Phase 5' },
-  { id: 'timeline', label: 'Timeline', icon: Clock, section: 'reports', badge: 2, badgeTone: 'red', hasChevron: true, phaseBadge: 'Phase 4' },
+  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Phase 4' },
+  { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Ledger' },
+  { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Insights' },
   { id: 'resources', label: 'Resources', icon: Wrench, section: 'reports', hasChevron: true },
   { id: 'settings', label: 'Settings', icon: Settings, section: 'misc' },
   { id: 'help', label: 'Help & Support', icon: HelpCircle, section: 'misc' },
-];
-
-const CLIENT_PROJECT_ROWS: ProjectRow[] = [
-  {
-    id: '#VL-4323',
-    counterparty: 'Wade Warren',
-    initials: 'WW',
-    avatarGradient: 'from-indigo-400 to-violet-600',
-    status: 'VERIFIED',
-    submissionDate: '18-12-2026',
-    orderedOn: '06-12-2026',
-    amount: '$ 2,561',
-  },
-  {
-    id: '#VL-4324',
-    counterparty: 'Jane Cooper',
-    initials: 'JC',
-    avatarGradient: 'from-cyan-400 to-blue-600',
-    status: 'IN PROGRESS',
-    submissionDate: '21-12-2026',
-    orderedOn: '08-12-2026',
-    amount: '$ 1,385',
-  },
 ];
 
 export function ClientDashboardPage() {
@@ -79,12 +54,17 @@ export function ClientDashboardPage() {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<ClientDashboardData | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function handleSelectNav(navId: string) {
     if (navId === 'projects') {
       setSelectedMatchSessionId(null);
       setFindFreelancersMode('all-freelancers');
+    }
+    if (navId === 'contracts') {
+      setSelectedContractMatchId(null);
+      setSelectedContractId(null);
     }
     setActiveNav(navId);
   }
@@ -112,6 +92,7 @@ export function ClientDashboardPage() {
     apiRequest<ClientDashboardData>('/dashboard/client')
       .then((res) => {
         setData(res);
+        setLastUpdatedAt(new Date());
         setError(null);
       })
       .catch((err: Error) => setError(err.message));
@@ -138,7 +119,7 @@ export function ClientDashboardPage() {
           event.type === 'contract_updated'
         ) {
           refreshUnreadCount();
-          if (event.type === 'contract_updated') {
+          if (event.type === 'contract_updated' || event.type === 'invitation_updated') {
             loadDashboard();
           }
         }
@@ -149,36 +130,105 @@ export function ClientDashboardPage() {
     };
   }, [refreshUnreadCount, loadDashboard]);
 
-  const navItems = CLIENT_BASE_NAV.map((item) =>
-    item.id === 'communication'
-      ? {
-          ...item,
-          badge: chatUnreadCount > 0 ? chatUnreadCount : undefined,
-          badgeTone: 'purple' as const,
-        }
-      : item,
-  );
+  const overview = data?.overview;
+  const stats = data?.stats;
+  const actionRequiredContracts =
+    (overview?.contractStatusCounts.CHANGES_REQUESTED ?? 0) +
+    (overview?.contractStatusCounts.SENT_FOR_REVIEW ?? 0);
 
-  const currentItem = navItems.find((i) => i.id === activeNav);
+  const navItems = CLIENT_BASE_NAV.map((item) => {
+    if (item.id === 'communication') {
+      return {
+        ...item,
+        badge: chatUnreadCount > 0 ? chatUnreadCount : undefined,
+        badgeTone: 'purple' as const,
+      };
+    }
+    if (item.id === 'contracts' && actionRequiredContracts > 0) {
+      return {
+        ...item,
+        badge: actionRequiredContracts,
+        badgeTone: 'red' as const,
+      };
+    }
+    return item;
+  });
+
+  const notifications = useMemo<DashboardNotification[]>(() => {
+    const list: DashboardNotification[] = [];
+    if (chatUnreadCount > 0) {
+      list.push({
+        id: 'unread-chat',
+        title: `${chatUnreadCount} unread project message${chatUnreadCount === 1 ? '' : 's'}`,
+        description: 'Open real-time WebSocket chat to reply to accepted freelancers.',
+        tone: 'teal',
+        navTarget: 'communication',
+      });
+    }
+    if ((overview?.contractStatusCounts.CHANGES_REQUESTED ?? 0) > 0) {
+      list.push({
+        id: 'changes-req',
+        title: `${overview?.contractStatusCounts.CHANGES_REQUESTED} contract change request`,
+        description: 'A freelancer requested revisions before signing.',
+        tone: 'amber',
+        navTarget: 'contracts',
+      });
+    }
+    if ((stats?.acceptedCount ?? 0) > 0 && (stats?.activeProjects ?? 0) === 0 && (stats?.pendingAgreements ?? 0) === 0) {
+      list.push({
+        id: 'draft-contract',
+        title: `${stats?.acceptedCount} accepted match ready for contract`,
+        description: 'Generate an AI milestone contract in the Contracts Studio.',
+        tone: 'purple',
+        navTarget: 'contracts',
+      });
+    }
+    if ((overview?.ideaStatusCounts.BRIEF_READY ?? 0) > 0) {
+      list.push({
+        id: 'brief-ready',
+        title: `${overview?.ideaStatusCounts.BRIEF_READY} project brief ready to approve`,
+        description: 'Review and approve your AI blueprint to unlock freelancer matching.',
+        tone: 'green',
+        navTarget: 'idea-explain',
+      });
+    }
+    return list;
+  }, [chatUnreadCount, overview, stats]);
 
   const profileSummary = data?.profile
     ? [
         { label: 'Client Type', value: data.profile.clientType },
         { label: 'Company', value: data.profile.companyName || 'Independent' },
+        { label: 'Industry', value: data.profile.industry || 'Not specified' },
         { label: 'Country', value: data.profile.country ?? 'Not specified' },
         { label: 'Budget Range', value: data.profile.preferredBudgetRange || 'Not specified' },
       ]
     : [{ label: 'Status', value: 'Loading profile...' }];
 
+  const committedValue = overview?.committedContractValue ?? 0;
+  const pipelineValue = overview?.pipelineContractValue ?? 0;
+  const totalMilestones = overview?.totalMilestones ?? 0;
+  const activeOrDoneMilestones =
+    (overview?.milestoneStatusCounts.IN_PROGRESS ?? 0) +
+    (overview?.milestoneStatusCounts.SUBMITTED ?? 0) +
+    (overview?.milestoneStatusCounts.APPROVED ?? 0);
+  const readinessPct =
+    totalMilestones > 0
+      ? Math.round((activeOrDoneMilestones / totalMilestones) * 100)
+      : (stats?.approvedIdeas ?? 0) > 0
+        ? 45
+        : 0;
+
   return (
     <DashboardShell
       roleLabel="Client"
-      workspaceSectionLabel="Tools"
+      workspaceSectionLabel="AI & Delivery Tools"
       navItems={navItems}
       activeNav={activeNav}
       onSelectNav={handleSelectNav}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
+      notifications={notifications}
     >
       {error && (
         <div className="mb-4 rounded-xl border border-[#EA5455]/40 bg-[#EA5455]/10 px-4 py-3 text-xs text-[#FCA5A5]">
@@ -190,22 +240,165 @@ export function ClientDashboardPage() {
         <VerifyLogDashboardView
           userName={user?.fullName || 'Client'}
           role="CLIENT"
-          monthlyLabel="Your monthly verified spend"
-          monthlyValue="$48.9k"
-          ctaLabel="Find Freelancers"
-          onCtaClick={() => handleSelectNav('projects')}
-          quickStats={[
-            { label: 'Total Freelancers', value: data?.stats.totalFreelancers ?? 0, tone: 'purple' },
-            { label: 'Active Projects', value: data?.stats.activeProjects ?? 0, tone: 'teal' },
-            { label: 'Pending Agreements', value: data?.stats.pendingAgreements ?? 0, tone: 'red' },
-            { label: 'Retention Rate', value: '85%', tone: 'green' },
+          heroSubtitle="Scope ideas with AI, match verified freelancers, collaborate over live chat, and sign milestone contracts."
+          primaryValueLabel="Committed Active Contracts"
+          primaryValue={`$${committedValue.toLocaleString('en-US')}`}
+          secondaryValueNote={
+            pipelineValue > 0
+              ? `+$${pipelineValue.toLocaleString('en-US')} in review / draft pipeline`
+              : `${stats?.approvedIdeas ?? 0} approved project brief${(stats?.approvedIdeas ?? 0) === 1 ? '' : 's'}`
+          }
+          ctaLabel="New AI Idea"
+          onCtaClick={() => handleSelectNav('idea-explain')}
+          secondaryCtaLabel="Find Freelancers"
+          onSecondaryCtaClick={() => handleSelectNav('projects')}
+          workflowStages={[
+            {
+              step: 'Phase 2 · Scope',
+              title: 'Idea Explain',
+              metric: `${stats?.totalIdeas ?? 0} Sessions`,
+              subtitle: `${stats?.approvedIdeas ?? 0} approved · Avg clarity ${overview?.averageClarityScore ?? 0}%`,
+              tone: 'purple',
+              navTarget: 'idea-explain',
+            },
+            {
+              step: 'Phase 3 · Talent',
+              title: 'AI Matching',
+              metric: `${stats?.shortlistedCount ?? 0} Shortlisted`,
+              subtitle: `${stats?.invitedCount ?? 0} invited · ${stats?.acceptedCount ?? 0} accepted`,
+              tone: 'teal',
+              navTarget: 'client-projects',
+            },
+            {
+              step: 'Live WebSocket',
+              title: 'Project Chat',
+              metric: `${chatUnreadCount} Unread`,
+              subtitle: `${stats?.acceptedCount ?? 0} unlocked client-freelancer rooms`,
+              tone: 'green',
+              navTarget: 'communication',
+            },
+            {
+              step: 'Phase 4 · Agreements',
+              title: 'AI Contracts',
+              metric: `${stats?.activeProjects ?? 0} Signed Active`,
+              subtitle: `${stats?.pendingAgreements ?? 0} in draft or review · ${totalMilestones} milestones`,
+              tone: 'amber',
+              navTarget: 'contracts',
+            },
           ]}
+          quickStats={[
+            { label: 'Verified Talent Pool', value: stats?.totalFreelancers ?? 0, tone: 'purple', navTarget: 'projects' },
+            { label: 'Approved Briefs', value: stats?.approvedIdeas ?? 0, tone: 'teal', navTarget: 'client-projects' },
+            { label: 'Pending Agreements', value: stats?.pendingAgreements ?? 0, tone: 'red', navTarget: 'contracts' },
+            { label: 'Signed Contracts', value: stats?.activeProjects ?? 0, tone: 'green', navTarget: 'contracts' },
+          ]}
+          pipelineCard={{
+            title: 'Project & Idea Pipeline',
+            totalLabel: 'Total',
+            segments: [
+              {
+                label: 'In Discovery',
+                count: overview?.ideaStatusCounts.IN_DISCOVERY ?? 0,
+                color: '#00CFE8',
+                textClass: 'text-[#4CE4F7]',
+                navTarget: 'idea-explain',
+              },
+              {
+                label: 'Brief Ready',
+                count: overview?.ideaStatusCounts.BRIEF_READY ?? 0,
+                color: '#FF9F43',
+                textClass: 'text-[#FFB976]',
+                navTarget: 'idea-explain',
+              },
+              {
+                label: 'Approved',
+                count: overview?.ideaStatusCounts.APPROVED ?? 0,
+                color: '#7367F0',
+                textClass: 'text-[#B8B2FF]',
+                navTarget: 'client-projects',
+              },
+              {
+                label: 'Signed Contracts',
+                count: overview?.contractStatusCounts.SIGNED_ACTIVE ?? 0,
+                color: '#28C76F',
+                textClass: 'text-[#55E392]',
+                navTarget: 'contracts',
+              },
+            ],
+          }}
+          readinessCard={{
+            title: 'Milestone Execution',
+            subtitle: 'Contract Deliverables',
+            percentage: totalMilestones > 0 ? readinessPct : (stats?.approvedIdeas ?? 0) > 0 ? 100 : 0,
+            caption: `${totalMilestones} scoped milestone${totalMilestones === 1 ? '' : 's'}`,
+            footerText:
+              totalMilestones > 0
+                ? `${overview?.milestoneStatusCounts.PENDING ?? 0} pending · ${overview?.milestoneStatusCounts.APPROVED ?? 0} approved`
+                : 'Draft a contract to split payouts into milestones',
+          }}
+          volumeStatCard={{
+            title: 'AI Fit & Clarity',
+            subtitle: 'Avg Brief Clarity',
+            value:
+              overview?.averageClarityScore !== null && overview?.averageClarityScore !== undefined
+                ? `${overview.averageClarityScore}%`
+                : '—',
+            deltaLabel:
+              overview?.averageMatchScore !== null && overview?.averageMatchScore !== undefined
+                ? `${overview.averageMatchScore}% match`
+                : 'Ready',
+            bars: [
+              Math.max(25, (overview?.ideaStatusCounts.IN_DISCOVERY ?? 0) * 25),
+              Math.max(30, (overview?.ideaStatusCounts.APPROVED ?? 0) * 30),
+              Math.max(25, (stats?.shortlistedCount ?? 0) * 25),
+              Math.max(30, (stats?.acceptedCount ?? 0) * 35),
+              Math.max(35, overview?.averageClarityScore ?? 40),
+              Math.max(35, overview?.averageMatchScore ?? 45),
+            ],
+          }}
+          valueBreakdownCard={{
+            title: 'Contract Value Pipeline',
+            headlineValue: `$${(committedValue + pipelineValue).toLocaleString('en-US')}`,
+            subtitle: 'Total Scoped Agreement Value',
+            footerLabel: 'Escrow Readiness',
+            footerHighlight:
+              (stats?.activeProjects ?? 0) > 0
+                ? `${stats?.activeProjects} Dual-Signed Active Agreement${(stats?.activeProjects ?? 0) === 1 ? '' : 's'}`
+                : 'Awaiting dual e-signature',
+            bars: [
+              {
+                label: 'Signed & Active Contracts',
+                amount: overview?.contractValueByStatus.SIGNED_ACTIVE ?? 0,
+                color: '#28C76F',
+              },
+              {
+                label: 'Sent for Freelancer Review',
+                amount: overview?.contractValueByStatus.SENT_FOR_REVIEW ?? 0,
+                color: '#00CFE8',
+              },
+              {
+                label: 'Changes Requested',
+                amount: overview?.contractValueByStatus.CHANGES_REQUESTED ?? 0,
+                color: '#FF9F43',
+              },
+              {
+                label: 'AI Drafts (Unsent)',
+                amount: overview?.contractValueByStatus.DRAFT ?? 0,
+                color: '#7367F0',
+              },
+            ],
+          }}
+          contractRows={overview?.contractRows ?? []}
+          recentIdeas={overview?.recentIdeas ?? []}
           counterpartyHeader="Freelancer"
-          projects={CLIENT_PROJECT_ROWS}
           recentActivity={data?.recentActivity ?? []}
           profileSummary={profileSummary}
           searchQuery={searchQuery}
+          lastUpdatedAt={lastUpdatedAt}
           onRefresh={loadDashboard}
+          onNavigate={handleSelectNav}
+          onOpenContract={(contractId) => handleOpenContracts(null, contractId)}
+          onOpenChat={handleOpenChat}
         />
       ) : activeNav === 'idea-explain' ? (
         <IdeaExplainerWorkspace
@@ -246,28 +439,15 @@ export function ClientDashboardPage() {
           onContractsChanged={loadDashboard}
         />
       ) : (
-        <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-white">{currentItem?.label}</h2>
-              <p className="text-xs text-[#8E93B4] mt-1">
-                VerifyLog Client Workspace · {currentItem?.phaseBadge ?? 'Active Module'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveNav('dashboard')}
-              className="rounded-lg bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
-            >
-              Back to Dashboard
-            </button>
-          </div>
-          <p className="text-xs text-[#A2A6C3] leading-relaxed max-w-xl">
-            {currentItem?.phaseBadge
-              ? `This module is scheduled in ${currentItem.phaseBadge} of the VerifyLog roadmap. Phase 1 authentication, client profile enforcement, and live audit logging are active.`
-              : 'Manage your VerifyLog workspace configuration and verified project settings.'}
-          </p>
-        </div>
+        <DashboardSubViews
+          section={activeNav}
+          role="CLIENT"
+          clientData={data}
+          searchQuery={searchQuery}
+          onNavigate={handleSelectNav}
+          onOpenContract={(contractId) => handleOpenContracts(null, contractId)}
+          onProfileUpdated={loadDashboard}
+        />
       )}
     </DashboardShell>
   );

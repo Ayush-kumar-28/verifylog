@@ -174,7 +174,7 @@ function toStringList(value, fallback = []) {
 }
 
 function normalizeCustomClauses(value, fallback = []) {
-  if (!Array.isArray(value)) return fallback;
+  if (!Array.isArray(value)) return Array.isArray(fallback) ? fallback : [];
   const out = [];
   for (const item of value) {
     if (
@@ -274,13 +274,31 @@ export function rebalanceMilestones(rawMilestones, totalAmount) {
           running += scaled;
         }
       }
-      const postSum = normalized.reduce((sum, m) => sum + m.amount, 0);
-      if (postSum !== safeTotal && normalized.length > 0) {
-        const diff = safeTotal - postSum;
-        normalized[normalized.length - 1].amount = Math.max(
-          1,
-          normalized[normalized.length - 1].amount + diff,
-        );
+      let postSum = normalized.reduce((sum, m) => sum + m.amount, 0);
+      if (postSum < safeTotal && normalized.length > 0) {
+        normalized[normalized.length - 1].amount += safeTotal - postSum;
+      } else if (postSum > safeTotal) {
+        let excess = postSum - safeTotal;
+        // Trim excess from the largest milestones while keeping every milestone >= 1.
+        const indicesByAmountDesc = normalized
+          .map((m, idx) => ({ idx, amount: m.amount }))
+          .sort((a, b) => b.amount - a.amount)
+          .map((item) => item.idx);
+        let guard = 0;
+        while (excess > 0 && guard < 1000) {
+          let changed = false;
+          for (const idx of indicesByAmountDesc) {
+            if (excess <= 0) break;
+            if (normalized[idx].amount > 1) {
+              const take = Math.min(excess, normalized[idx].amount - 1);
+              normalized[idx].amount -= take;
+              excess -= take;
+              changed = true;
+            }
+          }
+          if (!changed) break;
+          guard += 1;
+        }
       }
     }
   }
@@ -289,11 +307,14 @@ export function rebalanceMilestones(rawMilestones, totalAmount) {
 }
 
 function estimateInitialBudget({ brief, freelancerProfile, chatMessages, customInstructions }) {
+  const resolveParsedAmount = (parsed) =>
+    parsed.exact ?? Math.round((parsed.min + parsed.max) / 2);
+
   if (customInstructions) {
     const customParsed = parseBudgetRange(customInstructions);
     if (customParsed) {
       return {
-        amount: Math.round((customParsed.min + customParsed.max) / 2),
+        amount: Math.max(100, resolveParsedAmount(customParsed)),
         currency: customParsed.currency || 'USD',
       };
     }
@@ -306,7 +327,7 @@ function estimateInitialBudget({ brief, freelancerProfile, chatMessages, customI
         const chatParsed = parseBudgetRange(content);
         if (chatParsed && chatParsed.max >= 200) {
           return {
-            amount: Math.round((chatParsed.min + chatParsed.max) / 2),
+            amount: Math.max(100, resolveParsedAmount(chatParsed)),
             currency: chatParsed.currency || 'USD',
           };
         }
@@ -317,7 +338,7 @@ function estimateInitialBudget({ brief, freelancerProfile, chatMessages, customI
   const clientTarget = parseBudgetRange(brief?.clientTargetBudget);
   if (clientTarget) {
     return {
-      amount: Math.round((clientTarget.min + clientTarget.max) / 2),
+      amount: Math.max(100, resolveParsedAmount(clientTarget)),
       currency: clientTarget.currency || 'USD',
     };
   }
@@ -325,7 +346,7 @@ function estimateInitialBudget({ brief, freelancerProfile, chatMessages, customI
   const marketEstimate = parseBudgetRange(brief?.estimatedBudgetRange);
   if (marketEstimate) {
     return {
-      amount: Math.round((marketEstimate.min + marketEstimate.max) / 2),
+      amount: Math.max(100, resolveParsedAmount(marketEstimate)),
       currency: marketEstimate.currency || 'USD',
     };
   }
@@ -633,12 +654,19 @@ function buildLocalContractRefinement({
     milestones: currentContract.milestones.map((m) => ({ ...m })),
   };
 
+  const trimmedLower = lower.trim();
+  const isPureQuestion =
+    trimmedLower.endsWith('?') ||
+    /^(?:what|why|how|when|which|is|are|does|do|can\s+you\s+(?:explain|summarize|check)|explain|summarize|check)\b/i.test(
+      trimmedLower,
+    );
+
   const changes = [];
 
-  if (/\b(budget|price|amount|total|cost|pay|fee)\b/i.test(lower)) {
+  if (!isPureQuestion && /\b(budget|price|amount|total|cost|pay|fee)\b/i.test(lower)) {
     const parsed = parseBudgetRange(message);
     if (parsed) {
-      const targetAmount = Math.round((parsed.min + parsed.max) / 2);
+      const targetAmount = parsed.exact ?? Math.round((parsed.min + parsed.max) / 2);
       next.totalAmount = Math.max(100, targetAmount);
       if (parsed.currency) next.currency = parsed.currency;
       next.milestones = rebalanceMilestones(next.milestones, next.totalAmount);
@@ -649,31 +677,35 @@ function buildLocalContractRefinement({
   }
 
   const timelineMatch = message.match(/\b(\d+(?:\s*-\s*\d+)?\s*(?:weeks?|months?|days?))\b/i);
-  if (timelineMatch && /\b(timeline|duration|weeks?|months?|deadline)\b/i.test(lower)) {
+  if (!isPureQuestion && timelineMatch && /\b(timeline|duration|weeks?|months?|deadline)\b/i.test(lower)) {
     next.estimatedTimeline = timelineMatch[1].trim();
     changes.push(`updated estimated timeline to **${next.estimatedTimeline}**`);
   }
 
   const revisionMatch = message.match(/\b(\d+)\s*(?:revision|round)s?\b/i);
-  if (revisionMatch) {
+  if (!isPureQuestion && revisionMatch) {
     const count = Math.max(1, Math.min(10, Number(revisionMatch[1])));
     next.revisionPolicy = `Includes up to ${count} structured revision round${count === 1 ? '' : 's'} per milestone for feedback submitted within 5 business days of deliverable handoff.`;
     changes.push(`updated revision policy to **${count} round${count === 1 ? '' : 's'} per milestone**`);
   }
 
-  if (/\b(nda|non-disclosure|confidential)\b/i.test(lower)) {
+  if (!isPureQuestion && /\b(nda|non-disclosure|confidential)\b/i.test(lower)) {
     next.confidentialityClause =
       'Strict Mutual NDA: Both parties shall keep all source code, credentials, architecture documents, commercial terms, and customer data strictly confidential during the project and for 3 years post-completion.';
     changes.push('strengthened the **Confidentiality / Mutual NDA** clause (3-year term)');
   }
 
-  if (/\b(ip|intellectual\s+property|source\s+code|ownership)\b/i.test(lower) && /\b(add|update|change|clarify|transfer|full|retain)\b/i.test(lower)) {
+  if (
+    !isPureQuestion &&
+    /\b(ip|intellectual\s+property|source\s+code|ownership)\b/i.test(lower) &&
+    /\b(add|update|change|clarify|transfer|full|retain)\b/i.test(lower)
+  ) {
     next.ipOwnershipClause =
       'Full IP Assignment: Upon full settlement of the corresponding milestone invoice, 100% of custom source code, repository commits, documentation, and design assets created for this project transfer exclusively to the Client, excluding pre-existing open-source packages.';
     changes.push('clarified **Full IP & Source Code Handover** upon milestone payment');
   }
 
-  if (/\b(support|warranty|maintenance|bug\s*fix|post-launch)\b/i.test(lower)) {
+  if (!isPureQuestion && /\b(support|warranty|maintenance|bug\s*fix|post-launch)\b/i.test(lower)) {
     const existingIdx = next.customClauses.findIndex((c) => /support|warranty/i.test(c.title));
     const clause = {
       title: 'Post-Launch Bug-Fix Warranty',
@@ -687,9 +719,12 @@ function buildLocalContractRefinement({
     changes.push('added a **14-day Post-Launch Bug-Fix Warranty** clause');
   }
 
-  if (/\bsplit\b/i.test(lower) && /\bmilestone\b/i.test(lower)) {
+  if (!isPureQuestion && /\bsplit\b/i.test(lower) && /\bmilestone\b/i.test(lower)) {
     const numMatch = lower.match(/\bmilestone\s*(\d+)\b/i);
-    const idx = numMatch ? Math.max(0, Math.min(next.milestones.length - 1, Number(numMatch[1]) - 1)) : 1;
+    const defaultIdx = Math.min(next.milestones.length - 1, 1);
+    const idx = numMatch
+      ? Math.max(0, Math.min(next.milestones.length - 1, Number(numMatch[1]) - 1))
+      : Math.max(0, defaultIdx);
     const target = next.milestones[idx];
     if (target && next.milestones.length < 7) {
       const halfA = Math.max(50, Math.floor(target.amount / 2));

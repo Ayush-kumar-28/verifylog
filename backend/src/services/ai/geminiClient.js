@@ -292,7 +292,15 @@ export function estimateMarketBudgetAndTimeline({
     drivers.push('inventory, variants & admin operations');
   }
 
-  if (hasMobile && facts.mobileFeatures && !/\bjust the core\b/i.test(facts.mobileFeatures)) {
+  const hasSpecificMobileFeatures =
+    Boolean(facts.mobileFeatures) &&
+    !/^(?:no|none|nope|nothing|not\s+needed|n\/a)[.!?\s]*$/i.test(String(facts.mobileFeatures).trim());
+
+  if (
+    hasMobile &&
+    hasSpecificMobileFeatures &&
+    !/\bjust the core\b/i.test(facts.mobileFeatures)
+  ) {
     minCost += 500;
     maxCost += 1000;
     drivers.push('mobile push/sync capabilities');
@@ -423,7 +431,10 @@ export function buildDeterministicBrief(ctx, memory) {
         ? `Mobile app (${facts.mobilePlatforms}) synced with shared API & user accounts`
         : 'Mobile application synced with shared backend API and catalog',
     );
-    if (facts.mobileFeatures) {
+    if (
+      facts.mobileFeatures &&
+      !/^(?:no|none|nope|nothing|not\s+needed|n\/a)[.!?\s]*$/i.test(String(facts.mobileFeatures).trim())
+    ) {
       features.add(`Mobile capabilities: ${facts.mobileFeatures}`);
     }
   }
@@ -559,7 +570,11 @@ export function buildDeterministicBrief(ctx, memory) {
       ? summarizeFactForProse('mobilePlatforms', facts.mobilePlatforms) ||
         'a mobile app synced with the shared backend'
       : null,
-    hasMobile ? summarizeFactForProse('mobileFeatures', facts.mobileFeatures) : null,
+    hasMobile &&
+    facts.mobileFeatures &&
+    !/^(?:no|none|nope|nothing|not\s+needed|n\/a)[.!?\s]*$/i.test(String(facts.mobileFeatures).trim())
+      ? summarizeFactForProse('mobileFeatures', facts.mobileFeatures)
+      : null,
   ].filter(Boolean);
 
   const marketEstimate = estimateMarketBudgetAndTimeline({

@@ -43,8 +43,18 @@ export function createApp() {
   });
 
   app.use((err, _req, res, _next) => {
-    console.error('[API Error]', err);
-    res.status(500).json({ error: 'Internal server error' });
+    const status =
+      typeof err?.status === 'number'
+        ? err.status
+        : typeof err?.statusCode === 'number'
+          ? err.statusCode
+          : 500;
+    if (status >= 500) {
+      console.error('[API Error]', err);
+      res.status(500).json({ error: 'Internal server error' });
+      return;
+    }
+    res.status(status).json({ error: err?.message || 'Bad request' });
   });
 
   return app;

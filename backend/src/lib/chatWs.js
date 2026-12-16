@@ -36,6 +36,97 @@ export function attachChatWebSocketServer(httpServer) {
       return;
     }
 
+    let authenticatedUser = null;
+    let isDisposed = false;
+    const pendingRawMessages = [];
+
+    const handleMessage = async (raw) => {
+      if (!authenticatedUser) {
+        if (pendingRawMessages.length < 25) {
+          pendingRawMessages.push(raw);
+        }
+        return;
+      }
+
+      let payload;
+      try {
+        payload = JSON.parse(raw.toString('utf8'));
+      } catch {
+        sendSocketEvent(ws, 'error', { message: 'Invalid WebSocket JSON payload' });
+        return;
+      }
+
+      if (!payload || typeof payload.type !== 'string') return;
+
+      try {
+        if (payload.type === 'send_message' && typeof payload.conversationId === 'string') {
+          const message = await createAndBroadcastMessage({
+            conversationId: payload.conversationId,
+            senderUserId: authenticatedUser.id,
+            content: payload.content,
+          });
+          if (payload.clientTempId) {
+            sendSocketEvent(ws, 'message_ack', {
+              clientTempId: payload.clientTempId,
+              messageId: message.id,
+              conversationId: message.conversationId,
+            });
+          }
+          return;
+        }
+
+        if (payload.type === 'mark_read' && typeof payload.conversationId === 'string') {
+          await markConversationMessagesRead({
+            conversationId: payload.conversationId,
+            readerUserId: authenticatedUser.id,
+          });
+          return;
+        }
+
+        if (payload.type === 'typing' && typeof payload.conversationId === 'string') {
+          const conversation = await prisma.conversation.findUnique({
+            where: { id: payload.conversationId },
+            select: { clientUserId: true, freelancerUserId: true },
+          });
+          if (!conversation) return;
+          if (
+            conversation.clientUserId !== authenticatedUser.id &&
+            conversation.freelancerUserId !== authenticatedUser.id
+          ) {
+            return;
+          }
+          const otherUserId =
+            conversation.clientUserId === authenticatedUser.id
+              ? conversation.freelancerUserId
+              : conversation.clientUserId;
+          publishToUsers([otherUserId], 'typing', {
+            conversationId: payload.conversationId,
+            userId: authenticatedUser.id,
+            isTyping: Boolean(payload.isTyping),
+          });
+        }
+      } catch (err) {
+        sendSocketEvent(ws, 'error', {
+          message: err instanceof Error ? err.message : 'WebSocket action failed',
+          clientTempId: payload.clientTempId ?? null,
+        });
+      }
+    };
+
+    const cleanup = () => {
+      isDisposed = true;
+      pendingRawMessages.length = 0;
+      if (authenticatedUser) {
+        unregisterUserSocket(authenticatedUser.id, ws);
+      }
+    };
+
+    ws.on('message', (raw) => {
+      void handleMessage(raw);
+    });
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+
     let user;
     try {
       const decoded = jwt.verify(token, env.jwtSecret);
@@ -52,8 +143,9 @@ export function attachChatWebSocketServer(httpServer) {
       return;
     }
 
-    if (ws.readyState !== 1) return;
+    if (isDisposed || ws.readyState !== 1) return;
 
+    authenticatedUser = user;
     ws.isAlive = true;
     ws.userId = user.id;
     registerUserSocket(user.id, ws);
@@ -63,79 +155,10 @@ export function attachChatWebSocketServer(httpServer) {
       ws.isAlive = true;
     });
 
-    ws.on('message', async (raw) => {
-      let payload;
-      try {
-        payload = JSON.parse(raw.toString('utf8'));
-      } catch {
-        sendSocketEvent(ws, 'error', { message: 'Invalid WebSocket JSON payload' });
-        return;
-      }
-
-      if (!payload || typeof payload.type !== 'string') return;
-
-      try {
-        if (payload.type === 'send_message' && typeof payload.conversationId === 'string') {
-          const message = await createAndBroadcastMessage({
-            conversationId: payload.conversationId,
-            senderUserId: user.id,
-            content: payload.content,
-          });
-          if (payload.clientTempId) {
-            sendSocketEvent(ws, 'message_ack', {
-              clientTempId: payload.clientTempId,
-              messageId: message.id,
-              conversationId: message.conversationId,
-            });
-          }
-          return;
-        }
-
-        if (payload.type === 'mark_read' && typeof payload.conversationId === 'string') {
-          await markConversationMessagesRead({
-            conversationId: payload.conversationId,
-            readerUserId: user.id,
-          });
-          return;
-        }
-
-        if (payload.type === 'typing' && typeof payload.conversationId === 'string') {
-          const conversation = await prisma.conversation.findUnique({
-            where: { id: payload.conversationId },
-            select: { clientUserId: true, freelancerUserId: true },
-          });
-          if (!conversation) return;
-          if (
-            conversation.clientUserId !== user.id &&
-            conversation.freelancerUserId !== user.id
-          ) {
-            return;
-          }
-          const otherUserId =
-            conversation.clientUserId === user.id
-              ? conversation.freelancerUserId
-              : conversation.clientUserId;
-          publishToUsers([otherUserId], 'typing', {
-            conversationId: payload.conversationId,
-            userId: user.id,
-            isTyping: Boolean(payload.isTyping),
-          });
-        }
-      } catch (err) {
-        sendSocketEvent(ws, 'error', {
-          message: err instanceof Error ? err.message : 'WebSocket action failed',
-          clientTempId: payload.clientTempId ?? null,
-        });
-      }
-    });
-
-    ws.on('close', () => {
-      unregisterUserSocket(user.id, ws);
-    });
-
-    ws.on('error', () => {
-      unregisterUserSocket(user.id, ws);
-    });
+    const queued = pendingRawMessages.splice(0, pendingRawMessages.length);
+    for (const raw of queued) {
+      await handleMessage(raw);
+    }
   });
 
   const heartbeat = setInterval(() => {

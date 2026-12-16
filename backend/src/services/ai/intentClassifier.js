@@ -500,9 +500,8 @@ export function classifyClientTurn({
     !EXPLICIT_ADD_CONFIRMATION_PREFIX_REGEX.test(trimmed) &&
     (DIRECT_QUESTION_TO_AI_REGEX.test(trimmed) ||
       ((trimmed.endsWith('?') || QUESTION_START_REGEX.test(trimmed)) &&
-        (!lastQuestionKey ||
-          (lastQuestionKey === 'budget' && !looksLikeBudgetText(trimmed)) ||
-          (lastQuestionKey === 'timeline' && !looksLikeTimelineText(trimmed)))))
+        !(lastQuestionKey === 'budget' && looksLikeBudgetText(trimmed)) &&
+        !(lastQuestionKey === 'timeline' && looksLikeTimelineText(trimmed))))
   ) {
     return {
       ...baseResult,

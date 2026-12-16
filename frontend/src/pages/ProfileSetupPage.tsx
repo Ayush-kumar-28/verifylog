@@ -495,7 +495,7 @@ export function ProfileSetupPage() {
                   </label>
                   <input
                     type="number"
-                    min={1}
+                    min={availabilityStatus === 'UNAVAILABLE' ? 0 : 1}
                     max={80}
                     required
                     value={weeklyHours}

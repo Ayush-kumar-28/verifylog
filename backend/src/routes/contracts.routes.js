@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -78,9 +79,8 @@ const signContractSchema = z.object({
 });
 
 function generateContractCode() {
-  const randomDigits = Math.floor(1000 + Math.random() * 9000);
-  const suffix = Date.now().toString(36).slice(-3).toUpperCase();
-  return `VL-CTR-${randomDigits}${suffix}`;
+  const randomToken = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `VL-CTR-${randomToken}`;
 }
 
 const CONTRACT_INCLUDE = {
@@ -504,6 +504,8 @@ router.post('/generate', requireRole(RoleType.CLIENT), async (req, res, next) =>
             version: { increment: 1 },
             clientSignedAt: null,
             clientSignatureName: null,
+            freelancerSignedAt: null,
+            freelancerSignatureName: null,
             milestones: {
               create: draft.milestones.map((m, idx) => ({
                 orderIndex: idx + 1,
@@ -685,6 +687,8 @@ router.post('/:contractId/ai-message', async (req, res, next) => {
             version: { increment: 1 },
             clientSignedAt: null,
             clientSignatureName: null,
+            freelancerSignedAt: null,
+            freelancerSignatureName: null,
             milestones: {
               create: nextDraft.milestones.map((m, idx) => ({
                 orderIndex: idx + 1,
@@ -828,6 +832,8 @@ router.patch('/:contractId', requireRole(RoleType.CLIENT), async (req, res, next
           version: { increment: 1 },
           clientSignedAt: null,
           clientSignatureName: null,
+          freelancerSignedAt: null,
+          freelancerSignatureName: null,
           milestones: {
             create: validated.milestones.map((m, idx) => ({
               orderIndex: idx + 1,
@@ -1027,128 +1033,119 @@ router.post('/:contractId/sign', async (req, res, next) => {
       return;
     }
 
-    const existing = await prisma.contract.findUnique({
-      where: { id: req.params.contractId },
-      include: CONTRACT_INCLUDE,
-    });
-
-    if (!existing) {
-      res.status(404).json({ error: 'Contract not found' });
-      return;
-    }
-
-    const isClient = existing.clientUserId === req.user.id;
-    const isFreelancer = existing.freelancerUserId === req.user.id;
-    if (!isClient && !isFreelancer) {
-      res.status(403).json({ error: 'You do not have access to this contract' });
-      return;
-    }
-
-    if (
-      existing.status === ContractStatus.SIGNED_ACTIVE ||
-      existing.status === ContractStatus.COMPLETED ||
-      existing.status === ContractStatus.CANCELLED
-    ) {
-      res.status(400).json({ error: 'This contract is already finalized' });
-      return;
-    }
-
+    const contractId = req.params.contractId;
     const now = new Date();
     const signatureName = parsed.data.signatureName;
 
-    if (isClient) {
-      if (existing.clientSignedAt) {
-        res.status(400).json({ error: 'Client has already signed this contract version' });
-        return;
+    const signOutcome = await prisma.$transaction(async (tx) => {
+      // Lock the contract row so concurrent client & freelancer sign calls cannot both see half-signed state.
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId} FOR UPDATE`;
+
+      const existing = await tx.contract.findUnique({
+        where: { id: contractId },
+        include: CONTRACT_INCLUDE,
+      });
+
+      if (!existing) {
+        return { errorStatus: 404, error: 'Contract not found' };
       }
-      const bothSigned = Boolean(existing.freelancerSignedAt);
+
+      const isClient = existing.clientUserId === req.user.id;
+      const isFreelancer = existing.freelancerUserId === req.user.id;
+      if (!isClient && !isFreelancer) {
+        return { errorStatus: 403, error: 'You do not have access to this contract' };
+      }
+
+      if (
+        existing.status === ContractStatus.SIGNED_ACTIVE ||
+        existing.status === ContractStatus.COMPLETED ||
+        existing.status === ContractStatus.CANCELLED
+      ) {
+        return { errorStatus: 400, error: 'This contract is already finalized' };
+      }
+
+      if (isClient) {
+        if (existing.clientSignedAt) {
+          return { errorStatus: 400, error: 'Client has already signed this contract version' };
+        }
+        const bothSigned = Boolean(existing.freelancerSignedAt);
+        const nextStatus = bothSigned
+          ? ContractStatus.SIGNED_ACTIVE
+          : ContractStatus.SENT_FOR_REVIEW;
+
+        const updated = await tx.contract.update({
+          where: { id: existing.id },
+          data: {
+            clientSignedAt: now,
+            clientSignatureName: signatureName,
+            sentAt: existing.sentAt ?? now,
+            changeRequestNote: null,
+            status: nextStatus,
+            messages: {
+              create: {
+                role: ContractMessageRole.SYSTEM,
+                content: bothSigned
+                  ? `${signatureName} (Client) signed. Both parties have signed — contract ${existing.contractCode} is now SIGNED_ACTIVE.`
+                  : `${signatureName} (Client) signed and sent contract ${existing.contractCode} for ${existing.freelancer.fullName}'s signature.`,
+              },
+            },
+          },
+          include: CONTRACT_INCLUDE,
+        });
+
+        return { updated, isClient: true, bothSigned };
+      }
+
+      if (existing.status !== ContractStatus.SENT_FOR_REVIEW) {
+        return {
+          errorStatus: 400,
+          error: 'Contract must be sent for review before freelancer signature',
+        };
+      }
+      if (existing.freelancerSignedAt) {
+        return { errorStatus: 400, error: 'Freelancer has already signed this contract version' };
+      }
+
+      const bothSigned = Boolean(existing.clientSignedAt);
       const nextStatus = bothSigned
         ? ContractStatus.SIGNED_ACTIVE
         : ContractStatus.SENT_FOR_REVIEW;
 
-      const updated = await prisma.contract.update({
+      const updated = await tx.contract.update({
         where: { id: existing.id },
         data: {
-          clientSignedAt: now,
-          clientSignatureName: signatureName,
-          sentAt: existing.sentAt ?? now,
-          changeRequestNote: null,
+          freelancerSignedAt: now,
+          freelancerSignatureName: signatureName,
           status: nextStatus,
           messages: {
             create: {
               role: ContractMessageRole.SYSTEM,
               content: bothSigned
-                ? `${signatureName} (Client) signed. Both parties have signed — contract ${existing.contractCode} is now SIGNED_ACTIVE.`
-                : `${signatureName} (Client) signed and sent contract ${existing.contractCode} for ${existing.freelancer.fullName}'s signature.`,
+                ? `${signatureName} (Freelancer) signed. Both parties have signed — contract ${existing.contractCode} is now SIGNED_ACTIVE.`
+                : `${signatureName} (Freelancer) signed contract ${existing.contractCode}. Awaiting client countersignature.`,
             },
           },
         },
         include: CONTRACT_INCLUDE,
       });
 
-      await recordAuditLog({
-        actorUserId: req.user.id,
-        action: bothSigned ? 'CONTRACT_ACTIVATED' : 'CONTRACT_CLIENT_SIGNED',
-        entityType: 'Contract',
-        entityId: updated.id,
-        metadata: { contractCode: updated.contractCode, status: updated.status },
-        req,
-      });
-
-      await notifyProjectChatSafely(
-        updated.conversationId,
-        req.user.id,
-        bothSigned
-          ? `[Contract ${updated.contractCode}] Signed and activated by both parties!`
-          : `[Contract ${updated.contractCode}] Signed by ${signatureName} and sent for your review & signature.`,
-      );
-
-      publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
-        contractId: updated.id,
-        status: updated.status,
-      });
-
-      res.json({ contract: formatContract(updated, req.user.id) });
-      return;
-    }
-
-    if (existing.status !== ContractStatus.SENT_FOR_REVIEW) {
-      res.status(400).json({
-        error: 'Contract must be sent for review before freelancer signature',
-      });
-      return;
-    }
-    if (existing.freelancerSignedAt) {
-      res.status(400).json({ error: 'Freelancer has already signed this contract version' });
-      return;
-    }
-
-    const bothSigned = Boolean(existing.clientSignedAt);
-    const nextStatus = bothSigned
-      ? ContractStatus.SIGNED_ACTIVE
-      : ContractStatus.SENT_FOR_REVIEW;
-
-    const updated = await prisma.contract.update({
-      where: { id: existing.id },
-      data: {
-        freelancerSignedAt: now,
-        freelancerSignatureName: signatureName,
-        status: nextStatus,
-        messages: {
-          create: {
-            role: ContractMessageRole.SYSTEM,
-            content: bothSigned
-              ? `${signatureName} (Freelancer) signed. Both parties have signed — contract ${existing.contractCode} is now SIGNED_ACTIVE.`
-              : `${signatureName} (Freelancer) signed contract ${existing.contractCode}. Awaiting client countersignature.`,
-          },
-        },
-      },
-      include: CONTRACT_INCLUDE,
+      return { updated, isClient: false, bothSigned };
     });
+
+    if (signOutcome.errorStatus) {
+      res.status(signOutcome.errorStatus).json({ error: signOutcome.error });
+      return;
+    }
+
+    const { updated, isClient, bothSigned } = signOutcome;
 
     await recordAuditLog({
       actorUserId: req.user.id,
-      action: bothSigned ? 'CONTRACT_ACTIVATED' : 'CONTRACT_FREELANCER_SIGNED',
+      action: bothSigned
+        ? 'CONTRACT_ACTIVATED'
+        : isClient
+          ? 'CONTRACT_CLIENT_SIGNED'
+          : 'CONTRACT_FREELANCER_SIGNED',
       entityType: 'Contract',
       entityId: updated.id,
       metadata: { contractCode: updated.contractCode, status: updated.status },
@@ -1158,9 +1155,13 @@ router.post('/:contractId/sign', async (req, res, next) => {
     await notifyProjectChatSafely(
       updated.conversationId,
       req.user.id,
-      bothSigned
-        ? `[Contract ${updated.contractCode}] Signed by ${signatureName} — contract is now active!`
-        : `[Contract ${updated.contractCode}] Signed by ${signatureName}. Ready for your final countersignature.`,
+      isClient
+        ? bothSigned
+          ? `[Contract ${updated.contractCode}] Signed and activated by both parties!`
+          : `[Contract ${updated.contractCode}] Signed by ${signatureName} and sent for your review & signature.`
+        : bothSigned
+          ? `[Contract ${updated.contractCode}] Signed by ${signatureName} — contract is now active!`
+          : `[Contract ${updated.contractCode}] Signed by ${signatureName}. Ready for your final countersignature.`,
     );
 
     publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {

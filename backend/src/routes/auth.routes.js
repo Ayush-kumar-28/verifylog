@@ -136,26 +136,20 @@ router.post('/role', requireAuth, async (req, res, next) => {
     const userId = req.user.id;
     const selectedRole = parsed.data.role;
 
-    const existingUser = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { roles: true },
-    });
-
-    if (!existingUser) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-
-    // Initial v1 enforces one selected role per account.
-    if (existingUser.primaryRole || existingUser.roles.length > 0) {
-      res.status(409).json({
-        error: 'Role is already assigned for this account in v1',
-        primaryRole: existingUser.primaryRole,
+    const roleResult = await prisma.$transaction(async (tx) => {
+      const claim = await tx.user.updateMany({
+        where: { id: userId, primaryRole: null },
+        data: { primaryRole: selectedRole },
       });
-      return;
-    }
 
-    const updatedUser = await prisma.$transaction(async (tx) => {
+      if (claim.count === 0) {
+        const current = await tx.user.findUnique({
+          where: { id: userId },
+          select: { primaryRole: true },
+        });
+        return { conflict: true, primaryRole: current?.primaryRole ?? null, found: Boolean(current) };
+      }
+
       await tx.userRole.create({
         data: { userId, role: selectedRole },
       });
@@ -166,12 +160,26 @@ router.post('/role', requireAuth, async (req, res, next) => {
         await tx.freelancerProfile.create({ data: { userId } });
       }
 
-      return tx.user.update({
+      const updatedUser = await tx.user.findUniqueOrThrow({
         where: { id: userId },
-        data: { primaryRole: selectedRole },
         include: { roles: true, clientProfile: true, freelancerProfile: true },
       });
+      return { conflict: false, updatedUser };
     });
+
+    if (roleResult.conflict) {
+      if (!roleResult.found) {
+        res.status(404).json({ error: 'User not found' });
+        return;
+      }
+      res.status(409).json({
+        error: 'Role is already assigned for this account in v1',
+        primaryRole: roleResult.primaryRole,
+      });
+      return;
+    }
+
+    const updatedUser = roleResult.updatedUser;
 
     await recordAuditLog({
       actorUserId: userId,

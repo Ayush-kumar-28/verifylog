@@ -51,11 +51,22 @@ function normalizeToken(value) {
     .trim();
 }
 
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsSkillTerm(haystack, term) {
+  if (!haystack || !term) return false;
+  if (haystack === term) return true;
+  const pattern = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(term)}(?:$|[^a-z0-9])`, 'i');
+  return pattern.test(haystack);
+}
+
 function expandSkillKeywords(skill) {
   const norm = normalizeToken(skill);
   const keywords = new Set([norm]);
   for (const [, aliases] of SKILL_ALIASES.entries()) {
-    if (aliases.some((alias) => norm.includes(alias) || alias.includes(norm))) {
+    if (aliases.some((alias) => containsSkillTerm(norm, alias) || containsSkillTerm(alias, norm))) {
       for (const alias of aliases) {
         keywords.add(alias);
       }
@@ -88,18 +99,42 @@ export function parseBudgetRange(budgetText) {
         ? 'GBP'
         : 'USD';
 
-  const matches = [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k)?/gi)];
-  const values = matches
-    .map((m) => parseNumberToken(m[1], Boolean(m[2])))
-    .filter((v) => v !== null);
+  const values = [];
+  const moneyRegex =
+    /(?:(?:[$₹€£]|\b(?:rs\.?|inr|usd|eur|gbp))\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?(?:\s*(?:-|–|to)\s*(?:[$₹€£]|\b(?:rs\.?|inr|usd|eur|gbp))?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?)?|\b(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:usd|inr|eur|gbp|rs\.?|rupees?|dollars?)\b|\b(\d[\d,]*(?:\.\d+)?)\s*(k)\b)/gi;
+
+  for (const m of text.matchAll(moneyRegex)) {
+    const v1 = parseNumberToken(m[1] ?? m[5] ?? m[7], Boolean(m[2] ?? m[6] ?? m[8]));
+    if (v1 !== null) values.push(v1);
+    if (m[3]) {
+      const v2 = parseNumberToken(m[3], Boolean(m[4]));
+      if (v2 !== null) values.push(v2);
+    }
+  }
+
+  if (values.length === 0) {
+    const sanitized = text.replace(
+      /\b\d[\d,]*(?:\.\d+)?\s*(?:weeks?|months?|days?|years?|hours?|hrs?|milestones?|phases?|revisions?|rounds?|items?|features?)\b/gi,
+      ' ',
+    );
+    for (const m of sanitized.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k)?/gi)) {
+      const v = parseNumberToken(m[1], Boolean(m[2]));
+      if (v !== null) values.push(v);
+    }
+  }
 
   if (values.length === 0) return null;
   if (values.length === 1) {
-    return { min: Math.round(values[0] * 0.8), max: Math.round(values[0] * 1.15), currency };
+    return {
+      min: Math.round(values[0] * 0.8),
+      max: Math.round(values[0] * 1.15),
+      exact: Math.round(values[0]),
+      currency,
+    };
   }
   const min = Math.min(values[0], values[1]);
   const max = Math.max(values[0], values[1]);
-  return { min, max, currency };
+  return { min, max, exact: null, currency };
 }
 
 function parseTimelineWeeks(timelineText) {
@@ -148,9 +183,13 @@ function computeSkillMatch(requiredSkills, profile) {
   for (const reqSkill of requiredSkills) {
     const keywords = expandSkillKeywords(reqSkill);
     const directSkillHit = normalizedProfileSkills.some((ps) =>
-      keywords.some((kw) => ps === kw || ps.includes(kw) || kw.includes(ps)),
+      keywords.some((kw) => containsSkillTerm(ps, kw) || containsSkillTerm(kw, ps)),
     );
-    const bioHit = keywords.some((kw) => kw.length >= 3 && profileText.includes(kw));
+    const bioHit = keywords.some(
+      (kw) =>
+        (kw.length >= 3 || ['ai', 'ml', 'ui', 'ux', 'ts', 'js'].includes(kw)) &&
+        containsSkillTerm(profileText, kw),
+    );
 
     if (directSkillHit || bioHit) {
       matchedSkills.push(reqSkill);
@@ -444,9 +483,10 @@ export async function matchFreelancersForBrief({ session, candidates }) {
     });
 
     try {
-      const llmResult = env.geminiApiKey
-        ? await callGeminiMatcher(promptPayload)
-        : await callOpenAiMatcher(promptPayload);
+      let llmResult = env.geminiApiKey ? await callGeminiMatcher(promptPayload) : null;
+      if (!llmResult && env.openaiApiKey) {
+        llmResult = await callOpenAiMatcher(promptPayload);
+      }
 
       if (llmResult?.parsed?.rankings) {
         aiProvider = llmResult.provider;

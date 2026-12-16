@@ -1,3 +1,5 @@
+import type { ContractMilestoneStatus, ContractStatus } from './contract';
+
 export type RoleType = 'CLIENT' | 'FREELANCER';
 
 export type ClientType = 'INDIVIDUAL' | 'STARTUP' | 'BUSINESS' | 'ORGANIZATION';
@@ -56,6 +58,113 @@ export interface AuditActivity {
   createdAt: string;
 }
 
+export interface DashboardContractSummary {
+  id: string;
+  contractCode: string;
+  title: string;
+  projectTitle: string;
+  status: ContractStatus;
+  totalAmount: number;
+  currency: string;
+  estimatedTimeline: string;
+  conversationId: string | null;
+  counterpartyName: string;
+  counterpartySubtitle: string;
+  counterpartyAvatarUrl: string | null;
+  milestoneCount: number;
+  clientSignedAt: string | null;
+  freelancerSignedAt: string | null;
+  updatedAt: string;
+}
+
+export interface DashboardMilestoneSummary {
+  id: string;
+  contractId: string;
+  contractCode: string;
+  contractTitle: string;
+  contractStatus: ContractStatus;
+  projectTitle: string;
+  counterpartyName: string;
+  orderIndex: number;
+  title: string;
+  description: string;
+  deliverables: string[];
+  acceptanceCriteria: string[];
+  amount: number;
+  currency: string;
+  estimatedDuration: string;
+  status: ContractMilestoneStatus;
+}
+
+export interface DashboardIdeaSummary {
+  id: string;
+  title: string;
+  status: string;
+  clarityScore: number | null;
+  platforms: string[];
+  matchesCount: number;
+  updatedAt: string;
+}
+
+export interface ClientDashboardOverview {
+  committedContractValue: number;
+  pipelineContractValue: number;
+  totalMilestones: number;
+  milestoneStatusCounts: Record<ContractMilestoneStatus, number>;
+  ideaStatusCounts: {
+    IN_DISCOVERY: number;
+    BRIEF_READY: number;
+    APPROVED: number;
+  };
+  contractStatusCounts: {
+    DRAFT: number;
+    SENT_FOR_REVIEW: number;
+    CHANGES_REQUESTED: number;
+    SIGNED_ACTIVE: number;
+    COMPLETED: number;
+  };
+  contractValueByStatus: {
+    SIGNED_ACTIVE: number;
+    SENT_FOR_REVIEW: number;
+    CHANGES_REQUESTED: number;
+    DRAFT: number;
+  };
+  averageClarityScore: number | null;
+  averageMatchScore: number | null;
+  recentIdeas: DashboardIdeaSummary[];
+  contractRows: DashboardContractSummary[];
+  milestones: DashboardMilestoneSummary[];
+}
+
+export interface FreelancerDashboardOverview {
+  activeContractValue: number;
+  pendingReviewValue: number;
+  totalMilestones: number;
+  milestoneStatusCounts: Record<ContractMilestoneStatus, number>;
+  matchStatusCounts: {
+    SUGGESTED: number;
+    SHORTLISTED: number;
+    INVITED: number;
+    ACCEPTED: number;
+    DECLINED: number;
+  };
+  contractStatusCounts: {
+    SENT_FOR_REVIEW: number;
+    CHANGES_REQUESTED: number;
+    SIGNED_ACTIVE: number;
+    COMPLETED: number;
+  };
+  contractValueByStatus: {
+    SIGNED_ACTIVE: number;
+    SENT_FOR_REVIEW: number;
+    CHANGES_REQUESTED: number;
+    COMPLETED: number;
+  };
+  averageMatchScore: number | null;
+  contractRows: DashboardContractSummary[];
+  milestones: DashboardMilestoneSummary[];
+}
+
 export interface ClientDashboardData {
   role: 'CLIENT';
   profileCompleted: boolean;
@@ -65,7 +174,14 @@ export interface ClientDashboardData {
     activeProjects: number;
     pendingAgreements: number;
     milestonesAwaitingReview: number;
+    totalIdeas?: number;
+    approvedIdeas?: number;
+    shortlistedCount?: number;
+    invitedCount?: number;
+    acceptedCount?: number;
+    unreadMessages?: number;
   };
+  overview?: ClientDashboardOverview;
   recentActivity: AuditActivity[];
 }
 
@@ -77,6 +193,11 @@ export interface FreelancerDashboardData {
     matchedJobs: number;
     activeApplications: number;
     activeMilestones: number;
+    pendingInvitations?: number;
+    acceptedProjects?: number;
+    pendingContracts?: number;
+    unreadMessages?: number;
   };
+  overview?: FreelancerDashboardOverview;
   recentActivity: AuditActivity[];
 }

@@ -161,14 +161,12 @@ export function ClientProjectsWorkspace({
           body: JSON.stringify({ status: nextStatus }),
         },
       );
-      let nextShortlisted = 0;
-      let nextInvited = 0;
-      setMatches((prev) => {
-        const updated = prev.map((m) => (m.id === matchId ? res.match : m));
-        nextShortlisted = updated.filter((m) => m.status === 'SHORTLISTED').length;
-        nextInvited = updated.filter((m) => m.status === 'INVITED').length;
-        return updated;
-      });
+      const nextMatches = matches.map((m) => (m.id === matchId ? res.match : m));
+      const nextShortlisted = nextMatches.filter((m) => m.status === 'SHORTLISTED').length;
+      const nextInvited = nextMatches.filter(
+        (m) => m.status === 'INVITED' || m.status === 'ACCEPTED',
+      ).length;
+      setMatches(nextMatches);
 
       if (selectedProjectId) {
         setProjects((prev) =>

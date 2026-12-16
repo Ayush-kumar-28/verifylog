@@ -108,8 +108,12 @@ export function createChatWebSocket({
       if (!socket || socket.readyState !== WebSocket.OPEN) {
         return false;
       }
-      socket.send(JSON.stringify(payload));
-      return true;
+      try {
+        socket.send(JSON.stringify(payload));
+        return true;
+      } catch {
+        return false;
+      }
     },
     isOpen(): boolean {
       return Boolean(socket && socket.readyState === WebSocket.OPEN);

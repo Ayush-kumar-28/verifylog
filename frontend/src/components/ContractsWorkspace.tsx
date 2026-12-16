@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -107,12 +107,14 @@ export function ContractsWorkspace({
   const [changeRequestNote, setChangeRequestNote] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const appliedInitialKeyRef = useRef<string | null>(null);
+  const signatureTouchedRef = useRef(false);
 
   useEffect(() => {
-    if (user?.fullName && !signatureName) {
+    if (user?.fullName && !signatureTouchedRef.current) {
       setSignatureName(user.fullName);
     }
-  }, [user?.fullName, signatureName]);
+  }, [user?.fullName]);
 
   const loadWorkspaceData = useCallback(async () => {
     setError(null);
@@ -126,15 +128,29 @@ export function ContractsWorkspace({
       setContracts(contractsRes.contracts);
       setEligibleMatches(matchesRes.matches);
 
+      const initialKey = `${initialContractId ?? ''}:${initialMatchId ?? ''}`;
+      const shouldApplyInitial =
+        Boolean(initialContractId || initialMatchId) &&
+        appliedInitialKeyRef.current !== initialKey;
+
       setSelectedContractId((current) => {
-        if (initialContractId && contractsRes.contracts.some((c) => c.id === initialContractId)) {
-          return initialContractId;
-        }
-        if (initialMatchId) {
-          const matchedContract = contractsRes.contracts.find(
-            (c) => c.freelancerMatchId === initialMatchId,
-          );
-          if (matchedContract) return matchedContract.id;
+        if (shouldApplyInitial) {
+          if (
+            initialContractId &&
+            contractsRes.contracts.some((c) => c.id === initialContractId)
+          ) {
+            appliedInitialKeyRef.current = initialKey;
+            return initialContractId;
+          }
+          if (initialMatchId) {
+            const matchedContract = contractsRes.contracts.find(
+              (c) => c.freelancerMatchId === initialMatchId,
+            );
+            if (matchedContract) {
+              appliedInitialKeyRef.current = initialKey;
+              return matchedContract.id;
+            }
+          }
         }
         if (current && contractsRes.contracts.some((c) => c.id === current)) {
           return current;
@@ -205,7 +221,7 @@ export function ContractsWorkspace({
     setIsEditingManual(false);
     setShowSignBox(false);
     setShowChangeRequestBox(false);
-  }, [activeContract?.id, activeContract?.version]);
+  }, [activeContract?.id, activeContract?.version, activeContract?.status]);
 
   function replaceContractInList(updated: ContractRecord) {
     setContracts((prev) => {
@@ -291,8 +307,8 @@ export function ContractsWorkspace({
   async function handleSaveManualEdits() {
     if (!activeContract) return;
     const numericAmount = Math.round(Number(editTotalAmount));
-    if (!Number.isFinite(numericAmount) || numericAmount < 100) {
-      setError('Total amount must be at least 100.');
+    if (!Number.isFinite(numericAmount) || numericAmount < 100 || numericAmount > 5000000) {
+      setError('Total amount must be between 100 and 5,000,000.');
       return;
     }
 
@@ -752,6 +768,7 @@ export function ContractsWorkspace({
                         <input
                           type="number"
                           min={100}
+                          max={5000000}
                           value={editTotalAmount}
                           onChange={(e) => setEditTotalAmount(e.target.value)}
                           className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
@@ -964,7 +981,10 @@ export function ContractsWorkspace({
                       <input
                         type="text"
                         value={signatureName}
-                        onChange={(e) => setSignatureName(e.target.value)}
+                        onChange={(e) => {
+                          signatureTouchedRef.current = true;
+                          setSignatureName(e.target.value);
+                        }}
                         placeholder="Full legal name"
                         className="flex-1 min-w-[180px] rounded-lg border border-[#3B4063] bg-[#1E2136] px-3 py-1.5 text-xs text-white focus:border-[#28C76F] focus:outline-none"
                       />

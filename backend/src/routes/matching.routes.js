@@ -508,7 +508,7 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
       req,
     });
 
-    if (updated.status === MatchStatus.INVITED) {
+    if (updated.status === MatchStatus.INVITED || existing.status === MatchStatus.INVITED) {
       publishToUsers([updated.freelancerUserId], 'invitation_updated', {
         matchId: updated.id,
         ideaSessionId: updated.ideaSessionId,
