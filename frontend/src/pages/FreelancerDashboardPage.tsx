@@ -17,9 +17,11 @@ import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
 import { ContractsWorkspace } from '../components/ContractsWorkspace';
 import { DashboardShell, type DashboardNotification, type NavItem } from '../components/DashboardShell';
 import { DashboardSubViews } from '../components/DashboardSubViews';
+import { FinancialsLedgerWorkspace } from '../components/FinancialsLedgerWorkspace';
 import { FreelancerAvatar } from '../components/FreelancerAvatar';
 import { FreelancerCover } from '../components/FreelancerCover';
 import { FreelancerJobsWorkspace } from '../components/FreelancerJobsWorkspace';
+import { MilestonesWorkspace } from '../components/MilestonesWorkspace';
 import { VerifyLogDashboardView } from '../components/VerifyLogDashboardView';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
@@ -37,7 +39,7 @@ const FREELANCER_BASE_NAV: NavItem[] = [
   { id: 'projects', label: 'Projects', icon: FolderKanban, section: 'workspace', hasChevron: true, phaseBadge: 'Invitations' },
   { id: 'communication', label: 'Communication', icon: MessageSquare, section: 'workspace', hasChevron: true, phaseBadge: 'Live Chat' },
   { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'AI Contracts' },
-  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Tracker' },
+  { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Verification' },
   { id: 'financials', label: 'Earnings', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Ledger' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Insights' },
   { id: 'profile', label: 'My Profile', icon: UserCircle, section: 'reports', hasChevron: true },
@@ -51,6 +53,7 @@ export function FreelancerDashboardPage() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+  const [selectedMilestoneContractId, setSelectedMilestoneContractId] = useState<string | null>(null);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<FreelancerDashboardData | null>(null);
@@ -106,7 +109,13 @@ export function FreelancerDashboardPage() {
           refreshUnreadCount();
           return;
         }
-        if (event.type === 'invitation_updated' || event.type === 'contract_updated') {
+        if (
+          event.type === 'invitation_updated' ||
+          event.type === 'contract_updated' ||
+          event.type === 'milestone_updated' ||
+          event.type === 'escrow_updated' ||
+          event.type === 'review_submitted'
+        ) {
           refreshUnreadCount();
           loadMatchedJobs();
           loadDashboard();
@@ -212,6 +221,20 @@ export function FreelancerDashboardPage() {
         badgeTone: 'red' as const,
       };
     }
+    if (
+      item.id === 'timeline' &&
+      ((overview?.milestoneStatusCounts.IN_PROGRESS ?? 0) +
+        (overview?.milestoneStatusCounts.PENDING ?? 0)) >
+        0
+    ) {
+      return {
+        ...item,
+        badge:
+          (overview?.milestoneStatusCounts.IN_PROGRESS ?? 0) +
+          (overview?.milestoneStatusCounts.PENDING ?? 0),
+        badgeTone: 'purple' as const,
+      };
+    }
     return item;
   });
 
@@ -259,6 +282,17 @@ export function FreelancerDashboardPage() {
           value: `${data.profile.availabilityStatus} (${data.profile.weeklyHours ?? 0} hrs/wk)`,
         },
         { label: 'Location', value: data.profile.location ?? 'Remote' },
+        {
+          label: 'Verified Rating',
+          value:
+            (data.profile.reviewCount ?? 0) > 0 && data.profile.ratingAvg != null
+              ? `${Number(data.profile.ratingAvg).toFixed(1)} / 5.0 (${data.profile.reviewCount} review${data.profile.reviewCount === 1 ? '' : 's'})`
+              : 'No verified reviews yet',
+        },
+        {
+          label: 'Completed Contracts',
+          value: `${data.profile.completedProjectsCount ?? 0} completed`,
+        },
       ]
     : [{ label: 'Status', value: 'Loading profile...' }];
 
@@ -280,6 +314,9 @@ export function FreelancerDashboardPage() {
     if (navId === 'contracts') {
       setSelectedContractMatchId(null);
       setSelectedContractId(null);
+    }
+    if (navId === 'timeline') {
+      setSelectedMilestoneContractId(null);
     }
     setActiveNav(navId);
   }
@@ -499,7 +536,44 @@ export function FreelancerDashboardPage() {
             setActiveNav('communication');
           }}
           onOpenRelatedWorkspace={() => handleSelectNav('jobs')}
+          onOpenMilestones={(contractId) => {
+            setSelectedMilestoneContractId(contractId);
+            setActiveNav('timeline');
+          }}
           onContractsChanged={loadDashboard}
+        />
+      ) : activeNav === 'timeline' ? (
+        <MilestonesWorkspace
+          role="FREELANCER"
+          searchQuery={searchQuery}
+          initialContractId={selectedMilestoneContractId}
+          onOpenContract={(contractId) => {
+            setSelectedContractMatchId(null);
+            setSelectedContractId(contractId);
+            setActiveNav('contracts');
+          }}
+          onOpenChat={(conversationId) => {
+            if (conversationId) {
+              setSelectedConversationId(conversationId);
+            }
+            setActiveNav('communication');
+          }}
+          onDashboardRefresh={loadDashboard}
+        />
+      ) : activeNav === 'financials' ? (
+        <FinancialsLedgerWorkspace
+          role="FREELANCER"
+          searchQuery={searchQuery}
+          onOpenContract={(contractId) => {
+            setSelectedContractMatchId(null);
+            setSelectedContractId(contractId);
+            setActiveNav('contracts');
+          }}
+          onOpenMilestones={(contractId) => {
+            setSelectedMilestoneContractId(contractId);
+            setActiveNav('timeline');
+          }}
+          onDashboardRefresh={loadDashboard}
         />
       ) : activeNav === 'jobs' || activeNav === 'projects' ? (
         <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-6 space-y-4 shadow-[0_10px_30px_rgba(12,14,28,0.28)]">

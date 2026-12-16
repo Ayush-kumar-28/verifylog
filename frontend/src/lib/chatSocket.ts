@@ -18,6 +18,27 @@ export type ChatSocketEvent =
       contractId: string;
       status: string;
     }
+  | {
+      type: 'milestone_updated';
+      contractId: string;
+      milestoneId: string;
+      status: string;
+      contractCompleted?: boolean;
+    }
+  | {
+      type: 'escrow_updated';
+      contractId: string;
+      milestoneId?: string;
+      typeName?: string;
+      amount?: number;
+    }
+  | {
+      type: 'review_submitted';
+      contractId: string;
+      reviewerUserId: string;
+      revieweeUserId: string;
+      rating: number;
+    }
   | { type: 'message_ack'; clientTempId: string; messageId: string; conversationId: string }
   | { type: 'error'; message: string; clientTempId?: string | null };
 

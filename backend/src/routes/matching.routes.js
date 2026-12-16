@@ -99,6 +99,9 @@ function formatDirectoryFreelancer(profile) {
     backgroundImageUrl:
       profile.backgroundImageUrl || buildDefaultFreelancerCoverUrl(profile.userId),
     location: profile.location,
+    completedProjectsCount: profile.completedProjectsCount ?? 0,
+    ratingAvg: profile.ratingAvg ?? null,
+    reviewCount: profile.reviewCount ?? 0,
     isCompleted: profile.isCompleted,
     updatedAt: profile.updatedAt,
   };

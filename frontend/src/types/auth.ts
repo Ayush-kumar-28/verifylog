@@ -48,6 +48,9 @@ export interface FreelancerProfile {
   avatarUrl: string | null;
   backgroundImageUrl: string | null;
   location: string | null;
+  completedProjectsCount?: number;
+  ratingAvg?: number | null;
+  reviewCount?: number;
   isCompleted: boolean;
 }
 

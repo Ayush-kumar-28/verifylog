@@ -44,6 +44,10 @@ function summarizeMilestones(contracts) {
         currency: contract.currency,
         estimatedDuration: m.estimatedDuration,
         status: m.status,
+        latestAiScore: m.latestAiScore ?? null,
+        latestAiVerdict: m.latestAiVerdict ?? null,
+        submittedAt: m.submittedAt ?? null,
+        approvedAt: m.approvedAt ?? null,
       });
     }
   }
@@ -169,6 +173,10 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
               amount: true,
               estimatedDuration: true,
               status: true,
+              latestAiScore: true,
+              latestAiVerdict: true,
+              submittedAt: true,
+              approvedAt: true,
             },
           },
         },
@@ -388,6 +396,10 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
               amount: true,
               estimatedDuration: true,
               status: true,
+              latestAiScore: true,
+              latestAiVerdict: true,
+              submittedAt: true,
+              approvedAt: true,
             },
           },
         },

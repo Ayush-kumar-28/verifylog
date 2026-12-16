@@ -34,6 +34,7 @@ interface ContractsWorkspaceProps {
   searchQuery?: string;
   onOpenChat?: (conversationId?: string | null) => void;
   onOpenRelatedWorkspace?: () => void;
+  onOpenMilestones?: (contractId: string) => void;
   onContractsChanged?: () => void;
 }
 
@@ -77,6 +78,7 @@ export function ContractsWorkspace({
   searchQuery = '',
   onOpenChat,
   onOpenRelatedWorkspace,
+  onOpenMilestones,
   onContractsChanged,
 }: ContractsWorkspaceProps) {
   const { user } = useAuth();
@@ -686,6 +688,18 @@ export function ContractsWorkspace({
                         Chat
                       </button>
                     )}
+                    {onOpenMilestones &&
+                      (activeContract.status === 'SIGNED_ACTIVE' ||
+                        activeContract.status === 'COMPLETED') && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenMilestones(activeContract.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#28C76F]/50 bg-[#28C76F]/15 hover:bg-[#28C76F]/25 px-2.5 py-1.5 text-[11px] font-semibold text-[#55E392] transition cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3 h-3" />
+                          Track &amp; Verify
+                        </button>
+                      )}
                     {activeContract.permissions.canEdit && (
                       <button
                         type="button"

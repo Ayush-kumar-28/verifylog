@@ -76,6 +76,31 @@ enum ContractMilestoneStatus {
   APPROVED
 }
 
+enum VerificationVerdict {
+  PASS
+  NEEDS_REVISION
+  INCOMPLETE
+}
+
+enum SubmissionAction {
+  WORK_LOG
+  SUBMISSION
+  CLIENT_APPROVED
+  CLIENT_REVISION_REQUESTED
+}
+
+enum EscrowTransactionType {
+  CONTRACT_FUNDED
+  MILESTONE_RELEASED
+  REFUND
+}
+
+enum EscrowTransactionStatus {
+  HELD
+  RELEASED
+  REFUNDED
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -96,9 +121,14 @@ model User {
   clientConversations     Conversation[]    @relation("ClientConversations")
   freelancerConversations Conversation[]    @relation("FreelancerConversations")
   sentChatMessages        ChatMessage[]
-  clientContracts         Contract[]        @relation("ClientContracts")
-  freelancerContracts     Contract[]        @relation("FreelancerContracts")
-  contractMessages        ContractMessage[]
+  clientContracts         Contract[]            @relation("ClientContracts")
+  freelancerContracts     Contract[]            @relation("FreelancerContracts")
+  contractMessages             ContractMessage[]
+  milestoneSubmissions         MilestoneSubmission[]
+  clientEscrowTransactions     EscrowTransaction[]   @relation("ClientEscrowTransactions")
+  freelancerEscrowTransactions EscrowTransaction[]   @relation("FreelancerEscrowTransactions")
+  reviewsGiven                 ProjectReview[]       @relation("ReviewsGiven")
+  reviewsReceived              ProjectReview[]       @relation("ReviewsReceived")
 
   @@index([primaryRole])
 }
@@ -148,10 +178,13 @@ model FreelancerProfile {
   portfolioUrl       String?
   githubUsername     String?
   githubUrl          String?
-  avatarUrl          String?
-  backgroundImageUrl String?
-  location           String?
-  isCompleted        Boolean            @default(false)
+  avatarUrl              String?
+  backgroundImageUrl     String?
+  location               String?
+  completedProjectsCount Int                @default(0)
+  ratingAvg              Float?
+  reviewCount            Int                @default(0)
+  isCompleted            Boolean            @default(false)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -318,18 +351,23 @@ model Contract {
   freelancerSignedAt    DateTime?
   clientSignatureName   String?
   freelancerSignatureName String?
-  changeRequestNote     String?
-  sentAt                DateTime?
-  createdAt             DateTime       @default(now())
-  updatedAt             DateTime       @updatedAt
+  changeRequestNote       String?
+  sentAt                  DateTime?
+  escrowFundedAmount      Int            @default(0)
+  escrowReleasedAmount    Int            @default(0)
+  escrowFundedAt          DateTime?
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
 
-  ideaSession     IdeaSession         @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
-  freelancerMatch FreelancerMatch     @relation(fields: [freelancerMatchId], references: [id], onDelete: Cascade)
-  conversation    Conversation?       @relation(fields: [conversationId], references: [id], onDelete: SetNull)
-  client          User                @relation("ClientContracts", fields: [clientUserId], references: [id], onDelete: Cascade)
-  freelancer      User                @relation("FreelancerContracts", fields: [freelancerUserId], references: [id], onDelete: Cascade)
-  milestones      ContractMilestone[]
-  messages        ContractMessage[]
+  ideaSession        IdeaSession         @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  freelancerMatch    FreelancerMatch     @relation(fields: [freelancerMatchId], references: [id], onDelete: Cascade)
+  conversation       Conversation?       @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  client             User                @relation("ClientContracts", fields: [clientUserId], references: [id], onDelete: Cascade)
+  freelancer         User                @relation("FreelancerContracts", fields: [freelancerUserId], references: [id], onDelete: Cascade)
+  milestones         ContractMilestone[]
+  messages           ContractMessage[]
+  escrowTransactions EscrowTransaction[]
+  reviews            ProjectReview[]
 
   @@index([clientUserId, updatedAt])
   @@index([freelancerUserId, updatedAt])
@@ -347,12 +385,44 @@ model ContractMilestone {
   amount             Int
   estimatedDuration  String
   status             ContractMilestoneStatus @default(PENDING)
+  startedAt          DateTime?
+  submittedAt        DateTime?
+  approvedAt         DateTime?
+  revisionNote       String?
+  latestAiScore      Int?
+  latestAiVerdict    VerificationVerdict?
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
 
-  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  contract          Contract              @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  submissions       MilestoneSubmission[]
+  escrowTransaction EscrowTransaction?
 
   @@index([contractId, orderIndex])
+}
+
+model MilestoneSubmission {
+  id                  String               @id @default(cuid())
+  milestoneId         String
+  authorUserId        String
+  action              SubmissionAction     @default(WORK_LOG)
+  summary             String
+  deliverableLinks    String[]             @default([])
+  evidenceNotes       String?
+  checklistMatched    Json?
+  aiVerificationScore Int?
+  aiVerdict           VerificationVerdict?
+  aiSummary           String?
+  aiStrengths         String[]             @default([])
+  aiGaps              String[]             @default([])
+  aiProvider          String?
+  createdAt           DateTime             @default(now())
+
+  milestone ContractMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  author    User              @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([milestoneId, createdAt])
+  @@index([authorUserId])
 }
 
 model ContractMessage {
@@ -369,4 +439,51 @@ model ContractMessage {
   sender   User?    @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
 
   @@index([contractId, createdAt])
+}
+
+model EscrowTransaction {
+  id               String                  @id @default(cuid())
+  referenceCode    String                  @unique
+  contractId       String
+  milestoneId      String?                 @unique
+  clientUserId     String
+  freelancerUserId String
+  type             EscrowTransactionType
+  status           EscrowTransactionStatus
+  amount           Int
+  currency         String                  @default("USD")
+  note             String?
+  createdAt        DateTime                @default(now())
+
+  contract   Contract           @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  milestone  ContractMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  client     User               @relation("ClientEscrowTransactions", fields: [clientUserId], references: [id], onDelete: Cascade)
+  freelancer User               @relation("FreelancerEscrowTransactions", fields: [freelancerUserId], references: [id], onDelete: Cascade)
+
+  @@index([contractId, createdAt])
+  @@index([clientUserId, createdAt])
+  @@index([freelancerUserId, createdAt])
+}
+
+model ProjectReview {
+  id                  String   @id @default(cuid())
+  contractId          String
+  reviewerUserId      String
+  revieweeUserId      String
+  reviewerRole        RoleType
+  rating              Int
+  communicationRating Int
+  qualityRating       Int
+  timelinessRating    Int
+  comment             String
+  verifiedCompleted   Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  reviewer User     @relation("ReviewsGiven", fields: [reviewerUserId], references: [id], onDelete: Cascade)
+  reviewee User     @relation("ReviewsReceived", fields: [revieweeUserId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, reviewerUserId])
+  @@index([revieweeUserId, createdAt])
 }

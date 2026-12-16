@@ -649,13 +649,24 @@ export function FindFreelancersWorkspace({
                       </div>
 
                       <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <span className="text-xs font-bold text-[#7367F0] shrink-0">
                             #{index + 1}
                           </span>
                           <h4 className="text-sm font-bold text-white truncate">
                             {f.fullName}
                           </h4>
+                          {(f.reviewCount ?? 0) > 0 && f.ratingAvg !== null && f.ratingAvg !== undefined && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9F43]/15 border border-[#FF9F43]/40 px-2 py-0.5 text-[10px] font-semibold text-[#FFB976] tabular-nums">
+                              <Star className="w-2.5 h-2.5 fill-[#FF9F43] text-[#FF9F43]" />
+                              {Number(f.ratingAvg).toFixed(1)} ({f.reviewCount})
+                            </span>
+                          )}
+                          {(f.completedProjectsCount ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#28C76F]/15 border border-[#28C76F]/40 px-2 py-0.5 text-[10px] font-semibold text-[#55E392] tabular-nums">
+                              {f.completedProjectsCount} done
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-[#B6BBD6] leading-snug line-clamp-2">
                           {f.headline || 'VerifiedLog Freelancer'}
@@ -960,6 +971,18 @@ export function FindFreelancersWorkspace({
                               <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1F32] border border-[#323652] px-2.5 py-0.5 text-[10.5px] text-[#C7CBE6]">
                                 <Briefcase className="w-3 h-3 text-[#7367F0]" />
                                 {f.experienceYears} yrs
+                              </span>
+                            )}
+                            {(f.reviewCount ?? 0) > 0 && f.ratingAvg !== null && f.ratingAvg !== undefined && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9F43]/15 border border-[#FF9F43]/40 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#FFB976] tabular-nums">
+                                <Star className="w-3 h-3 fill-[#FF9F43] text-[#FF9F43]" />
+                                {Number(f.ratingAvg).toFixed(1)} ({f.reviewCount})
+                              </span>
+                            )}
+                            {(f.completedProjectsCount ?? 0) > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#28C76F]/15 border border-[#28C76F]/40 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#55E392] tabular-nums">
+                                <CheckCircle2 className="w-3 h-3" />
+                                {f.completedProjectsCount} done
                               </span>
                             )}
                           </div>

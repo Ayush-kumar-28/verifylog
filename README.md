@@ -1,136 +1,111 @@
-# VerifiedLog AI Service
+# VerifyLog
 
-Modular Python + FastAPI microservice powering the AI agents for **VerifiedLog**, an AI-powered freelancing and project collaboration platform.
-
-Currently implemented:
-- **Project Understanding Agent** (`/api/v1/understanding/*`)
-
-Planned future agents (plug into `app/agents/` and `app/api/v1/`):
-- Freelancer Matching Agent
-- Milestone & Task Breakdown Agent
-- Verification & Log Review Agent
+Full-stack AI-powered freelancing, milestone execution, deliverable verification, and escrow collaboration platform built with **React + TypeScript + Tailwind CSS**, **Node.js + Express**, **PostgreSQL + Prisma**, **WebSockets**, and **Google Gemini / OpenAI** AI agents (with deterministic local fallbacks).
 
 ---
 
-## Key Features (Project Understanding Agent)
+## Platform Capabilities
 
-1. **Natural-language intake:** Extracts structured project context across 6 core dimensions (`users`, `features`, `integrations`, `budget`, `timeline`, `expected_outcomes`).
-2. **Targeted clarification questions:** Asks 2–4 focused questions per turn only for missing or partial dimensions.
-3. **Persistent conversation context:** Stores conversation turns, extracted facts, brief drafts, and approval state in SQLite (`session_id` based).
-4. **Structured 10-section Project Brief:** Generates `overview`, `problem_statement`, `target_users`, `scope`, `features`, `functional_requirements`, `deliverables`, `estimated_budget`, `timeline`, and `acceptance_criteria`.
-5. **Anti-hallucination guardrails:** Deterministic Python validators guarantee missing budget or timeline info stays `null` (`"not_provided"` / `"flexible"`) and is **never invented**.
-6. **Client approval gate:** Briefs remain `ready_for_matching: false` until explicitly approved via `/approve`. Any revision increments `version` and resets approval.
+1. **Authentication, Profiles & Live Dashboards** (`/api/auth`, `/api/profiles`, `/api/dashboard`)
+   - JWT authentication with `CLIENT` and `FREELANCER` onboarding, editable company/freelancer profiles, custom avatar and cover media, and real-time WebSocket-backed metric dashboards.
+
+2. **AI Idea Explainer & Project Scoper** (`/api/ideas`)
+   - Multi-turn discovery agent that extracts structured project context, scopes features, platforms, and milestones without fabricating missing budgets or timelines, and locks a client-approved Project Brief for matching.
+
+3. **AI Freelancer Matching, Talent Directory & Real-Time Chat** (`/api/matching`, `/api/chat`, `ws /api/chat/ws`)
+   - Ranks eligible freelancers by skill match, rate alignment, and availability alongside a searchable directory of 30 auto-seeded sample freelancer profiles, shortlist/invitation management, and persistent real-time project messaging.
+
+4. **AI Contracts Studio & Dual E-Signatures** (`/api/contracts`)
+   - Drafts milestone-backed contracts grounded in the approved brief, profiles, and chat history; supports interactive AI contract Q&A and refinement, freelancer change requests, and transaction-safe dual e-signatures (`SIGNED_ACTIVE`).
+
+5. **Milestone Execution, Proof-of-Work Logs & AI Verification Agent** (`/api/milestones`)
+   - Freelancers start milestones, post timestamped progress logs with deliverable URLs and evidence notes, run live AI Pre-Checks against acceptance criteria, and submit proof for verification.
+   - VerifyLog's Verification Agent (`backend/src/services/ai/verificationAgent.js`) evaluates submitted work against every milestone deliverable and acceptance criterion (`PASS`, `NEEDS_REVISION`, or `INCOMPLETE`). Clients approve deliverables or request revisions, automatically completing the contract once all milestones are approved.
+
+6. **Escrow Payout Ledger & Verified Completion Reviews** (`/api/financials`, `/api/reviews`)
+   - Clients fund contract escrow (`CONTRACT_FUNDED`), milestone approvals automatically release payouts (`MILESTONE_RELEASED`), and both parties can export transaction statements to CSV and publish verified post-completion star ratings (`rating`, communication, quality, timeliness) reflected on freelancer profiles.
 
 ---
 
 ## Project Structure
 
 ```text
-├── .env.example
-├── pyproject.toml
-├── app/
-│   ├── main.py                              # FastAPI app, CORS, error handlers
-│   ├── core/
-│   │   ├── config.py                        # Environment settings (.env)
-│   │   └── logging.py
-│   ├── llm/
-│   │   ├── base.py                          # Vendor-agnostic LLMClient interface
-│   │   ├── gemini_client.py                 # Google Gemini (google-genai)
-│   │   ├── openai_client.py                 # OpenAI / Groq / OpenRouter
-│   │   └── factory.py
-│   ├── storage/
-│   │   ├── base.py                          # SessionRepository interface
-│   │   ├── memory_store.py
-│   │   ├── sqlite_store.py                  # Default persistent SQLite store
-│   │   └── factory.py
-│   ├── agents/
-│   │   └── project_understanding/
-│   │       ├── schemas.py                   # Pydantic v2 models & API contracts
-│   │       ├── prompts.py                   # Modular prompt templates
-│   │       ├── validators.py                # Budget/timeline & approval guardrails
-│   │       └── agent.py                     # Conversation & brief orchestration
-│   └── api/
-│       └── v1/
-│           ├── health.py
-│           └── understanding.py
-└── tests/
+VerifyLog/
+├── backend/
+│   ├── prisma/
+│   │   ├── migrations/              # PostgreSQL schema migrations
+│   │   └── schema.prisma            # Users, briefs, matches, chat, contracts, milestones, escrow, reviews
+│   └── src/
+│       ├── config/env.js            # Environment config (.env)
+│       ├── lib/                     # Prisma client, JWT/audit helpers, WebSocket pub/sub
+│       ├── middleware/auth.js       # JWT & role guards
+│       ├── routes/                  # auth, profiles, dashboard, ideas, matching, chat, contracts, milestones, financials, reviews
+│       ├── services/ai/             # Scoper, Matcher, Contract Agent, Verification Agent
+│       ├── scripts/                 # Seeder and automated end-to-end verification suites
+│       ├── app.js                   # Express app wiring
+│       └── server.js                # HTTP + WebSocket server entrypoint (port 5000)
+├── frontend/
+│   └── src/
+│       ├── components/              # Dashboards, Workspaces (Idea, Matching, Chat, Contracts, Milestones, Financials)
+│       ├── context/AuthContext.tsx  # Session & auth state
+│       ├── lib/                     # API client & chatSocket WebSocket wrapper
+│       ├── pages/                   # Home, Auth, Role Selection, Profile Setup, Client & Freelancer Dashboards
+│       └── types/                   # Shared TypeScript interfaces
+├── SETUP.md                         # Team database & environment setup notes
+└── README.md
 ```
 
 ---
 
 ## Setup & Running Locally
 
-### 1. Create virtual environment & install dependencies
+### Prerequisites
+- **Node.js** 20+
+- **PostgreSQL** running locally (configured via `backend/.env`)
+- Optional AI keys (`GEMINI_API_KEY` and/or `OPENAI_API_KEY`) in `backend/.env` — deterministic local fallbacks run automatically when API keys are omitted or rate-limited.
+
+### 1. Backend Setup (`backend/`)
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-```
-
-### 2. Configure `.env`
-
-```powershell
+cd backend
 Copy-Item .env.example .env
+# Edit DATABASE_URL (and optional GEMINI_API_KEY / OPENAI_API_KEY) in backend/.env
+npm install
+npx prisma migrate deploy
+npx prisma generate
+npm run seed:freelancers
+npm run dev
 ```
 
-Edit `.env` and set either:
-- **Gemini:** `LLM_PROVIDER=gemini` and `GEMINI_API_KEY=...`
-- **OpenAI / OpenAI-compatible (Groq, OpenRouter):** `LLM_PROVIDER=openai`, `OPENAI_API_KEY=...`, and optionally `OPENAI_BASE_URL=...`
+Backend API & WebSocket server starts at `http://localhost:5000` (health check: `GET /api/health`).
 
-### 3. Start the FastAPI server
+### 2. Frontend Setup (`frontend/`)
 
 ```powershell
-uvicorn app.main:app --reload --port 8001
+cd frontend
+npm install
+npm run dev
 ```
 
-Open interactive API documentation at: `http://localhost:8001/docs`
-
-### 4. Run automated tests (no API key required)
-
-```powershell
-pytest -v
-```
+Frontend Vite dev server starts at `http://localhost:5173` (proxying `/api` requests and `/api/chat/ws` to port `5000`).
 
 ---
 
-## Node.js Backend Integration Example
+## Verification & Build Commands
 
-Your Node.js backend talks to this service over HTTP using `session_id`:
+Run backend verification suites against your configured PostgreSQL database (`backend/`):
 
-```javascript
-const AI_BASE_URL = "http://localhost:8001/api/v1";
+```powershell
+npm run check          # Node syntax check
+npm run verify:phase1  # Auth, roles, profiles, and dashboard stats E2E
+npm run verify:phase2  # AI Idea Explainer scoping and approval E2E
+npm run verify:phase4  # AI Contracts drafting, revisions, and dual e-sign E2E
+npm run verify:phase5  # Milestone execution, AI verification, and approval E2E
+npm run verify:phase6  # Escrow ledger, payout release, and verified reviews E2E
+```
 
-// 1. Start a project understanding session
-const startRes = await fetch(`${AI_BASE_URL}/understanding/sessions`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    client_id: "user_123",
-    project_id: "proj_456",
-    project_idea: "I want to build a web platform for booking verified local tutors."
-  })
-});
-const turn1 = await startRes.json();
+Run frontend typecheck and production build (`frontend/`):
 
-// 2. Send client's answers to clarification questions
-const msgRes = await fetch(`${AI_BASE_URL}/understanding/sessions/${turn1.session_id}/message`, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    message: "Target users are parents and tutors. Needs Stripe payments and Google Calendar sync. Budget not decided yet."
-  })
-});
-const turn2 = await msgRes.json();
-
-// 3. Once brief is generated (state === "awaiting_approval"), approve it explicitly
-if (turn2.brief) {
-  const approveRes = await fetch(`${AI_BASE_URL}/understanding/sessions/${turn1.session_id}/approve`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ approved: true })
-  });
-  const approved = await approveRes.json();
-  // approved.ready_for_matching === true
-}
+```powershell
+npm run build
 ```
