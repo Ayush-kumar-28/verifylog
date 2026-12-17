@@ -1,5 +1,5 @@
-import { env } from '../../config/env.js';
 import { parseBudgetRange } from './freelancerMatcher.js';
+import { invokeJsonLlm } from './llmClient.js';
 
 const CONTRACT_DRAFT_SYSTEM_PROMPT = `You are VerifyLog AI Contract Agent (Phase 4) — a structured, neutral, practical software contracting specialist.
 
@@ -67,102 +67,14 @@ Respond ONLY with valid JSON matching:
   "updatedContract": null
 }`;
 
-function extractJsonObject(raw) {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const first = candidate.indexOf('{');
-  const last = candidate.lastIndexOf('}');
-  if (first === -1 || last <= first) return null;
-  try {
-    return JSON.parse(candidate.slice(first, last + 1));
-  } catch {
-    return null;
-  }
-}
-
 async function callContractLlm(systemPrompt, payloadObj) {
-  const userContent = JSON.stringify(payloadObj);
-
-  if (env.geminiApiKey) {
-    const candidateModels = Array.from(
-      new Set(
-        [
-          env.geminiModel,
-          'gemini-2.5-flash',
-          'gemini-flash-lite-latest',
-        ].filter(Boolean),
-      ),
-    );
-
-    for (const model of candidateModels) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model,
-        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts: [{ text: userContent }] }],
-            generationConfig: {
-              temperature: 0.25,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: AbortSignal.timeout(18000),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const rawText = (data.candidates?.[0]?.content?.parts ?? [])
-            .map((p) => (typeof p?.text === 'string' ? p.text : ''))
-            .join('\n');
-          const parsed = extractJsonObject(rawText);
-          if (parsed) {
-            return { parsed, provider: `gemini:${model}` };
-          }
-        }
-      } catch (err) {
-        console.warn(`[ContractAgent] Gemini ${model} failed:`, err?.message || err);
-      }
-    }
-  }
-
-  if (env.openaiApiKey) {
-    try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.openaiApiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.openaiModel,
-          temperature: 0.25,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userContent },
-          ],
-        }),
-        signal: AbortSignal.timeout(18000),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const parsed = extractJsonObject(data.choices?.[0]?.message?.content ?? '');
-        if (parsed) {
-          return { parsed, provider: `openai:${env.openaiModel}` };
-        }
-      }
-    } catch (err) {
-      console.warn('[ContractAgent] OpenAI failed:', err?.message || err);
-    }
-  }
-
-  return null;
+  return invokeJsonLlm({
+    systemPrompt,
+    payload: payloadObj,
+    temperature: 0.25,
+    timeoutMs: 15000,
+    tag: 'ContractAgent',
+  });
 }
 
 function toStringList(value, fallback = []) {

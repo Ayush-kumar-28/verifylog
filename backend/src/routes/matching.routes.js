@@ -1328,11 +1328,12 @@ router.post('/sessions/:sessionId/run-all', requireAuth, requireRole(RoleType.CL
     });
 
     const roles = session.teamRoles;
-    const roleResults = [];
-    for (const role of roles) {
-      const result = await matchFreelancersForBrief({ session, candidates, teamRole: role });
-      roleResults.push({ role, matches: result.matches, aiProvider: result.aiProvider });
-    }
+    const roleResults = await Promise.all(
+      roles.map(async (role) => {
+        const result = await matchFreelancersForBrief({ session, candidates, teamRole: role });
+        return { role, matches: result.matches, aiProvider: result.aiProvider };
+      }),
+    );
 
     const existing = await prisma.freelancerMatch.findMany({
       where: { ideaSessionId: session.id },

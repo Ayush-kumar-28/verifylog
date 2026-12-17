@@ -1,5 +1,7 @@
 import { AvailabilityStatus } from '@prisma/client';
 import { env } from '../../config/env.js';
+import { invokeJsonLlm } from './llmClient.js';
+import { rankCandidatesWithMl } from './mlClient.js';
 
 const SKILL_ALIASES = new Map([
   ['react', ['react', 'reactjs', 'react.js', 'next', 'nextjs', 'next.js']],
@@ -371,83 +373,6 @@ function buildDeterministicCandidate(candidate, requiredSkills, brief, targetBud
   };
 }
 
-function extractJsonObject(text) {
-  if (!text || typeof text !== 'string') return null;
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : text.trim();
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) return null;
-  try {
-    return JSON.parse(candidate.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-}
-
-async function callGeminiMatcher(promptPayload) {
-  const models = Array.from(
-    new Set([env.geminiModel, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'].filter(Boolean)),
-  );
-  for (const model of models) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: MATCHER_SYSTEM_PROMPT }] },
-          contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: AbortSignal.timeout(18000),
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      const rawText = (data.candidates?.[0]?.content?.parts ?? [])
-        .map((p) => (typeof p?.text === 'string' ? p.text : ''))
-        .join('\n');
-      const parsed = extractJsonObject(rawText);
-      if (parsed && Array.isArray(parsed.rankings)) {
-        return { parsed, provider: `gemini:${model}` };
-      }
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
-async function callOpenAiMatcher(promptPayload) {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.openaiApiKey}`,
-    },
-    body: JSON.stringify({
-      model: env.openaiModel,
-      temperature: 0.25,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: MATCHER_SYSTEM_PROMPT },
-        { role: 'user', content: promptPayload },
-      ],
-    }),
-    signal: AbortSignal.timeout(18000),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  const parsed = extractJsonObject(data.choices?.[0]?.message?.content ?? '');
-  if (parsed && Array.isArray(parsed.rankings)) {
-    return { parsed, provider: `openai:${env.openaiModel}` };
-  }
-  return null;
-}
-
 /**
  * Runs the VerifyLog Phase 3 Freelancer Matching Agent against an approved IdeaSession brief.
  */
@@ -492,11 +417,12 @@ export async function matchFreelancersForBrief({ session, candidates, teamRole =
   const topShortlist = scored.slice(0, 10);
   let aiProvider = 'verifylog-matcher';
 
-  if (topShortlist.length > 0 && (env.geminiApiKey || env.openaiApiKey)) {
-    const promptPayload = JSON.stringify({
+  if (topShortlist.length > 0) {
+    const rawSummary = brief.summary ?? session.rawIdea ?? '';
+    const promptObj = {
       projectBrief: {
         projectTitle: brief.projectTitle ?? session.title,
-        summary: brief.summary ?? session.rawIdea,
+        summary: rawSummary.length > 400 ? `${rawSummary.slice(0, 400)}...` : rawSummary,
         platforms: brief.platforms ?? memory?.platforms ?? ['website'],
         coreFeatures: Array.isArray(brief.coreFeatures) ? brief.coreFeatures.slice(0, 8) : [],
         recommendedSkills: requiredSkills,
@@ -522,14 +448,36 @@ export async function matchFreelancersForBrief({ session, candidates, teamRole =
         missingSkills: c.missingSkills,
         rateFitSummary: c.rateFitSummary,
         availabilitySummary: c.availabilitySummary,
-        profile: c.profileSnapshot,
+        profile: {
+          ...c.profileSnapshot,
+          bio:
+            typeof c.profileSnapshot.bio === 'string' && c.profileSnapshot.bio.length > 180
+              ? `${c.profileSnapshot.bio.slice(0, 180)}...`
+              : c.profileSnapshot.bio,
+          skills: Array.isArray(c.profileSnapshot.skills)
+            ? c.profileSnapshot.skills.slice(0, 12)
+            : [],
+        },
       })),
-    });
+    };
 
     try {
-      let llmResult = env.geminiApiKey ? await callGeminiMatcher(promptPayload) : null;
-      if (!llmResult && env.openaiApiKey) {
-        llmResult = await callOpenAiMatcher(promptPayload);
+      const mlResult = await rankCandidatesWithMl(promptObj);
+      let llmResult = null;
+      if (mlResult?.rankings && !env.mlMatcherUseLlm) {
+        llmResult = {
+          parsed: { rankings: mlResult.rankings },
+          provider: `hybrid-ml:${mlResult.backend || 'semantic-ranker'}`,
+        };
+      } else if (env.geminiApiKey || env.openaiApiKey) {
+        llmResult = await invokeJsonLlm({
+          systemPrompt: MATCHER_SYSTEM_PROMPT,
+          payload: JSON.stringify(promptObj),
+          temperature: 0.25,
+          timeoutMs: 10000,
+          validateParsed: (p) => Array.isArray(p?.rankings),
+          tag: 'FreelancerMatcher',
+        });
       }
 
       if (llmResult?.parsed?.rankings) {

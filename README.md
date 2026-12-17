@@ -91,7 +91,7 @@ flowchart LR
 | **Frontend** | React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router v7, Lucide Icons |
 | **Backend** | Node.js (ESM), Express 5, `ws` WebSocket Server, Zod, JWT, `bcryptjs`, `multer`, `pdfkit`, `nodemailer`, Helmet, CORS |
 | **Database & ORM** | PostgreSQL, Prisma 6 (`schema.prisma` + versioned SQL migrations) |
-| **AI & Fallbacks** | Google Gemini API, OpenAI API (optional), deterministic local engines across all 5 AI domains |
+| **AI & Hybrid ML** | Google Gemini API, OpenAI API (optional), shared low-latency `llmClient` + `mlClient` bridge, Python FastAPI ML microservice (`scikit-learn`, optional `sentence-transformers` & `lightgbm`), deterministic local engines across all 5 AI domains |
 
 ---
 
@@ -99,6 +99,10 @@ flowchart LR
 
 ```text
 VerifyLog/
+├── app/                             # Python FastAPI Hybrid ML microservice (port 8001)
+│   ├── config.py                    # ML host, port, embedding backend & confidence threshold
+│   ├── main.py                      # /health, /v1/intent/*, /v1/matching/rank, /v1/team/predict, /v1/verification/triage
+│   └── models/                      # embeddings, intent_router, semantic_matcher, team_estimator, verification_triage
 ├── backend/
 │   ├── prisma/
 │   │   ├── migrations/              # Versioned PostgreSQL migrations
@@ -108,7 +112,7 @@ VerifyLog/
 │       ├── lib/                     # Prisma, attachments, mailer, pdfGenerator, WebSocket pub/sub & chatService
 │       ├── middleware/auth.js       # JWT, verification & role guards
 │       ├── routes/                  # auth, profiles, dashboard, ideas, matching, chat, contracts, milestones, financials, reviews, disputes, uploads
-│       ├── services/ai/             # Scoper orchestrator, teamPlanner, freelancerMatcher, contractAgent, verificationAgent, disputeAgent
+│       ├── services/ai/             # orchestrator, llmClient, mlClient, geminiClient, teamPlanner, freelancerMatcher, contractAgent, verificationAgent, disputeAgent
 │       ├── scripts/                 # Seeder (30 profiles) and automated end-to-end verification suites (phases 1–9)
 │       ├── app.js                   # Express app wiring
 │       └── server.js                # HTTP + WebSocket server entrypoint (port 5000)
@@ -119,6 +123,8 @@ VerifyLog/
 │       ├── lib/                     # API/upload/download client, avatar helpers & chatSocket WebSocket wrapper
 │       ├── pages/                   # Home, Auth (Login/Signup/Verify/Reset), PublicProfilePage, Role Selection, Profile Setup, Dashboards
 │       └── types/                   # Shared TypeScript interfaces
+├── tests/                           # Pytest suite for the Python ML microservice
+├── pyproject.toml                   # Python ML dependencies & pytest config
 ├── .env.example                     # Root environment template
 ├── SETUP.md                         # Team database & environment setup notes
 └── README.md
@@ -149,7 +155,8 @@ VerifyLog/
 ### Prerequisites
 - **Node.js** 20+
 - **PostgreSQL** running locally (configured via `backend/.env`)
-- Optional AI keys (`GEMINI_API_KEY` and/or `OPENAI_API_KEY`) in `backend/.env` — deterministic local fallbacks run automatically when API keys are omitted or rate-limited.
+- **Python 3.11+** (optional, for the local FastAPI ML microservice that accelerates intent routing, semantic candidate ranking, team mode prediction, and milestone triage)
+- Optional AI keys (`GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_SEARCH_GROUNDING`, and/or `OPENAI_API_KEY`) and ML bridge settings (`ML_SERVICE_URL=http://127.0.0.1:8001`, `ML_SERVICE_ENABLED=true`) in `backend/.env` — deterministic local fallbacks run automatically when API keys or the ML service are unavailable.
 - Optional OAuth & Email settings in `backend/.env` (`GOOGLE_CLIENT_ID`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `REQUIRE_EMAIL_VERIFICATION`). Without `SMTP_HOST` in development, verification and reset links are logged to the backend console and surfaced as `previewUrl`s.
 
 ### 1. Backend Setup (`backend/`)
@@ -177,9 +184,28 @@ npm run dev
 
 Frontend Vite dev server starts at `http://localhost:5173` (proxying `/api` requests and `/api/chat/ws` to port `5000`).
 
+### 3. Hybrid Python ML Microservice (Optional Latency Accelerator)
+
+From the repository root:
+
+```powershell
+pip install -e ".[dev]"
+# Optional neural embeddings + LightGBM ranker:
+# pip install -e ".[ml,dev]"
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+```
+
+The ML service starts at `http://127.0.0.1:8001` (`GET /health`) and handles routine Idea Explainer intent gating (`POST /v1/intent/classify`), semantic freelancer ranking (`POST /v1/matching/rank`), team staffing mode prediction (`POST /v1/team/predict`), and milestone verification pre-triage (`POST /v1/verification/triage`). If it is offline, the Node.js backend automatically falls back via `mlClient.js`'s circuit breaker.
+
 ---
 
 ## Verification & Build Commands
+
+Run Python ML microservice tests (repository root):
+
+```powershell
+python -m pytest -v tests/test_ml_service.py
+```
 
 Run backend verification suites against your configured PostgreSQL database (`backend/`):
 

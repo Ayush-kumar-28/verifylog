@@ -1,4 +1,4 @@
-import { env } from '../../config/env.js';
+import { invokeJsonLlm } from './llmClient.js';
 
 const VALID_OUTCOMES = new Set([
   'FULL_REFUND',
@@ -27,21 +27,6 @@ Rules:
   "recommendedOutcome": "FULL_REFUND",
   "suggestedRefundAmount": 1200
 }`;
-
-function extractJsonObject(raw) {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const first = candidate.indexOf('{');
-  const last = candidate.lastIndexOf('}');
-  if (first === -1 || last <= first) return null;
-  try {
-    return JSON.parse(candidate.slice(first, last + 1));
-  } catch {
-    return null;
-  }
-}
 
 export function computeRemainingHeldEscrow(contract) {
   const funded = Number(contract?.escrowFundedAmount || 0);
@@ -80,74 +65,13 @@ function normalizeAiMediationResult(parsed, remainingHeld, provider) {
 }
 
 async function callMediationLlm(payloadObj) {
-  const userContent = JSON.stringify(payloadObj);
-
-  if (env.geminiApiKey) {
-    const candidateModels = Array.from(
-      new Set([env.geminiModel, 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean)),
-    );
-    for (const model of candidateModels) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model,
-        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: MEDIATION_SYSTEM_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: userContent }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: 'application/json',
-            },
-          }),
-        });
-        if (!response.ok) continue;
-        const data = await response.json();
-        const text =
-          data?.candidates?.[0]?.content?.parts
-            ?.map((p) => p?.text || '')
-            .join('\n')
-            .trim() || '';
-        const parsed = extractJsonObject(text);
-        if (parsed) return { parsed, provider: `gemini:${model}` };
-      } catch {
-        // try next model
-      }
-    }
-  }
-
-  if (env.openaiApiKey) {
-    try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.openaiApiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.openaiModel || 'gpt-4o-mini',
-          temperature: 0.2,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: MEDIATION_SYSTEM_PROMPT },
-            { role: 'user', content: userContent },
-          ],
-        }),
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const text = data?.choices?.[0]?.message?.content?.trim() || '';
-        const parsed = extractJsonObject(text);
-        if (parsed) return { parsed, provider: `openai:${env.openaiModel || 'gpt-4o-mini'}` };
-      }
-    } catch {
-      // fall through to deterministic mediator
-    }
-  }
-
-  return null;
+  return invokeJsonLlm({
+    systemPrompt: MEDIATION_SYSTEM_PROMPT,
+    payload: payloadObj,
+    temperature: 0.2,
+    timeoutMs: 12000,
+    tag: 'DisputeAgent',
+  });
 }
 
 export function buildDeterministicMediation({

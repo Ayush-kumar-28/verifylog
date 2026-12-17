@@ -1,4 +1,5 @@
-import { env } from '../../config/env.js';
+import { invokeJsonLlm } from './llmClient.js';
+import { triageVerificationWithMl } from './mlClient.js';
 
 const VERIFICATION_SYSTEM_PROMPT = `You are VerifyLog AI Verification & Log Review Agent — a strict, neutral software QA and deliverable auditor.
 
@@ -65,96 +66,14 @@ const STOP_WORDS = new Set([
   'platform',
 ]);
 
-function extractJsonObject(raw) {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const first = candidate.indexOf('{');
-  const last = candidate.lastIndexOf('}');
-  if (first === -1 || last <= first) return null;
-  try {
-    return JSON.parse(candidate.slice(first, last + 1));
-  } catch {
-    return null;
-  }
-}
-
 async function callVerificationLlm(payloadObj) {
-  const userContent = JSON.stringify(payloadObj);
-
-  if (env.geminiApiKey) {
-    const candidateModels = Array.from(
-      new Set([env.geminiModel, 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean)),
-    );
-
-    for (const model of candidateModels) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model,
-        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: VERIFICATION_SYSTEM_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: userContent }] }],
-            generationConfig: {
-              temperature: 0.15,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: AbortSignal.timeout(18000),
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const rawText = (data.candidates?.[0]?.content?.parts ?? [])
-            .map((p) => (typeof p?.text === 'string' ? p.text : ''))
-            .join('\n');
-          const parsed = extractJsonObject(rawText);
-          if (parsed) {
-            return { parsed, provider: `gemini:${model}` };
-          }
-        }
-      } catch (err) {
-        console.warn(`[VerificationAgent] Gemini ${model} failed:`, err?.message || err);
-      }
-    }
-  }
-
-  if (env.openaiApiKey) {
-    try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.openaiApiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.openaiModel,
-          temperature: 0.15,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: VERIFICATION_SYSTEM_PROMPT },
-            { role: 'user', content: userContent },
-          ],
-        }),
-        signal: AbortSignal.timeout(18000),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const parsed = extractJsonObject(data.choices?.[0]?.message?.content ?? '');
-        if (parsed) {
-          return { parsed, provider: `openai:${env.openaiModel}` };
-        }
-      }
-    } catch (err) {
-      console.warn('[VerificationAgent] OpenAI failed:', err?.message || err);
-    }
-  }
-
-  return null;
+  return invokeJsonLlm({
+    systemPrompt: VERIFICATION_SYSTEM_PROMPT,
+    payload: payloadObj,
+    temperature: 0.15,
+    timeoutMs: 12000,
+    tag: 'VerificationAgent',
+  });
 }
 
 function tokenizeKeywords(text) {
@@ -432,8 +351,43 @@ export async function verifyMilestoneWork({ contract, milestone, submission, pri
     })),
   };
 
+  const mlTriage = await triageVerificationWithMl(payload);
+  if (mlTriage && mlTriage.needsLlmAudit === false) {
+    const normalizedMl = normalizeVerificationReport(
+      {
+        score: mlTriage.mlScore,
+        verdict: mlTriage.verdict,
+        checklist: mlTriage.checklist,
+        summary: localReport.summary,
+        strengths: localReport.strengths,
+        gaps: localReport.gaps,
+      },
+      localReport,
+      expectedCriteria,
+    );
+    return {
+      ...normalizedMl,
+      aiProvider: `hybrid-ml:${mlTriage.backend || 'verification-triage'}`,
+    };
+  }
+
   const llmResult = await callVerificationLlm(payload);
   if (!llmResult) {
+    if (mlTriage) {
+      const normalizedMl = normalizeVerificationReport(
+        {
+          score: mlTriage.mlScore,
+          verdict: mlTriage.verdict,
+          checklist: mlTriage.checklist,
+        },
+        localReport,
+        expectedCriteria,
+      );
+      return {
+        ...normalizedMl,
+        aiProvider: `hybrid-ml:${mlTriage.backend || 'verification-triage'}`,
+      };
+    }
     return localReport;
   }
 

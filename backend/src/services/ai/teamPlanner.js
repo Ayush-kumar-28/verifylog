@@ -1,5 +1,7 @@
 import { env } from '../../config/env.js';
 import { parseBudgetRange } from './freelancerMatcher.js';
+import { invokeJsonLlm } from './llmClient.js';
+import { predictTeamWithMl } from './mlClient.js';
 
 const TEAM_PLANNER_SYSTEM_PROMPT = `You are the VerifyLog AI Project Staffing & Team Architect.
 
@@ -567,20 +569,6 @@ export function buildDeterministicTeamPlan({ session, requestedMode = 'AUTO' }) 
   };
 }
 
-function extractJsonObject(raw) {
-  if (!raw || typeof raw !== 'string') return null;
-  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : raw.trim();
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start === -1 || end <= start) return null;
-  try {
-    return JSON.parse(candidate.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-}
-
 function classifyRoleDomain(role) {
   const title = String(role?.title ?? '').toLowerCase();
   const text = `${title} ${String(role?.responsibilities ?? '').toLowerCase()}`;
@@ -660,80 +648,51 @@ export function filterLlmRolesToProjectNeeds(rawRoles, baseline) {
 }
 
 async function callTeamPlannerLlm(payloadObj) {
-  const userContent = JSON.stringify(payloadObj);
-  if (env.geminiApiKey) {
-    const models = Array.from(
-      new Set([env.geminiModel, 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean)),
-    );
-    for (const model of models) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model,
-        )}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: TEAM_PLANNER_SYSTEM_PROMPT }] },
-            contents: [{ role: 'user', parts: [{ text: userContent }] }],
-            generationConfig: { temperature: 0.15, responseMimeType: 'application/json' },
-          }),
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!res.ok) continue;
-        const data = await res.json();
-        const text = (data?.candidates?.[0]?.content?.parts ?? [])
-          .map((p) => p?.text || '')
-          .join('\n');
-        const parsed = extractJsonObject(text);
-        if (parsed?.roles?.length) return { parsed, provider: `gemini:${model}` };
-      } catch {
-        // try next model
-      }
-    }
-  }
-
-  if (env.openaiApiKey) {
-    try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${env.openaiApiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.openaiModel || 'gpt-4o-mini',
-          temperature: 0.15,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: TEAM_PLANNER_SYSTEM_PROMPT },
-            { role: 'user', content: userContent },
-          ],
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const text = data?.choices?.[0]?.message?.content ?? '';
-        const parsed = extractJsonObject(text);
-        if (parsed?.roles?.length) {
-          return { parsed, provider: `openai:${env.openaiModel || 'gpt-4o-mini'}` };
-        }
-      }
-    } catch {
-      // fall back to deterministic planner
-    }
-  }
-
-  return null;
+  return invokeJsonLlm({
+    systemPrompt: TEAM_PLANNER_SYSTEM_PROMPT,
+    payload: payloadObj,
+    temperature: 0.15,
+    timeoutMs: 10000,
+    validateParsed: (p) => Array.isArray(p?.roles) && p.roles.length > 0,
+    tag: 'TeamPlanner',
+  });
 }
 
 export async function planProjectTeam({ session, requestedMode = 'AUTO' }) {
   const baseline = buildDeterministicTeamPlan({ session, requestedMode });
   const { needs: _needs, ...publicBaseline } = baseline;
+  const brief = session.approvedBrief ?? session.structuredBrief ?? {};
+  const detectedProjectTracks = {
+    webFrontend: baseline.needs.needsWebFrontend,
+    mobileApp: baseline.needs.needsMobile,
+    backendApiDatabase: baseline.needs.needsBackend,
+    aiMl: baseline.needs.needsAiMl,
+    explicitUiUxDesign: baseline.needs.needsDesign,
+    explicitQaDevops: baseline.needs.needsQaDevops,
+  };
+
+  if (requestedMode === 'AUTO' || baseline.hiringMode === 'SINGLE') {
+    const mlPrediction = await predictTeamWithMl({
+      platforms: brief.platforms ?? baseline.needs.platforms,
+      coreFeatures: baseline.needs.coreFeatures,
+      recommendedSkills: baseline.needs.recommendedSkills,
+      totalBudget: baseline.totalBudget,
+      detectedProjectTracks,
+    });
+    if (
+      mlPrediction?.recommendedMode === 'SINGLE' &&
+      baseline.hiringMode === 'SINGLE' &&
+      (mlPrediction.confidence ?? 0) >= 0.8
+    ) {
+      return {
+        ...publicBaseline,
+        aiProvider: `hybrid-ml:${mlPrediction.backend || 'team-estimator'}`,
+      };
+    }
+  }
+
   if (!env.geminiApiKey && !env.openaiApiKey) return publicBaseline;
 
-  const brief = session.approvedBrief ?? session.structuredBrief ?? {};
   const llmResult = await callTeamPlannerLlm({
     projectTitle: brief.projectTitle ?? session.title,
     summary: brief.summary ?? session.rawIdea,
@@ -743,14 +702,7 @@ export async function planProjectTeam({ session, requestedMode = 'AUTO' }) {
     totalBudget: baseline.totalBudget,
     estimatedTimeline: brief.estimatedTimeline ?? session.timelineHint ?? '4 - 6 weeks',
     hiringMode: baseline.hiringMode,
-    detectedProjectTracks: {
-      webFrontend: baseline.needs.needsWebFrontend,
-      mobileApp: baseline.needs.needsMobile,
-      backendApiDatabase: baseline.needs.needsBackend,
-      aiMl: baseline.needs.needsAiMl,
-      explicitUiUxDesign: baseline.needs.needsDesign,
-      explicitQaDevops: baseline.needs.needsQaDevops,
-    },
+    detectedProjectTracks,
     allowedBaselineRoles: baseline.roles.map((r) => r.title),
   });
 

@@ -1,5 +1,7 @@
 import { env } from '../../config/env.js';
 import { matchesFeatureTarget } from './intentClassifier.js';
+import { invokeJsonLlm } from './llmClient.js';
+import { classifyIntentWithMl } from './mlClient.js';
 
 const GEMINI_SYSTEM_PROMPT = `You are VerifyLog AI Idea Explainer — a calm, structured product scoping assistant.
 
@@ -384,20 +386,6 @@ function getDomainFraming(domain, hasWeb, hasMobile, refinedGoal) {
     painPoint:
       'Target users face friction completing their core workflow across manual or disconnected steps, requiring a unified application with clear roles and dependable execution.',
   };
-}
-
-function extractJsonObject(raw) {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const first = candidate.indexOf('{');
-  const last = candidate.lastIndexOf('}');
-  if (first === -1 || last <= first) return null;
-  try {
-    return JSON.parse(candidate.slice(first, last + 1));
-  } catch {
-    return null;
-  }
 }
 
 export function buildDeterministicBrief(ctx, memory) {
@@ -1003,12 +991,8 @@ function buildLocalConversationalReply(ctx, qe) {
   };
 }
 
-let searchGroundingCooldownUntil = 0;
-let preferredWorkingModel = null;
-const modelsRejectingSearchWithJsonMime = new Set();
-const modelsRejectingSearchTool = new Set();
-
 function shouldUseSearchGrounding(ctx, qe) {
+  if (!env.geminiSearchGrounding) return false;
   if (ctx.history.length === 0) return true;
   if (qe.intent === 'IDEA_REFINEMENT') return true;
   if (qe.responseType === 'PROJECT_BRIEF' && ctx.sessionStatus !== 'BRIEF_READY' && ctx.sessionStatus !== 'APPROVED') {
@@ -1026,170 +1010,40 @@ function shouldUseSearchGrounding(ctx, qe) {
   return false;
 }
 
-async function requestGeminiModel(model, promptPayload, useSearchGrounding) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`;
-  const send = (body) =>
-    fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(25000),
-    });
-
-  let res = null;
-  const allowSearch =
-    useSearchGrounding &&
-    Date.now() >= searchGroundingCooldownUntil &&
-    !modelsRejectingSearchTool.has(model);
-
-  // 1. Prefer live Google Search grounding when needed for market/domain research
-  if (allowSearch) {
-    if (!modelsRejectingSearchWithJsonMime.has(model)) {
-      res = await send({
-        systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: {
-          temperature: 0.35,
-          responseMimeType: 'application/json',
-        },
-      });
-      if (res.status === 400) {
-        modelsRejectingSearchWithJsonMime.add(model);
-      }
-    }
-
-    // 2. Retry grounded without responseMimeType for models that disallow combining tools + MIME
-    if (!res || res.status === 400) {
-      res = await send({
-        systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: {
-          temperature: 0.35,
-        },
-      });
-      if (res.status === 400) {
-        modelsRejectingSearchTool.add(model);
-      }
-    }
-
-    if (res.status === 429 || res.status === 403) {
-      searchGroundingCooldownUntil = Date.now() + 10 * 60 * 1000;
-      console.warn(
-        `[GeminiClient] Google Search grounding returned HTTP ${res.status}; pausing grounding for 10m and retrying standard Gemini JSON output`,
-      );
-    }
-  }
-
-  // 3. Standard fast Gemini JSON output (when search is not needed or grounding unavailable)
-  if (!res || res.status === 400 || res.status === 403 || res.status === 429) {
-    res = await send({
-      systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
-      contents: [{ role: 'user', parts: [{ text: promptPayload }] }],
-      generationConfig: {
-        temperature: 0.35,
-        responseMimeType: 'application/json',
-      },
-    });
-  }
-
-  return res;
-}
-
-async function callGeminiApi(promptPayload, useSearchGrounding) {
-  if (!env.geminiApiKey) return null;
-  const candidateModels = Array.from(
-    new Set([
-      preferredWorkingModel,
-      env.geminiModel,
-      'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
-      'gemini-flash-lite-latest',
-    ].filter(Boolean)),
-  );
-
-  let activeModel = candidateModels[0];
-  let res = null;
-  let lastError = null;
-
-  for (const model of candidateModels) {
-    activeModel = model;
-    try {
-      res = await requestGeminiModel(model, promptPayload, useSearchGrounding);
-    } catch (err) {
-      lastError = err;
-      console.warn(`[GeminiClient] Model ${model} failed (${err?.name || 'error'}); trying next fallback`);
-      continue;
-    }
-
-    if (res.ok) {
-      preferredWorkingModel = model;
-      break;
-    }
-
-    if (res.status === 404 || res.status === 429 || res.status === 503) {
-      if (preferredWorkingModel === model) {
-        preferredWorkingModel = null;
-      }
-      console.warn(`[GeminiClient] Model ${model} returned HTTP ${res.status}; trying next fallback`);
-      continue;
-    }
-
-    break;
-  }
-
-  if (!res) {
-    throw lastError ?? new Error('All Gemini candidate models failed');
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini API HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`);
-  }
-  const data = await res.json();
-  const candidate = data.candidates?.[0];
-  const rawText = (candidate?.content?.parts ?? [])
-    .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-    .filter(Boolean)
-    .join('\n');
-  const webSearchQueries = candidate?.groundingMetadata?.webSearchQueries ?? [];
-  return {
-    parsed: extractJsonObject(rawText),
-    modelUsed: activeModel,
-    grounded: Array.isArray(webSearchQueries) && webSearchQueries.length > 0,
-  };
-}
-
-async function callOpenAiApi(promptPayload) {
-  if (!env.openaiApiKey) return null;
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.openaiApiKey}`,
-    },
-    body: JSON.stringify({
-      model: env.openaiModel,
-      temperature: 0.35,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: GEMINI_SYSTEM_PROMPT },
-        { role: 'user', content: promptPayload },
-      ],
-    }),
-    signal: AbortSignal.timeout(20000),
-  });
-
-  if (!res.ok) {
-    throw new Error(`OpenAI API HTTP ${res.status}`);
-  }
-  const data = await res.json();
-  return extractJsonObject(data.choices?.[0]?.message?.content ?? '');
-}
+const CREATIVE_OR_OPEN_INTENTS = new Set([
+  'INITIAL_IDEA',
+  'IDEA_REFINEMENT',
+  'FEATURE_SUGGESTION',
+  'QUESTION_OR_CLARIFICATION',
+]);
 
 export async function invokeGeminiScoper(ctx, qe) {
   const fallback = buildLocalConversationalReply(ctx, qe);
+
+  // Hybrid fast-path: let local Python ML gate routine scoping turns in < 15 ms
+  const canTryMlFastPath =
+    ctx.history.length > 0 &&
+    !CREATIVE_OR_OPEN_INTENTS.has(qe.intent) &&
+    (qe.responseType === 'NEXT_QUESTION' ||
+      ctx.sessionStatus === 'BRIEF_READY' ||
+      ctx.sessionStatus === 'APPROVED');
+
+  if (canTryMlFastPath) {
+    const mlIntent = await classifyIntentWithMl({
+      text: ctx.latestUserMessage,
+      historyLen: ctx.history.length,
+      responseType: qe.responseType,
+      sessionStatus: ctx.sessionStatus ?? 'IN_DISCOVERY',
+    });
+    if (mlIntent?.shouldSkipLlm && !CREATIVE_OR_OPEN_INTENTS.has(mlIntent.intent)) {
+      const hybridProvider = `hybrid-ml:${mlIntent.backend || 'intent-router'}`;
+      return {
+        rawLlm: null,
+        fallback: { ...fallback, provider: hybridProvider },
+        provider: hybridProvider,
+      };
+    }
+  }
 
   if (!env.geminiApiKey && !env.openaiApiKey) {
     return { rawLlm: null, fallback, provider: 'verifylog-scoper' };
@@ -1229,33 +1083,41 @@ export async function invokeGeminiScoper(ctx, qe) {
     previousProblemStatement: ctx.previousBrief?.problemStatement ?? null,
     previousCoreFeatures: ctx.previousBrief?.coreFeatures ?? [],
     excludedFeatures: qe.updatedMemory.excludedFeatures ?? [],
-    learningState: qe.updatedMemory.learningState,
     clientLearningProfile: ctx.clientLearningProfile,
     newlyCapturedFacts: qe.newlyCapturedFacts,
     newlyAddedPlatforms: qe.newlyAddedPlatforms,
-    knowledgeTemplates: ctx.templates,
-    conversationHistory: ctx.history.slice(-8),
+    knowledgeTemplates: (ctx.templates ?? []).map((t) => ({
+      id: t.id,
+      title: t.title,
+      recommendedFeatures: t.recommendedFeatures,
+      recommendedSkills: t.recommendedSkills,
+    })),
+    conversationHistory: ctx.history.slice(-6).map((m) => ({
+      role: m.role,
+      content: typeof m.content === 'string' && m.content.length > 500
+        ? `${m.content.slice(0, 500)}...`
+        : m.content,
+    })),
     latestClientMessage: ctx.latestUserMessage,
   });
 
   try {
-    if (env.geminiApiKey) {
-      const geminiResult = await callGeminiApi(promptPayload, useSearchGrounding);
-      if (geminiResult?.parsed) {
-        return {
-          rawLlm: geminiResult.parsed,
-          fallback,
-          provider: geminiResult.grounded
-            ? `gemini:${geminiResult.modelUsed}+web`
-            : `gemini:${geminiResult.modelUsed}`,
-        };
-      }
-    }
-    if (env.openaiApiKey) {
-      const rawLlm = await callOpenAiApi(promptPayload);
-      if (rawLlm) {
-        return { rawLlm, fallback, provider: `openai:${env.openaiModel}` };
-      }
+    const llmResult = await invokeJsonLlm({
+      systemPrompt: GEMINI_SYSTEM_PROMPT,
+      payload: promptPayload,
+      temperature: 0.35,
+      timeoutMs: 15000,
+      extraGeminiModels: ['gemini-3.8-flash'],
+      useSearchGrounding,
+      tag: 'GeminiClient',
+    });
+
+    if (llmResult?.parsed) {
+      return {
+        rawLlm: llmResult.parsed,
+        fallback,
+        provider: llmResult.provider,
+      };
     }
   } catch (err) {
     console.warn('[GeminiClient] External LLM failed, falling back to verifylog-scoper:', err);
