@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   ContractMilestoneStatus,
   ContractStatus,
+  DisputeStatus,
   IdeaStatus,
   MatchStatus,
   RoleType,
@@ -22,6 +23,7 @@ function summarizeMilestones(contracts) {
   const items = [];
 
   for (const contract of contracts) {
+    if (contract.status === ContractStatus.CANCELLED) continue;
     const counterpartyName = contract.freelancer?.fullName ?? contract.client?.clientProfile?.companyName ?? contract.client?.fullName ?? 'Counterparty';
     for (const m of contract.milestones ?? []) {
       if (counts[m.status] !== undefined) {
@@ -107,6 +109,7 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       clientMatches,
       clientContracts,
       unreadMessagesCount,
+      openDisputesCount,
     ] = await Promise.all([
       prisma.clientProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -191,6 +194,18 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
           },
         },
       }),
+      prisma.contractDispute.count({
+        where: {
+          status: {
+            in: [
+              DisputeStatus.OPEN,
+              DisputeStatus.UNDER_REVIEW,
+              DisputeStatus.PROPOSAL_PENDING,
+            ],
+          },
+          contract: { clientUserId: userId },
+        },
+      }),
     ]);
 
     const activeProjectsCount = clientContracts.filter(
@@ -234,6 +249,7 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       ).length,
       SIGNED_ACTIVE: activeProjectsCount,
       COMPLETED: clientContracts.filter((c) => c.status === ContractStatus.COMPLETED).length,
+      CANCELLED: clientContracts.filter((c) => c.status === ContractStatus.CANCELLED).length,
     };
 
     const contractValueByStatus = {
@@ -248,6 +264,12 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
         .reduce((s, c) => s + c.totalAmount, 0),
       DRAFT: clientContracts
         .filter((c) => c.status === ContractStatus.DRAFT)
+        .reduce((s, c) => s + c.totalAmount, 0),
+      COMPLETED: clientContracts
+        .filter((c) => c.status === ContractStatus.COMPLETED)
+        .reduce((s, c) => s + c.totalAmount, 0),
+      CANCELLED: clientContracts
+        .filter((c) => c.status === ContractStatus.CANCELLED)
         .reduce((s, c) => s + c.totalAmount, 0),
     };
 
@@ -317,6 +339,7 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
         invitedCount,
         acceptedCount,
         unreadMessages: unreadMessagesCount,
+        openDisputes: openDisputesCount,
       },
       overview: {
         committedContractValue,
@@ -350,6 +373,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       freelancerMatches,
       freelancerContracts,
       unreadMessagesCount,
+      openDisputesCount,
     ] = await Promise.all([
       prisma.freelancerProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -414,6 +438,18 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
           },
         },
       }),
+      prisma.contractDispute.count({
+        where: {
+          status: {
+            in: [
+              DisputeStatus.OPEN,
+              DisputeStatus.UNDER_REVIEW,
+              DisputeStatus.PROPOSAL_PENDING,
+            ],
+          },
+          contract: { freelancerUserId: userId },
+        },
+      }),
     ]);
 
     const activeContracts = freelancerContracts.filter(
@@ -467,6 +503,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       ).length,
       SIGNED_ACTIVE: activeContracts.length,
       COMPLETED: freelancerContracts.filter((c) => c.status === ContractStatus.COMPLETED).length,
+      CANCELLED: freelancerContracts.filter((c) => c.status === ContractStatus.CANCELLED).length,
     };
 
     const contractValueByStatus = {
@@ -481,6 +518,9 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
         .reduce((s, c) => s + c.totalAmount, 0),
       COMPLETED: freelancerContracts
         .filter((c) => c.status === ContractStatus.COMPLETED)
+        .reduce((s, c) => s + c.totalAmount, 0),
+      CANCELLED: freelancerContracts
+        .filter((c) => c.status === ContractStatus.CANCELLED)
         .reduce((s, c) => s + c.totalAmount, 0),
     };
 
@@ -512,6 +552,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
         pendingContracts:
           contractStatusCounts.SENT_FOR_REVIEW + contractStatusCounts.CHANGES_REQUESTED,
         unreadMessages: unreadMessagesCount,
+        openDisputes: openDisputesCount,
       },
       overview: {
         activeContractValue,

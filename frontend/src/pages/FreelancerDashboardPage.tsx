@@ -9,6 +9,7 @@ import {
   HelpCircle,
   LayoutDashboard,
   MessageSquare,
+  Scale,
   Settings,
   Upload,
   UserCircle,
@@ -17,6 +18,7 @@ import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
 import { ContractsWorkspace } from '../components/ContractsWorkspace';
 import { DashboardShell, type DashboardNotification, type NavItem } from '../components/DashboardShell';
 import { DashboardSubViews } from '../components/DashboardSubViews';
+import { DisputesWorkspace } from '../components/DisputesWorkspace';
 import { FinancialsLedgerWorkspace } from '../components/FinancialsLedgerWorkspace';
 import { FreelancerAvatar } from '../components/FreelancerAvatar';
 import { FreelancerCover } from '../components/FreelancerCover';
@@ -41,6 +43,7 @@ const FREELANCER_BASE_NAV: NavItem[] = [
   { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'AI Contracts' },
   { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Verification' },
   { id: 'financials', label: 'Earnings', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Ledger' },
+  { id: 'disputes', label: 'Disputes', icon: Scale, section: 'reports', hasChevron: true, phaseBadge: 'Mediation' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Insights' },
   { id: 'profile', label: 'My Profile', icon: UserCircle, section: 'reports', hasChevron: true },
   { id: 'settings', label: 'Settings', icon: Settings, section: 'misc' },
@@ -54,6 +57,7 @@ export function FreelancerDashboardPage() {
   const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [selectedMilestoneContractId, setSelectedMilestoneContractId] = useState<string | null>(null);
+  const [selectedDisputeContractId, setSelectedDisputeContractId] = useState<string | null>(null);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [data, setData] = useState<FreelancerDashboardData | null>(null);
@@ -114,7 +118,8 @@ export function FreelancerDashboardPage() {
           event.type === 'contract_updated' ||
           event.type === 'milestone_updated' ||
           event.type === 'escrow_updated' ||
-          event.type === 'review_submitted'
+          event.type === 'review_submitted' ||
+          event.type === 'dispute_updated'
         ) {
           refreshUnreadCount();
           loadMatchedJobs();
@@ -235,6 +240,13 @@ export function FreelancerDashboardPage() {
         badgeTone: 'purple' as const,
       };
     }
+    if (item.id === 'disputes' && (stats?.openDisputes ?? 0) > 0) {
+      return {
+        ...item,
+        badge: stats?.openDisputes,
+        badgeTone: 'red' as const,
+      };
+    }
     return item;
   });
 
@@ -267,8 +279,17 @@ export function FreelancerDashboardPage() {
         navTarget: 'communication',
       });
     }
+    if ((stats?.openDisputes ?? 0) > 0) {
+      list.push({
+        id: 'open-disputes',
+        title: `${stats?.openDisputes} open contract dispute${stats?.openDisputes === 1 ? '' : 's'}`,
+        description: 'Review AI mediation notes and respond or propose an escrow settlement.',
+        tone: 'amber',
+        navTarget: 'disputes',
+      });
+    }
     return list;
-  }, [pendingInvitesCount, contractsAwaitingReview, chatUnreadCount]);
+  }, [pendingInvitesCount, contractsAwaitingReview, chatUnreadCount, stats?.openDisputes]);
 
   const profileSummary = data?.profile
     ? [
@@ -317,6 +338,9 @@ export function FreelancerDashboardPage() {
     }
     if (navId === 'timeline') {
       setSelectedMilestoneContractId(null);
+    }
+    if (navId === 'disputes') {
+      setSelectedDisputeContractId(null);
     }
     setActiveNav(navId);
   }
@@ -540,6 +564,10 @@ export function FreelancerDashboardPage() {
             setSelectedMilestoneContractId(contractId);
             setActiveNav('timeline');
           }}
+          onOpenDispute={(contractId) => {
+            setSelectedDisputeContractId(contractId);
+            setActiveNav('disputes');
+          }}
           onContractsChanged={loadDashboard}
         />
       ) : activeNav === 'timeline' ? (
@@ -572,6 +600,18 @@ export function FreelancerDashboardPage() {
           onOpenMilestones={(contractId) => {
             setSelectedMilestoneContractId(contractId);
             setActiveNav('timeline');
+          }}
+          onDashboardRefresh={loadDashboard}
+        />
+      ) : activeNav === 'disputes' ? (
+        <DisputesWorkspace
+          role="FREELANCER"
+          searchQuery={searchQuery}
+          initialContractId={selectedDisputeContractId}
+          onOpenContract={(contractId) => {
+            setSelectedContractMatchId(null);
+            setSelectedContractId(contractId);
+            setActiveNav('contracts');
           }}
           onDashboardRefresh={loadDashboard}
         />

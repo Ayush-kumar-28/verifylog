@@ -13,10 +13,12 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
+  Scale,
   Send,
   ShieldCheck,
   Sparkles,
   Wand2,
+  XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
@@ -35,6 +37,7 @@ interface ContractsWorkspaceProps {
   onOpenChat?: (conversationId?: string | null) => void;
   onOpenRelatedWorkspace?: () => void;
   onOpenMilestones?: (contractId: string) => void;
+  onOpenDispute?: (contractId: string) => void;
   onContractsChanged?: () => void;
 }
 
@@ -79,6 +82,7 @@ export function ContractsWorkspace({
   onOpenChat,
   onOpenRelatedWorkspace,
   onOpenMilestones,
+  onOpenDispute,
   onContractsChanged,
 }: ContractsWorkspaceProps) {
   const { user } = useAuth();
@@ -107,6 +111,8 @@ export function ContractsWorkspace({
   const [signatureName, setSignatureName] = useState(user?.fullName || '');
   const [showChangeRequestBox, setShowChangeRequestBox] = useState(false);
   const [changeRequestNote, setChangeRequestNote] = useState('');
+  const [showCancelBox, setShowCancelBox] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const appliedInitialKeyRef = useRef<string | null>(null);
@@ -173,7 +179,11 @@ export function ContractsWorkspace({
   useEffect(() => {
     const handle = createChatWebSocket({
       onEvent: (event) => {
-        if (event.type === 'contract_updated' || event.type === 'invitation_updated') {
+        if (
+          event.type === 'contract_updated' ||
+          event.type === 'invitation_updated' ||
+          event.type === 'dispute_updated'
+        ) {
           void loadWorkspaceData();
           onContractsChanged?.();
         }
@@ -223,6 +233,8 @@ export function ContractsWorkspace({
     setIsEditingManual(false);
     setShowSignBox(false);
     setShowChangeRequestBox(false);
+    setShowCancelBox(false);
+    setCancelReason('');
   }, [activeContract?.id, activeContract?.version, activeContract?.status]);
 
   function replaceContractInList(updated: ContractRecord) {
@@ -413,6 +425,31 @@ export function ContractsWorkspace({
     }
   }
 
+  async function handleCancelContract() {
+    if (!activeContract || cancelReason.trim().length < 5) {
+      setError('Please enter a cancellation reason (at least 5 characters).');
+      return;
+    }
+    setActing(true);
+    setError(null);
+    try {
+      const res = await apiRequest<{ contract: ContractRecord }>(
+        `/contracts/${activeContract.id}/cancel`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason: cancelReason.trim() }),
+        },
+      );
+      replaceContractInList(res.contract);
+      setShowCancelBox(false);
+      setCancelReason('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to cancel contract');
+    } finally {
+      setActing(false);
+    }
+  }
+
   async function handleCopyContractSummary() {
     if (!activeContract) return;
     const text = [
@@ -558,7 +595,14 @@ export function ContractsWorkspace({
                       {match.freelancer.fullName} · {match.freelancer.headline}
                     </div>
                     <div className="text-[10px] text-[#55E392] mt-0.5">
-                      {match.clientTargetBudget || match.estimatedBudgetRange || 'Rate-based estimate'}
+                      {match.roleTitle && (
+                        <span className="text-[#4CE4F7] font-semibold mr-1.5">
+                          [{match.roleTitle}]
+                        </span>
+                      )}
+                      {match.allocatedBudget
+                        ? `$${match.allocatedBudget.toLocaleString('en-US')} role budget`
+                        : match.clientTargetBudget || match.estimatedBudgetRange || 'Rate-based estimate'}
                     </div>
                   </div>
                 </div>
@@ -665,6 +709,11 @@ export function ContractsWorkspace({
                       <span className="rounded-md bg-[#181B2C] border border-[#323652] px-2 py-0.5 text-[10px] text-[#A9AEE0]">
                         {activeContract.aiProvider}
                       </span>
+                      {activeContract.roleTitle && (
+                        <span className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/45 px-2.5 py-0.5 text-[10px] font-semibold text-[#4CE4F7]">
+                          Role: {activeContract.roleTitle}
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-sm font-bold text-white">{activeContract.title}</h3>
                   </div>
@@ -999,6 +1048,72 @@ export function ContractsWorkspace({
 
               {/* Action Footer */}
               <div className="p-3.5 border-t border-[#323652] bg-[#1D2034] space-y-2.5 shrink-0">
+                {activeContract.cancellationReason && activeContract.status === 'CANCELLED' && (
+                  <div className="rounded-xl border border-[#EA5455]/45 bg-[#EA5455]/10 p-3 text-xs text-[#FCA5A5]">
+                    <span className="font-bold">Contract Cancelled: </span>
+                    {activeContract.cancellationReason}
+                    {(activeContract.escrowRefundedAmount ?? 0) > 0 && (
+                      <span className="block mt-1 text-[#FFB976]">
+                        Refunded to Client:{' '}
+                        {formatCurrency(
+                          activeContract.escrowRefundedAmount ?? 0,
+                          activeContract.currency,
+                        )}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {activeContract.activeDispute && (
+                  <div className="rounded-xl border border-[#FF9F43]/45 bg-[#FF9F43]/10 p-3 text-xs text-[#FFB976] flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold">Active Dispute ({activeContract.activeDispute.status}): </span>
+                      {activeContract.activeDispute.title}
+                    </div>
+                    {onOpenDispute && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDispute(activeContract.id)}
+                        className="rounded-lg border border-[#FF9F43]/60 bg-[#FF9F43]/20 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        Open Mediation
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {showCancelBox && activeContract.permissions.canCancel && (
+                  <div className="rounded-xl border border-[#EA5455]/45 bg-[#16192B] p-3 space-y-2">
+                    <div className="text-[11px] font-semibold text-[#FCA5A5]">
+                      Cancel contract pre-payout (held escrow, if any, will be refunded to the client)
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      placeholder="Explain why this contract is being cancelled..."
+                      className="w-full rounded-lg border border-[#3B4063] bg-[#1E2136] px-3 py-2 text-xs text-white focus:border-[#EA5455] focus:outline-none"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowCancelBox(false)}
+                        className="rounded-lg px-3 py-1.5 text-xs text-[#A2A6C3] hover:text-white cursor-pointer"
+                      >
+                        Keep Contract
+                      </button>
+                      <button
+                        type="button"
+                        disabled={acting}
+                        onClick={() => void handleCancelContract()}
+                        className="rounded-lg bg-[#EA5455] hover:bg-[#D84344] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        {acting ? 'Cancelling...' : 'Confirm Cancellation'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {showChangeRequestBox && activeContract.permissions.canRequestChanges && (
                   <div className="rounded-xl border border-[#FF9F43]/45 bg-[#16192B] p-3 space-y-2">
                     <textarea
@@ -1133,6 +1248,32 @@ export function ContractsWorkspace({
                         <CheckCircle2 className="w-4 h-4" />
                         Active Binding Agreement
                       </span>
+                    )}
+
+                    {activeContract.permissions.canCancel && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSignBox(false);
+                          setShowChangeRequestBox(false);
+                          setShowCancelBox((v) => !v);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EA5455]/45 bg-[#EA5455]/10 hover:bg-[#EA5455]/20 px-3 py-2 text-xs font-semibold text-[#FCA5A5] transition cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        Cancel Contract
+                      </button>
+                    )}
+
+                    {activeContract.permissions.canDispute && onOpenDispute && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDispute(activeContract.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FF9F43]/45 bg-[#FF9F43]/10 hover:bg-[#FF9F43]/20 px-3 py-2 text-xs font-semibold text-[#FFB976] transition cursor-pointer"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        Open Dispute
+                      </button>
                     )}
                   </div>
                 </div>

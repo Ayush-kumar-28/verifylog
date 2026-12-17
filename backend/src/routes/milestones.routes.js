@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ContractMilestoneStatus,
   ContractStatus,
+  DisputeStatus,
   EscrowTransactionStatus,
   EscrowTransactionType,
   RoleType,
@@ -84,6 +85,18 @@ const MILESTONE_INCLUDE = {
       freelancerUserId: true,
       client: { select: { id: true, fullName: true, email: true } },
       freelancer: { select: { id: true, fullName: true, email: true } },
+      disputes: {
+        where: {
+          status: {
+            in: [
+              DisputeStatus.OPEN,
+              DisputeStatus.UNDER_REVIEW,
+              DisputeStatus.PROPOSAL_PENDING,
+            ],
+          },
+        },
+        select: { id: true, status: true, title: true },
+      },
     },
   },
   submissions: {
@@ -156,12 +169,14 @@ function formatMilestone(ms, currentRole) {
       clientName: ms.contract.client.fullName,
       freelancerName: ms.contract.freelancer.fullName,
       counterpartyName: isClient ? ms.contract.freelancer.fullName : ms.contract.client.fullName,
+      hasActiveDispute: (ms.contract.disputes ?? []).length > 0,
+      activeDisputeTitle: ms.contract.disputes?.[0]?.title ?? null,
     },
     submissions: (ms.submissions ?? []).map(formatSubmission),
   };
 }
 
-async function loadAuthorizedMilestone(milestoneId, userId, role) {
+async function loadAuthorizedMilestone(milestoneId, userId, role, options = {}) {
   const ms = await prisma.contractMilestone.findUnique({
     where: { id: milestoneId },
     include: MILESTONE_INCLUDE,
@@ -180,6 +195,15 @@ async function loadAuthorizedMilestone(milestoneId, userId, role) {
 
   if (isFreelancer && ms.contract.status === ContractStatus.DRAFT) {
     return { error: { status: 403, message: 'Contract draft has not been sent yet' } };
+  }
+
+  if (options.requireNoActiveDispute && (ms.contract.disputes ?? []).length > 0) {
+    return {
+      error: {
+        status: 409,
+        message: 'Milestone actions are paused while a contract dispute is active.',
+      },
+    };
   }
 
   return { milestone: ms };
@@ -227,6 +251,9 @@ router.get('/', requireAuth, async (req, res) => {
 
     const summary = milestones.reduce(
       (acc, m) => {
+        if (m.contract.status === ContractStatus.CANCELLED) {
+          return acc;
+        }
         acc.totalMilestones += 1;
         acc.totalValue += m.amount;
         if (m.status === ContractMilestoneStatus.APPROVED) {
@@ -290,6 +317,7 @@ router.post(
         req.params.milestoneId,
         req.user.id,
         req.user.primaryRole,
+        { requireNoActiveDispute: true },
       );
       if (result.error) {
         res.status(result.error.status).json({ error: result.error.message });
@@ -389,6 +417,7 @@ router.post(
         req.params.milestoneId,
         req.user.id,
         req.user.primaryRole,
+        { requireNoActiveDispute: true },
       );
       if (result.error) {
         res.status(result.error.status).json({ error: result.error.message });
@@ -566,6 +595,7 @@ router.post(
         req.params.milestoneId,
         req.user.id,
         req.user.primaryRole,
+        { requireNoActiveDispute: true },
       );
       if (result.error) {
         res.status(result.error.status).json({ error: result.error.message });
@@ -719,6 +749,7 @@ router.post(
         req.params.milestoneId,
         req.user.id,
         req.user.primaryRole,
+        { requireNoActiveDispute: true },
       );
       if (result.error) {
         res.status(result.error.status).json({ error: result.error.message });
@@ -890,7 +921,7 @@ router.post(
           {
             contractId: ms.contractId,
             milestoneId: ms.id,
-            type: EscrowTransactionType.MILESTONE_RELEASED,
+            typeName: EscrowTransactionType.MILESTONE_RELEASED,
             amount: ms.amount,
           },
         );

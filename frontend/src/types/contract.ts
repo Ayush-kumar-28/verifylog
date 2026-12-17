@@ -77,6 +77,19 @@ export interface ContractRecord {
   freelancerSignatureName: string | null;
   changeRequestNote: string | null;
   sentAt: string | null;
+  escrowFundedAmount?: number;
+  escrowReleasedAmount?: number;
+  escrowRefundedAmount?: number;
+  escrowFundedAt?: string | null;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  activeDispute?: {
+    id: string;
+    status: string;
+    reason: string;
+    title: string;
+    createdAt: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
   permissions: {
@@ -85,12 +98,22 @@ export interface ContractRecord {
     canSend: boolean;
     canSign: boolean;
     canRequestChanges: boolean;
+    canCancel?: boolean;
+    canDispute?: boolean;
   };
   project: {
     id: string;
     title: string;
     category: string | null;
+    hiringMode?: 'SINGLE' | 'TEAM';
   };
+  roleTitle?: string | null;
+  teamRole?: {
+    id: string;
+    title: string;
+    budgetSharePct: number;
+    allocatedBudget: number | null;
+  } | null;
   client: {
     id: string;
     fullName: string;
@@ -120,6 +143,9 @@ export interface EligibleContractMatch {
   clientTargetBudget: string | null;
   estimatedBudgetRange: string | null;
   estimatedTimeline: string | null;
+  roleTitle?: string | null;
+  allocatedBudget?: number | null;
+  budgetSharePct?: number | null;
   conversationId: string | null;
   freelancer: {
     id: string;

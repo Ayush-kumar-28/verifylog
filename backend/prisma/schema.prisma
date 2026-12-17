@@ -54,6 +54,11 @@ enum MatchStatus {
   DISMISSED
 }
 
+enum HiringMode {
+  SINGLE
+  TEAM
+}
+
 enum ContractStatus {
   DRAFT
   SENT_FOR_REVIEW
@@ -101,6 +106,32 @@ enum EscrowTransactionStatus {
   REFUNDED
 }
 
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  PROPOSAL_PENDING
+  RESOLVED_REFUND
+  RESOLVED_SPLIT
+  RESOLVED_RESUME
+  WITHDRAWN
+}
+
+enum DisputeReason {
+  SCOPE_MISMATCH
+  MISSED_DEADLINE
+  QUALITY_ISSUE
+  UNRESPONSIVE
+  MUTUAL_CANCELLATION
+  OTHER
+}
+
+enum DisputeProposalAction {
+  FULL_REFUND
+  PARTIAL_SPLIT
+  RESUME_WORK
+  MUTUAL_CANCEL
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -129,6 +160,8 @@ model User {
   freelancerEscrowTransactions EscrowTransaction[]   @relation("FreelancerEscrowTransactions")
   reviewsGiven                 ProjectReview[]       @relation("ReviewsGiven")
   reviewsReceived              ProjectReview[]       @relation("ReviewsReceived")
+  openedDisputes               ContractDispute[]     @relation("DisputesOpened")
+  proposedDisputes             ContractDispute[]     @relation("DisputesProposed")
 
   @@index([primaryRole])
 }
@@ -219,6 +252,7 @@ model IdeaSession {
   budgetHint      String?
   timelineHint    String?
   status          IdeaStatus @default(IN_DISCOVERY)
+  hiringMode      HiringMode @default(SINGLE)
   projectMemory   Json?
   structuredBrief Json?
   approvedBrief   Json?
@@ -230,6 +264,7 @@ model IdeaSession {
 
   client            User              @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
   messages          IdeaMessage[]
+  teamRoles         ProjectTeamRole[]
   freelancerMatches FreelancerMatch[]
   conversations     Conversation[]
   contracts         Contract[]
@@ -258,6 +293,8 @@ model IdeaMessage {
 model FreelancerMatch {
   id                  String      @id @default(cuid())
   ideaSessionId       String
+  teamRoleId          String?
+  roleTitle           String?
   freelancerProfileId String
   freelancerUserId    String
   matchScore          Int
@@ -276,14 +313,38 @@ model FreelancerMatch {
   updatedAt           DateTime    @updatedAt
 
   ideaSession       IdeaSession       @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  teamRole          ProjectTeamRole?  @relation(fields: [teamRoleId], references: [id], onDelete: SetNull)
   freelancerProfile FreelancerProfile @relation(fields: [freelancerProfileId], references: [id], onDelete: Cascade)
   freelancerUser    User              @relation(fields: [freelancerUserId], references: [id], onDelete: Cascade)
   conversation      Conversation?
   contract          Contract?
 
   @@unique([ideaSessionId, freelancerProfileId])
+  @@index([ideaSessionId, teamRoleId, matchScore])
   @@index([ideaSessionId, matchScore])
   @@index([freelancerUserId, status])
+}
+
+model ProjectTeamRole {
+  id                String   @id @default(cuid())
+  ideaSessionId     String
+  roleKey           String
+  title             String
+  responsibilities  String
+  requiredSkills    String[] @default([])
+  budgetSharePct    Int
+  allocatedBudget   Int?
+  estimatedDuration String?
+  headcount         Int      @default(1)
+  orderIndex        Int      @default(1)
+  aiGenerated       Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  ideaSession IdeaSession       @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  matches     FreelancerMatch[]
+
+  @@index([ideaSessionId, orderIndex])
 }
 
 model Conversation {
@@ -355,7 +416,10 @@ model Contract {
   sentAt                  DateTime?
   escrowFundedAmount      Int            @default(0)
   escrowReleasedAmount    Int            @default(0)
+  escrowRefundedAmount    Int            @default(0)
   escrowFundedAt          DateTime?
+  cancelledAt             DateTime?
+  cancellationReason      String?
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
 
@@ -368,6 +432,7 @@ model Contract {
   messages           ContractMessage[]
   escrowTransactions EscrowTransaction[]
   reviews            ProjectReview[]
+  disputes           ContractDispute[]
 
   @@index([clientUserId, updatedAt])
   @@index([freelancerUserId, updatedAt])
@@ -397,6 +462,7 @@ model ContractMilestone {
   contract          Contract              @relation(fields: [contractId], references: [id], onDelete: Cascade)
   submissions       MilestoneSubmission[]
   escrowTransaction EscrowTransaction?
+  disputes          ContractDispute[]
 
   @@index([contractId, orderIndex])
 }
@@ -486,4 +552,39 @@ model ProjectReview {
 
   @@unique([contractId, reviewerUserId])
   @@index([revieweeUserId, createdAt])
+}
+
+model ContractDispute {
+  id                      String                 @id @default(cuid())
+  contractId              String
+  milestoneId             String?
+  openedByUserId          String
+  openedByRole            RoleType
+  reason                  DisputeReason
+  title                   String
+  description             String
+  evidenceNotes           String?
+  status                  DisputeStatus          @default(OPEN)
+  proposedOutcome         DisputeProposalAction?
+  proposedRefundAmount    Int?
+  proposedReleaseAmount   Int?
+  proposedByUserId        String?
+  proposalNote            String?
+  aiMediationSummary      String?
+  aiRecommendedOutcome    DisputeProposalAction?
+  aiSuggestedRefundAmount Int?
+  aiProvider              String?
+  resolutionNote          String?
+  resolvedAt              DateTime?
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+
+  contract   Contract           @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  milestone  ContractMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  openedBy   User               @relation("DisputesOpened", fields: [openedByUserId], references: [id], onDelete: Cascade)
+  proposedBy User?              @relation("DisputesProposed", fields: [proposedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([contractId, createdAt])
+  @@index([status, updatedAt])
+  @@index([openedByUserId])
 }

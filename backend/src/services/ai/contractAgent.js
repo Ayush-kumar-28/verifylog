@@ -362,6 +362,7 @@ function estimateInitialBudget({ brief, freelancerProfile, chatMessages, customI
 
 function buildDeterministicContractDraft({
   ideaSession,
+  match = null,
   clientUser,
   freelancerUser,
   freelancerProfile,
@@ -370,6 +371,8 @@ function buildDeterministicContractDraft({
 }) {
   const brief = ideaSession.approvedBrief ?? ideaSession.structuredBrief ?? {};
   const projectTitle = brief.projectTitle || ideaSession.title;
+  const teamRole = match?.teamRole ?? null;
+  const roleLabel = teamRole?.title || match?.roleTitle || null;
   const summaryText =
     brief.summary ||
     ideaSession.rawIdea ||
@@ -379,17 +382,60 @@ function buildDeterministicContractDraft({
     'Primary user workflows & role-based access',
     'Testing, verification & deployment handover',
   ]);
-  const estimatedTimeline = brief.estimatedTimeline || ideaSession.timelineHint || '4 - 6 weeks';
-  const budgetInfo = estimateInitialBudget({
+  const estimatedTimeline =
+    teamRole?.estimatedDuration || brief.estimatedTimeline || ideaSession.timelineHint || '4 - 6 weeks';
+
+  let budgetInfo = estimateInitialBudget({
     brief,
     freelancerProfile,
     chatMessages,
     customInstructions,
   });
+  if (typeof teamRole?.allocatedBudget === 'number' && teamRole.allocatedBudget >= 100 && !customInstructions) {
+    budgetInfo = {
+      ...budgetInfo,
+      amount: teamRole.allocatedBudget,
+    };
+  }
 
   const briefMilestones = Array.isArray(brief.suggestedMilestones) ? brief.suggestedMilestones : [];
   let rawMilestones = [];
-  if (briefMilestones.length >= 2) {
+  if (roleLabel && teamRole) {
+    const roleSkills = Array.isArray(teamRole.requiredSkills) ? teamRole.requiredSkills : [];
+    const roleTitlePrefix = roleLabel;
+    rawMilestones = [
+      {
+        title: `${roleTitlePrefix} — Architecture & Setup`,
+        description: `Complete technical design, scaffold, and core setup for the ${roleLabel} track.`,
+        deliverables: [
+          `${roleLabel} implementation plan & repository setup`,
+          ...(roleSkills.length > 0 ? [`Core ${roleSkills.slice(0, 2).join(' & ')} foundation`] : []),
+        ],
+        acceptanceCriteria: [`Client reviews and approves ${roleLabel} setup & architecture`],
+        amount: Math.max(100, Math.round(budgetInfo.amount * 0.3)),
+        estimatedDuration: '1 - 2 weeks',
+      },
+      {
+        title: `${roleTitlePrefix} — Core Feature Delivery`,
+        description: teamRole.responsibilities || `Deliver primary ${roleLabel} functionality and integrations.`,
+        deliverables: [
+          `Complete ${roleLabel} deliverables`,
+          'Integration with team APIs and project workflows',
+        ],
+        acceptanceCriteria: [`All ${roleLabel} acceptance criteria pass staging QA`],
+        amount: Math.max(100, Math.round(budgetInfo.amount * 0.45)),
+        estimatedDuration: '2 weeks',
+      },
+      {
+        title: `${roleTitlePrefix} — QA, Polish & Handover`,
+        description: `Finalize testing, bug fixes, documentation, and production handover for ${roleLabel}.`,
+        deliverables: ['Test coverage & bug fixes', 'Clean handover documentation'],
+        acceptanceCriteria: ['Zero critical defects in final staging verification'],
+        amount: Math.max(100, Math.round(budgetInfo.amount * 0.25)),
+        estimatedDuration: '1 week',
+      },
+    ];
+  } else if (briefMilestones.length >= 2) {
     const weights = briefMilestones.map((_, idx) => {
       if (idx === 0) return 0.25;
       if (idx === briefMilestones.length - 1) return 0.2;
@@ -415,11 +461,24 @@ function buildDeterministicContractDraft({
   const revisionRoundMatch = String(customInstructions || '').match(/(\d+)\s+revisions?/i);
   const revisionRounds = revisionRoundMatch ? Number(revisionRoundMatch[1]) : 2;
 
+  const contractTitle = roleLabel
+    ? `${projectTitle} — ${roleLabel} Contract`
+    : `${projectTitle} — Statement of Work & Freelance Contract`;
+  const roleScopePrefix = roleLabel
+    ? `Assigned Team Role: ${roleLabel}${
+        teamRole?.budgetSharePct ? ` (${teamRole.budgetSharePct}% project share)` : ''
+      }\nRole Responsibilities: ${teamRole?.responsibilities || `Deliver ${roleLabel} workstream.`}\n\n`
+    : '';
+
   return {
-    title: `${projectTitle} — Statement of Work & Freelance Contract`,
-    summary: `This agreement engages ${freelancerName} to design, build, and deliver ${projectTitle} for ${clientName}. Work proceeds across ${milestones.length} verified milestones within an estimated ${estimatedTimeline} delivery window.`,
-    scopeOfWork: `${summaryText}\n\nIncluded v1 capabilities: ${coreFeatures.slice(0, 8).join('; ')}. Any capabilities outside the approved deliverables require a written change request agreed by both parties.`,
-    deliverables: coreFeatures.slice(0, 10),
+    title: contractTitle,
+    summary: roleLabel
+      ? `This agreement engages ${freelancerName} as ${roleLabel} on ${projectTitle} for ${clientName}. Work proceeds across ${milestones.length} verified milestones within an estimated ${estimatedTimeline} delivery window.`
+      : `This agreement engages ${freelancerName} to design, build, and deliver ${projectTitle} for ${clientName}. Work proceeds across ${milestones.length} verified milestones within an estimated ${estimatedTimeline} delivery window.`,
+    scopeOfWork: `${roleScopePrefix}${summaryText}\n\nIncluded v1 capabilities: ${coreFeatures.slice(0, 8).join('; ')}. Any capabilities outside the approved deliverables require a written change request agreed by both parties.`,
+    deliverables: roleLabel && teamRole?.requiredSkills?.length
+      ? [`${roleLabel}: ${teamRole.responsibilities}`, ...coreFeatures.slice(0, 6)]
+      : coreFeatures.slice(0, 10),
     totalAmount: budgetInfo.amount,
     currency: budgetInfo.currency,
     paymentStructure:
@@ -513,6 +572,7 @@ export async function generateInitialContractDraft({
 }) {
   const fallback = buildDeterministicContractDraft({
     ideaSession,
+    match,
     clientUser,
     freelancerUser,
     freelancerProfile,
@@ -524,6 +584,18 @@ export async function generateInitialContractDraft({
     projectTitle: ideaSession.title,
     approvedBrief: ideaSession.approvedBrief ?? ideaSession.structuredBrief ?? null,
     rawIdea: ideaSession.rawIdea,
+    assignedTeamRole: match?.teamRole
+      ? {
+          title: match.teamRole.title,
+          responsibilities: match.teamRole.responsibilities,
+          requiredSkills: match.teamRole.requiredSkills,
+          budgetSharePct: match.teamRole.budgetSharePct,
+          allocatedBudget: match.teamRole.allocatedBudget,
+          estimatedDuration: match.teamRole.estimatedDuration,
+        }
+      : match?.roleTitle
+        ? { title: match.roleTitle }
+        : null,
     client: {
       fullName: clientUser.fullName,
       companyName: clientUser.clientProfile?.companyName ?? null,

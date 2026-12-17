@@ -2,8 +2,12 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  ContractMilestoneStatus,
   ContractMessageRole,
   ContractStatus,
+  DisputeStatus,
+  EscrowTransactionStatus,
+  EscrowTransactionType,
   MatchStatus,
   RoleType,
 } from '@prisma/client';
@@ -19,6 +23,7 @@ import {
   refineContractWithAI,
   validateAndNormalizeContractDraft,
 } from '../services/ai/contractAgent.js';
+import { generateEscrowRefCode } from './financials.routes.js';
 
 const router = Router();
 
@@ -78,6 +83,10 @@ const signContractSchema = z.object({
   signatureName: z.string().trim().min(2, 'Signature name is required').max(120),
 });
 
+const cancelContractSchema = z.object({
+  reason: z.string().trim().min(5, 'Cancellation reason must be at least 5 characters').max(500),
+});
+
 function generateContractCode() {
   const randomToken = crypto.randomBytes(4).toString('hex').toUpperCase();
   return `VL-CTR-${randomToken}`;
@@ -89,6 +98,21 @@ const CONTRACT_INCLUDE = {
       id: true,
       title: true,
       category: true,
+      hiringMode: true,
+    },
+  },
+  freelancerMatch: {
+    select: {
+      id: true,
+      roleTitle: true,
+      teamRole: {
+        select: {
+          id: true,
+          title: true,
+          budgetSharePct: true,
+          allocatedBudget: true,
+        },
+      },
     },
   },
   milestones: {
@@ -98,6 +122,16 @@ const CONTRACT_INCLUDE = {
     orderBy: { createdAt: 'asc' },
     include: {
       sender: { select: { id: true, fullName: true } },
+    },
+  },
+  disputes: {
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      status: true,
+      reason: true,
+      title: true,
+      createdAt: true,
     },
   },
   client: {
@@ -154,6 +188,27 @@ function formatContract(contract, viewerUserId) {
     !contract.freelancerSignedAt &&
     contract.status === ContractStatus.SENT_FOR_REVIEW;
 
+  const activeDispute = (contract.disputes ?? []).find((d) =>
+    [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW, DisputeStatus.PROPOSAL_PENDING].includes(
+      d.status,
+    ),
+  );
+  const hasReleasedEscrow = Number(contract.escrowReleasedAmount || 0) > 0;
+  const hasApprovedMilestone = (contract.milestones ?? []).some(
+    (m) => m.status === ContractMilestoneStatus.APPROVED,
+  );
+  const canCancelPrePayout =
+    !activeDispute &&
+    !hasReleasedEscrow &&
+    !hasApprovedMilestone &&
+    (contract.status === ContractStatus.DRAFT
+      ? isClient
+      : [
+          ContractStatus.SENT_FOR_REVIEW,
+          ContractStatus.CHANGES_REQUESTED,
+          ContractStatus.SIGNED_ACTIVE,
+        ].includes(contract.status));
+
   return {
     id: contract.id,
     contractCode: contract.contractCode,
@@ -184,6 +239,13 @@ function formatContract(contract, viewerUserId) {
     freelancerSignatureName: contract.freelancerSignatureName,
     changeRequestNote: contract.changeRequestNote,
     sentAt: contract.sentAt,
+    escrowFundedAmount: contract.escrowFundedAmount ?? 0,
+    escrowReleasedAmount: contract.escrowReleasedAmount ?? 0,
+    escrowRefundedAmount: contract.escrowRefundedAmount ?? 0,
+    escrowFundedAt: contract.escrowFundedAt ?? null,
+    cancelledAt: contract.cancelledAt ?? null,
+    cancellationReason: contract.cancellationReason ?? null,
+    activeDispute: activeDispute ?? null,
     createdAt: contract.createdAt,
     updatedAt: contract.updatedAt,
     permissions: {
@@ -192,12 +254,20 @@ function formatContract(contract, viewerUserId) {
       canSend: editableByClient,
       canSign: isClient ? canClientSign : canFreelancerSign,
       canRequestChanges: !isClient && contract.status === ContractStatus.SENT_FOR_REVIEW,
+      canCancel: canCancelPrePayout,
+      canDispute: contract.status === ContractStatus.SIGNED_ACTIVE && !activeDispute,
     },
     project: {
       id: contract.ideaSession?.id ?? contract.ideaSessionId,
       title: contract.ideaSession?.title ?? contract.title,
       category: contract.ideaSession?.category ?? null,
+      hiringMode: contract.ideaSession?.hiringMode ?? 'SINGLE',
     },
+    roleTitle:
+      contract.freelancerMatch?.teamRole?.title ??
+      contract.freelancerMatch?.roleTitle ??
+      null,
+    teamRole: contract.freelancerMatch?.teamRole ?? null,
     client: {
       id: contract.client.id,
       fullName: contract.client.fullName,
@@ -283,6 +353,14 @@ router.get('/eligible-matches', requireRole(RoleType.CLIENT), async (req, res, n
         freelancerUser: {
           select: { id: true, fullName: true },
         },
+        teamRole: {
+          select: {
+            id: true,
+            title: true,
+            budgetSharePct: true,
+            allocatedBudget: true,
+          },
+        },
         freelancerProfile: {
           select: {
             headline: true,
@@ -307,6 +385,9 @@ router.get('/eligible-matches', requireRole(RoleType.CLIENT), async (req, res, n
           clientTargetBudget: brief.clientTargetBudget ?? m.ideaSession.budgetHint ?? null,
           estimatedBudgetRange: brief.estimatedBudgetRange ?? null,
           estimatedTimeline: brief.estimatedTimeline ?? m.ideaSession.timelineHint ?? null,
+          roleTitle: m.teamRole?.title ?? m.roleTitle ?? null,
+          allocatedBudget: m.teamRole?.allocatedBudget ?? null,
+          budgetSharePct: m.teamRole?.budgetSharePct ?? null,
           conversationId: m.conversation?.id ?? null,
           freelancer: {
             id: m.freelancerUser.id,
@@ -419,6 +500,7 @@ router.post('/generate', requireRole(RoleType.CLIENT), async (req, res, next) =>
         },
         freelancerUser: true,
         freelancerProfile: true,
+        teamRole: true,
         conversation: {
           include: {
             messages: {
@@ -743,7 +825,11 @@ router.post('/:contractId/ai-message', async (req, res, next) => {
         metadata: { version: updated.version, aiProvider: aiResult.aiProvider },
         req,
       });
-      publishToUsers([contract.clientUserId, contract.freelancerUserId], 'contract_updated', {
+      const recipients =
+        updated.status === ContractStatus.DRAFT
+          ? [contract.clientUserId]
+          : [contract.clientUserId, contract.freelancerUserId];
+      publishToUsers(recipients, 'contract_updated', {
         contractId: contract.id,
         status: updated.status,
       });
@@ -859,7 +945,11 @@ router.patch('/:contractId', requireRole(RoleType.CLIENT), async (req, res, next
       req,
     });
 
-    publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+    const recipients =
+      updated.status === ContractStatus.DRAFT
+        ? [updated.clientUserId]
+        : [updated.clientUserId, updated.freelancerUserId];
+    publishToUsers(recipients, 'contract_updated', {
       contractId: updated.id,
       status: updated.status,
     });
@@ -927,7 +1017,11 @@ router.post('/:contractId/send', requireRole(RoleType.CLIENT), async (req, res, 
       `[Contract ${updated.contractCode} v${updated.version}] Sent "${updated.title}" (${updated.currency} ${updated.totalAmount.toLocaleString()}) for your review in the Contracts workspace.`,
     );
 
-    publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+    const recipients =
+      updated.status === ContractStatus.DRAFT
+        ? [updated.clientUserId]
+        : [updated.clientUserId, updated.freelancerUserId];
+    publishToUsers(recipients, 'contract_updated', {
       contractId: updated.id,
       status: updated.status,
     });
@@ -1164,12 +1258,176 @@ router.post('/:contractId/sign', async (req, res, next) => {
           : `[Contract ${updated.contractCode}] Signed by ${signatureName}. Ready for your final countersignature.`,
     );
 
-    publishToUsers([updated.clientUserId, updated.freelancerUserId], 'contract_updated', {
+    const recipients =
+      updated.status === ContractStatus.DRAFT
+        ? [updated.clientUserId]
+        : [updated.clientUserId, updated.freelancerUserId];
+    publishToUsers(recipients, 'contract_updated', {
       contractId: updated.id,
       status: updated.status,
     });
 
     res.json({ contract: formatContract(updated, req.user.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Pre-payout contract cancellation.
+ * If escrow was funded and no milestone has been approved/released, refunds held escrow automatically.
+ */
+router.post('/:contractId/cancel', async (req, res, next) => {
+  try {
+    const parsed = cancelContractSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Cancellation reason is required' });
+      return;
+    }
+
+    const contract = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+    if (!contract) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+    const isClient = contract.clientUserId === req.user.id;
+    const isFreelancer = contract.freelancerUserId === req.user.id;
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({ error: 'You do not have access to this contract' });
+      return;
+    }
+
+    if (contract.status === ContractStatus.COMPLETED || contract.status === ContractStatus.CANCELLED) {
+      res.status(409).json({ error: `Contract is already ${contract.status.toLowerCase()}.` });
+      return;
+    }
+    if (contract.status === ContractStatus.DRAFT && !isClient) {
+      res.status(403).json({ error: 'Only the client can cancel a draft contract.' });
+      return;
+    }
+
+    const hasOpenDispute = (contract.disputes ?? []).some((d) =>
+      [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW, DisputeStatus.PROPOSAL_PENDING].includes(
+        d.status,
+      ),
+    );
+    if (hasOpenDispute) {
+      res.status(409).json({
+        error: 'An active dispute exists on this contract. Resolve or propose mutual cancellation in Disputes.',
+      });
+      return;
+    }
+
+    const hasApprovedMilestone = (contract.milestones ?? []).some(
+      (m) => m.status === ContractMilestoneStatus.APPROVED,
+    );
+    if ((contract.escrowReleasedAmount ?? 0) > 0 || hasApprovedMilestone) {
+      res.status(409).json({
+        error:
+          'Payouts or approved milestones already exist on this contract. Open a Dispute to negotiate a partial split or mutual settlement.',
+      });
+      return;
+    }
+
+    const wasDraft = contract.status === ContractStatus.DRAFT;
+    const refundAmount = Math.max(
+      0,
+      (contract.escrowFundedAmount ?? 0) -
+        (contract.escrowReleasedAmount ?? 0) -
+        (contract.escrowRefundedAmount ?? 0),
+    );
+    const now = new Date();
+    const actorRole = isClient ? RoleType.CLIENT : RoleType.FREELANCER;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (refundAmount > 0) {
+        await tx.escrowTransaction.create({
+          data: {
+            referenceCode: generateEscrowRefCode(),
+            contractId: contract.id,
+            clientUserId: contract.clientUserId,
+            freelancerUserId: contract.freelancerUserId,
+            type: EscrowTransactionType.REFUND,
+            status: EscrowTransactionStatus.REFUNDED,
+            amount: refundAmount,
+            currency: contract.currency,
+            note: `Pre-payout contract cancellation refund: ${parsed.data.reason}`,
+          },
+        });
+      }
+
+      const nextContract = await tx.contract.update({
+        where: { id: contract.id },
+        data: {
+          status: ContractStatus.CANCELLED,
+          cancelledAt: now,
+          cancellationReason: parsed.data.reason,
+          ...(refundAmount > 0
+            ? { escrowRefundedAmount: { increment: refundAmount } }
+            : {}),
+        },
+        include: CONTRACT_INCLUDE,
+      });
+
+      await tx.contractMessage.create({
+        data: {
+          contractId: contract.id,
+          senderUserId: req.user.id,
+          senderRole: actorRole,
+          role: ContractMessageRole.SYSTEM,
+          content:
+            refundAmount > 0
+              ? `Contract cancelled (${actorRole}): ${parsed.data.reason}. Held escrow of ${contract.currency} ${refundAmount} refunded to client.`
+              : `Contract cancelled (${actorRole}): ${parsed.data.reason}.`,
+        },
+      });
+
+      return nextContract;
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: 'contract.cancelled',
+      entityType: 'Contract',
+      entityId: updated.id,
+      metadata: {
+        previousStatus: contract.status,
+        reason: parsed.data.reason,
+        refundAmount,
+      },
+      req,
+    });
+
+    if (!wasDraft) {
+      await notifyProjectChatSafely(
+        updated.conversationId,
+        req.user.id,
+        refundAmount > 0
+          ? `Contract "${updated.title}" (${updated.contractCode}) was cancelled. Held escrow of ${updated.currency} ${refundAmount.toLocaleString()} was refunded.`
+          : `Contract "${updated.title}" (${updated.contractCode}) was cancelled.`,
+      );
+    }
+
+    const recipients = wasDraft
+      ? [updated.clientUserId]
+      : [updated.clientUserId, updated.freelancerUserId];
+    publishToUsers(recipients, 'contract_updated', {
+      contractId: updated.id,
+      status: updated.status,
+    });
+
+    if (refundAmount > 0) {
+      publishToUsers([updated.clientUserId, updated.freelancerUserId], 'escrow_updated', {
+        contractId: updated.id,
+        typeName: EscrowTransactionType.REFUND,
+        amount: refundAmount,
+      });
+    }
+
+    res.json({ contract: formatContract(updated, req.user.id), refundAmount });
   } catch (err) {
     next(err);
   }

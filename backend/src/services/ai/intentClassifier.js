@@ -147,6 +147,7 @@ export function isRejectionOrRemoval(text, lastQuestionKey = null) {
   const trimmed = text.trim();
   if (!trimmed) return false;
   if (EXPLICIT_REMOVAL_VERB_REGEX.test(trimmed)) return true;
+  if (detectRemovedPlatformsInText(trimmed).length > 0) return true;
 
   // Preserve valid negative slot answers like "No online payments needed in v1."
   if (lastQuestionKey && !['budget', 'timeline'].includes(lastQuestionKey)) {

@@ -201,6 +201,14 @@ function parseTimelineWeeks(timelineText) {
   return avg;
 }
 
+const NO_EXTRA_CAPABILITY_REGEX =
+  /^(?:(?:no|none|nope|nothing|not\s+needed|n\/a)\b[.!?\s]*$|(?:no|not|without|don'?t\s+(?:need|want)|do\s+not\s+(?:need|want)|skip)\b.*\b(?:needed|required|wanted|features?|notifications?|extras?)\b)/i;
+
+function isNoExtraMobileFeatures(value) {
+  const text = String(value || '').trim();
+  return !text || NO_EXTRA_CAPABILITY_REGEX.test(text);
+}
+
 export function estimateMarketBudgetAndTimeline({
   domain,
   platforms = ['website'],
@@ -292,9 +300,7 @@ export function estimateMarketBudgetAndTimeline({
     drivers.push('inventory, variants & admin operations');
   }
 
-  const hasSpecificMobileFeatures =
-    Boolean(facts.mobileFeatures) &&
-    !/^(?:no|none|nope|nothing|not\s+needed|n\/a)[.!?\s]*$/i.test(String(facts.mobileFeatures).trim());
+  const hasSpecificMobileFeatures = !isNoExtraMobileFeatures(facts.mobileFeatures);
 
   if (
     hasMobile &&
@@ -400,6 +406,12 @@ export function buildDeterministicBrief(ctx, memory) {
   const hasMobile = memory.platforms.includes('mobile_app');
   const domain = memory.domain;
 
+  const isBrowseOnly =
+    domain === 'ecommerce' && String(facts.purchaseFlow || '').toLowerCase().includes('browse');
+  const noOnlinePayments = /\b(?:no\s+online|no\s+payments?|not\s+needed|without\s+payments?)\b/i.test(
+    String(facts.monetization || ''),
+  );
+
   const features = new Set();
   if (domain === 'ecommerce') {
     features.add('Storefront product catalog with search, categories, and product details');
@@ -419,7 +431,9 @@ export function buildDeterministicBrief(ctx, memory) {
       for (const f of tpl.recommendedFeatures) features.add(f);
     }
     if (facts.coreWorkflow) features.add(`Primary workflow: ${stripChatFillers(facts.coreWorkflow)}`);
-    if (facts.monetization) features.add(`Payments / monetization: ${stripChatFillers(facts.monetization)}`);
+    if (facts.monetization && !noOnlinePayments) {
+      features.add(`Payments / monetization: ${stripChatFillers(facts.monetization)}`);
+    }
   }
 
   if (hasWeb) {
@@ -431,10 +445,7 @@ export function buildDeterministicBrief(ctx, memory) {
         ? `Mobile app (${facts.mobilePlatforms}) synced with shared API & user accounts`
         : 'Mobile application synced with shared backend API and catalog',
     );
-    if (
-      facts.mobileFeatures &&
-      !/^(?:no|none|nope|nothing|not\s+needed|n\/a)[.!?\s]*$/i.test(String(facts.mobileFeatures).trim())
-    ) {
+    if (!isNoExtraMobileFeatures(facts.mobileFeatures)) {
       features.add(`Mobile capabilities: ${facts.mobileFeatures}`);
     }
   }
@@ -448,10 +459,6 @@ export function buildDeterministicBrief(ctx, memory) {
   }
 
   const filteredFeatures = Array.from(features).filter((f) => !isExcluded(f));
-
-  const isBrowseOnly =
-    domain === 'ecommerce' && String(facts.purchaseFlow || '').toLowerCase().includes('browse');
-  const noOnlinePayments = String(facts.monetization || '').toLowerCase().includes('no online');
 
   const skills = new Set(['TypeScript', 'React', 'Node.js', 'PostgreSQL']);
   for (const tpl of ctx.templates) {
@@ -514,7 +521,9 @@ export function buildDeterministicBrief(ctx, memory) {
         facts.mobilePlatforms
           ? `${facts.mobilePlatforms} app connected to shared API`
           : 'Cross-platform mobile app connected to shared API',
-        facts.mobileFeatures || 'Push notifications & mobile order/activity sync',
+        !isNoExtraMobileFeatures(facts.mobileFeatures)
+          ? facts.mobileFeatures
+          : 'Shared catalog, user session, and mobile order sync',
       ],
       acceptanceCriteria: [
         'Cart, user session, and catalog stay synced in real time between web and mobile',
@@ -570,9 +579,7 @@ export function buildDeterministicBrief(ctx, memory) {
       ? summarizeFactForProse('mobilePlatforms', facts.mobilePlatforms) ||
         'a mobile app synced with the shared backend'
       : null,
-    hasMobile &&
-    facts.mobileFeatures &&
-    !/^(?:no|none|nope|nothing|not\s+needed|n\/a)[.!?\s]*$/i.test(String(facts.mobileFeatures).trim())
+    hasMobile && !isNoExtraMobileFeatures(facts.mobileFeatures)
       ? summarizeFactForProse('mobileFeatures', facts.mobileFeatures)
       : null,
   ].filter(Boolean);

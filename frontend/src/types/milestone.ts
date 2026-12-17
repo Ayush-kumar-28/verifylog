@@ -77,6 +77,8 @@ export interface ExecutionMilestoneRecord {
     clientName: string;
     freelancerName: string;
     counterpartyName: string;
+    hasActiveDispute?: boolean;
+    activeDisputeTitle?: string | null;
   };
   submissions: MilestoneSubmissionRecord[];
 }

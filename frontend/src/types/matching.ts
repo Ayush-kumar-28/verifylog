@@ -35,6 +35,26 @@ export interface DirectoryFreelancer {
   updatedAt: string;
 }
 
+export type HiringMode = 'SINGLE' | 'TEAM';
+
+export interface ProjectTeamRole {
+  id: string;
+  ideaSessionId: string;
+  roleKey: string;
+  title: string;
+  responsibilities: string;
+  requiredSkills: string[];
+  budgetSharePct: number;
+  allocatedBudget: number | null;
+  estimatedDuration: string | null;
+  headcount: number;
+  orderIndex: number;
+  aiGenerated: boolean;
+  shortlistedCount?: number;
+  invitedCount?: number;
+  acceptedCount?: number;
+}
+
 export interface ApprovedBriefSummary {
   id: string;
   title: string;
@@ -48,6 +68,8 @@ export interface ApprovedBriefSummary {
   estimatedBudgetRange: string | null;
   estimatedTimeline: string | null;
   status: string;
+  hiringMode?: HiringMode;
+  teamRoles?: ProjectTeamRole[];
   approvedAt: string | null;
   updatedAt: string;
   matchCount?: number;
@@ -59,6 +81,15 @@ export interface ApprovedBriefSummary {
 export interface FreelancerMatchRecord {
   id: string;
   ideaSessionId: string;
+  teamRoleId?: string | null;
+  roleTitle?: string | null;
+  teamRole?: {
+    id: string;
+    title: string;
+    budgetSharePct: number;
+    allocatedBudget: number | null;
+    requiredSkills: string[];
+  } | null;
   freelancerProfileId: string;
   freelancerUserId: string;
   matchScore: number;
@@ -81,6 +112,18 @@ export interface FreelancerMatchRecord {
 export interface FreelancerMatchedJob {
   matchId: string;
   status: MatchStatus;
+  teamRoleId?: string | null;
+  roleTitle?: string | null;
+  hiringMode?: HiringMode;
+  teamRole?: {
+    id: string;
+    title: string;
+    responsibilities: string;
+    requiredSkills: string[];
+    budgetSharePct: number;
+    allocatedBudget: number | null;
+    estimatedDuration: string | null;
+  } | null;
   conversationId?: string | null;
   matchScore: number;
   skillScore?: number;

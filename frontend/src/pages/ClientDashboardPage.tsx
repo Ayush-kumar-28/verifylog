@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   MessageSquare,
+  Scale,
   Settings,
   Users,
   Wrench,
@@ -18,6 +19,7 @@ import { CommunicationWorkspace } from '../components/CommunicationWorkspace';
 import { ContractsWorkspace } from '../components/ContractsWorkspace';
 import { DashboardShell, type DashboardNotification, type NavItem } from '../components/DashboardShell';
 import { DashboardSubViews } from '../components/DashboardSubViews';
+import { DisputesWorkspace } from '../components/DisputesWorkspace';
 import { FindFreelancersWorkspace } from '../components/FindFreelancersWorkspace';
 import { FinancialsLedgerWorkspace } from '../components/FinancialsLedgerWorkspace';
 import { IdeaExplainerWorkspace } from '../components/IdeaExplainerWorkspace';
@@ -37,6 +39,7 @@ const CLIENT_BASE_NAV: NavItem[] = [
   { id: 'contracts', label: 'Contracts', icon: FileSignature, section: 'workspace', hasChevron: true, phaseBadge: 'AI Contracts' },
   { id: 'timeline', label: 'Milestones', icon: Clock, section: 'reports', hasChevron: true, phaseBadge: 'Verification' },
   { id: 'financials', label: 'Financials', icon: DollarSign, section: 'reports', hasChevron: true, phaseBadge: 'Ledger' },
+  { id: 'disputes', label: 'Disputes', icon: Scale, section: 'reports', hasChevron: true, phaseBadge: 'Mediation' },
   { id: 'analytics', label: 'Analytics', icon: BarChart3, section: 'reports', hasChevron: true, phaseBadge: 'Insights' },
   { id: 'resources', label: 'Resources', icon: Wrench, section: 'reports', hasChevron: true },
   { id: 'settings', label: 'Settings', icon: Settings, section: 'misc' },
@@ -51,6 +54,7 @@ export function ClientDashboardPage() {
   const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [selectedMilestoneContractId, setSelectedMilestoneContractId] = useState<string | null>(null);
+  const [selectedDisputeContractId, setSelectedDisputeContractId] = useState<string | null>(null);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [findFreelancersMode, setFindFreelancersMode] = useState<'ai-match' | 'all-freelancers'>(
     'all-freelancers',
@@ -71,6 +75,9 @@ export function ClientDashboardPage() {
     }
     if (navId === 'timeline') {
       setSelectedMilestoneContractId(null);
+    }
+    if (navId === 'disputes') {
+      setSelectedDisputeContractId(null);
     }
     setActiveNav(navId);
   }
@@ -125,7 +132,8 @@ export function ClientDashboardPage() {
           event.type === 'contract_updated' ||
           event.type === 'milestone_updated' ||
           event.type === 'escrow_updated' ||
-          event.type === 'review_submitted'
+          event.type === 'review_submitted' ||
+          event.type === 'dispute_updated'
         ) {
           refreshUnreadCount();
           if (
@@ -133,7 +141,8 @@ export function ClientDashboardPage() {
             event.type === 'invitation_updated' ||
             event.type === 'milestone_updated' ||
             event.type === 'escrow_updated' ||
-            event.type === 'review_submitted'
+            event.type === 'review_submitted' ||
+            event.type === 'dispute_updated'
           ) {
             loadDashboard();
           }
@@ -176,6 +185,13 @@ export function ClientDashboardPage() {
         badgeTone: 'red' as const,
       };
     }
+    if (item.id === 'disputes' && (stats?.openDisputes ?? 0) > 0) {
+      return {
+        ...item,
+        badge: stats?.openDisputes,
+        badgeTone: 'red' as const,
+      };
+    }
     return item;
   });
 
@@ -208,12 +224,22 @@ export function ClientDashboardPage() {
         navTarget: 'contracts',
       });
     }
+    if ((stats?.openDisputes ?? 0) > 0) {
+      list.push({
+        id: 'open-disputes',
+        title: `${stats?.openDisputes} open contract dispute${stats?.openDisputes === 1 ? '' : 's'}`,
+        description: 'Review AI mediation notes and respond or propose an escrow settlement.',
+        tone: 'amber',
+        navTarget: 'disputes',
+      });
+    }
     const totalContractsCreated = overview?.contractStatusCounts
       ? overview.contractStatusCounts.DRAFT +
         overview.contractStatusCounts.SENT_FOR_REVIEW +
         overview.contractStatusCounts.CHANGES_REQUESTED +
         overview.contractStatusCounts.SIGNED_ACTIVE +
-        overview.contractStatusCounts.COMPLETED
+        overview.contractStatusCounts.COMPLETED +
+        (overview.contractStatusCounts.CANCELLED ?? 0)
       : overview?.contractRows.length ?? 0;
 
     if ((stats?.acceptedCount ?? 0) > totalContractsCreated) {
@@ -414,6 +440,11 @@ export function ClientDashboardPage() {
                 color: '#28C76F',
               },
               {
+                label: 'Completed Contracts',
+                amount: overview?.contractValueByStatus.COMPLETED ?? 0,
+                color: '#34D399',
+              },
+              {
                 label: 'Sent for Freelancer Review',
                 amount: overview?.contractValueByStatus.SENT_FOR_REVIEW ?? 0,
                 color: '#00CFE8',
@@ -482,6 +513,10 @@ export function ClientDashboardPage() {
             setSelectedMilestoneContractId(contractId);
             setActiveNav('timeline');
           }}
+          onOpenDispute={(contractId) => {
+            setSelectedDisputeContractId(contractId);
+            setActiveNav('disputes');
+          }}
           onContractsChanged={loadDashboard}
         />
       ) : activeNav === 'timeline' ? (
@@ -502,6 +537,14 @@ export function ClientDashboardPage() {
             setSelectedMilestoneContractId(contractId);
             setActiveNav('timeline');
           }}
+          onDashboardRefresh={loadDashboard}
+        />
+      ) : activeNav === 'disputes' ? (
+        <DisputesWorkspace
+          role="CLIENT"
+          searchQuery={searchQuery}
+          initialContractId={selectedDisputeContractId}
+          onOpenContract={(contractId) => handleOpenContracts(null, contractId)}
           onDashboardRefresh={loadDashboard}
         />
       ) : (

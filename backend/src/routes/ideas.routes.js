@@ -483,6 +483,16 @@ router.delete('/:id', async (req, res, next) => {
       return;
     }
 
+    const linkedContractsCount = await prisma.contract.count({
+      where: { ideaSessionId: existing.id },
+    });
+    if (linkedContractsCount > 0) {
+      res.status(409).json({
+        error: 'Cannot delete a project idea that already has contracts linked to it.',
+      });
+      return;
+    }
+
     await prisma.ideaSession.delete({ where: { id: existing.id } });
 
     await recordAuditLog({

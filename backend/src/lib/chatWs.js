@@ -124,6 +124,9 @@ export function attachChatWebSocketServer(httpServer) {
     ws.on('message', (raw) => {
       void handleMessage(raw);
     });
+    ws.on('pong', () => {
+      ws.isAlive = true;
+    });
     ws.on('close', cleanup);
     ws.on('error', cleanup);
 
@@ -150,10 +153,6 @@ export function attachChatWebSocketServer(httpServer) {
     ws.userId = user.id;
     registerUserSocket(user.id, ws);
     sendSocketEvent(ws, 'connected', { userId: user.id });
-
-    ws.on('pong', () => {
-      ws.isAlive = true;
-    });
 
     const queued = pendingRawMessages.splice(0, pendingRawMessages.length);
     for (const raw of queued) {

@@ -163,16 +163,20 @@ export function ClientProjectsWorkspace({
       );
       const nextMatches = matches.map((m) => (m.id === matchId ? res.match : m));
       const nextShortlisted = nextMatches.filter((m) => m.status === 'SHORTLISTED').length;
-      const nextInvited = nextMatches.filter(
-        (m) => m.status === 'INVITED' || m.status === 'ACCEPTED',
-      ).length;
+      const nextInvited = nextMatches.filter((m) => m.status === 'INVITED').length;
+      const nextAccepted = nextMatches.filter((m) => m.status === 'ACCEPTED').length;
       setMatches(nextMatches);
 
       if (selectedProjectId) {
         setProjects((prev) =>
           prev.map((p) =>
             p.id === selectedProjectId
-              ? { ...p, shortlistedCount: nextShortlisted, invitedCount: nextInvited }
+              ? {
+                  ...p,
+                  shortlistedCount: nextShortlisted,
+                  invitedCount: nextInvited,
+                  acceptedCount: nextAccepted,
+                }
               : p,
           ),
         );
@@ -308,6 +312,13 @@ export function ClientProjectsWorkspace({
               {selectedProject && (
                 <span className="rounded-full bg-[#28C76F]/20 border border-[#28C76F]/45 px-2.5 py-0.5 text-[11px] font-semibold text-[#55E392]">
                   {allSavedMatches.length} Shortlisted
+                </span>
+              )}
+              {selectedProject && (
+                <span className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#4CE4F7]">
+                  {selectedProject.hiringMode === 'TEAM'
+                    ? `Team · ${selectedProject.teamRoles?.length || 'Multi'} Roles`
+                    : 'Single Freelancer'}
                 </span>
               )}
             </div>
@@ -837,9 +848,16 @@ export function ClientProjectsWorkspace({
                           </div>
 
                           <div className="space-y-1 min-w-0">
-                            <h4 className="text-sm font-bold text-white truncate">
-                              {f.fullName}
-                            </h4>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h4 className="text-sm font-bold text-white truncate">
+                                {f.fullName}
+                              </h4>
+                              {match.roleTitle && (
+                                <span className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/40 px-2 py-0.5 text-[10px] font-semibold text-[#4CE4F7]">
+                                  {match.roleTitle}
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-[#B6BBD6] leading-snug line-clamp-2">
                               {f.headline || 'VerifiedLog Freelancer'}
                             </p>

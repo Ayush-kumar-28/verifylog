@@ -39,6 +39,12 @@ export type ChatSocketEvent =
       revieweeUserId: string;
       rating: number;
     }
+  | {
+      type: 'dispute_updated';
+      disputeId: string;
+      contractId: string;
+      status: string;
+    }
   | { type: 'message_ack'; clientTempId: string; messageId: string; conversationId: string }
   | { type: 'error'; message: string; clientTempId?: string | null };
 

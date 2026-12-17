@@ -8,6 +8,7 @@ export interface EscrowLedgerSummary {
   totalCommittedValue: number;
   escrowFundedTotal: number;
   escrowReleasedTotal: number;
+  escrowRefundedTotal?: number;
   escrowHeldTotal: number;
   pendingApprovalValue: number;
   transactionCount: number;
@@ -32,8 +33,12 @@ export interface EscrowContractRow {
   estimatedTimeline: string;
   escrowFundedAmount: number;
   escrowReleasedAmount: number;
+  escrowRefundedAmount?: number;
   escrowHeldAmount: number;
   escrowFundedAt: string | null;
+  cancelledAt?: string | null;
+  cancellationReason?: string | null;
+  hasActiveDispute?: boolean;
   counterpartyName: string;
   milestones: EscrowContractMilestoneRow[];
   updatedAt: string;

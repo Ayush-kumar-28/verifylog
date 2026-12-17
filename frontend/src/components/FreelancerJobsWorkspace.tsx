@@ -297,6 +297,16 @@ export function FreelancerJobsWorkspace({
                     <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-bold text-white">{job.project.title}</h3>
+                        {job.roleTitle && (
+                          <span className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/45 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4CE4F7]">
+                            Role: {job.roleTitle}
+                            {job.teamRole?.allocatedBudget
+                              ? ` · $${job.teamRole.allocatedBudget.toLocaleString('en-US')}`
+                              : job.teamRole?.budgetSharePct
+                                ? ` · ${job.teamRole.budgetSharePct}% share`
+                                : ''}
+                          </span>
+                        )}
                         {job.status === 'INVITED' && (
                           <span className="rounded-full bg-[#FF9F43]/20 border border-[#FF9F43]/45 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#FFB976]">
                             Client Invited You · Review Scope & Respond
@@ -366,7 +376,9 @@ export function FreelancerJobsWorkspace({
                         Client Target Budget
                       </div>
                       <div className="font-semibold text-[#55E392] mt-0.5">
-                        {job.project.clientTargetBudget || 'Flexible'}
+                        {job.teamRole?.allocatedBudget
+                          ? `$${job.teamRole.allocatedBudget.toLocaleString('en-US')} (${job.teamRole.title} · ${job.teamRole.budgetSharePct}% of ${job.project.clientTargetBudget || 'project'})`
+                          : job.project.clientTargetBudget || 'Flexible'}
                       </div>
                       {job.project.estimatedBudgetRange && (
                         <div className="text-[10.5px] text-[#8E93B4] mt-0.5">
@@ -640,6 +652,16 @@ export function FreelancerJobsWorkspace({
                       </span>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {job.roleTitle && (
+                          <span className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/45 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4CE4F7]">
+                            Role: {job.roleTitle}
+                            {job.teamRole?.allocatedBudget
+                              ? ` · $${job.teamRole.allocatedBudget.toLocaleString('en-US')}`
+                              : job.teamRole?.budgetSharePct
+                                ? ` · ${job.teamRole.budgetSharePct}% share`
+                                : ''}
+                          </span>
+                        )}
                         {job.status === 'INVITED' && (
                           <>
                             <button

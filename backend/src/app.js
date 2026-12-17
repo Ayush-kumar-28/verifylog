@@ -12,6 +12,7 @@ import contractsRoutes from './routes/contracts.routes.js';
 import financialsRoutes from './routes/financials.routes.js';
 import milestonesRoutes from './routes/milestones.routes.js';
 import reviewsRoutes from './routes/reviews.routes.js';
+import disputesRoutes from './routes/disputes.routes.js';
 
 export function createApp() {
   const app = express();
@@ -29,7 +30,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'verifiedlog-backend',
-      phase: '6-escrow-and-reviews',
+      phase: '7-disputes-cancellations-and-refunds',
     });
   });
 
@@ -43,6 +44,7 @@ export function createApp() {
   app.use('/api/milestones', milestonesRoutes);
   app.use('/api/financials', financialsRoutes);
   app.use('/api/reviews', reviewsRoutes);
+  app.use('/api/disputes', disputesRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route not found' });

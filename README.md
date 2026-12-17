@@ -25,6 +25,9 @@ Full-stack AI-powered freelancing, milestone execution, deliverable verification
 6. **Escrow Payout Ledger & Verified Completion Reviews** (`/api/financials`, `/api/reviews`)
    - Clients fund contract escrow (`CONTRACT_FUNDED`), milestone approvals automatically release payouts (`MILESTONE_RELEASED`), and both parties can export transaction statements to CSV and publish verified post-completion star ratings (`rating`, communication, quality, timeliness) reflected on freelancer profiles.
 
+7. **Disputes, Contract Cancellations & Escrow Refunds** (`/api/disputes`, `/api/contracts/:contractId/cancel`)
+   - Both parties can cancel contracts pre-payout with automatic full escrow refund (`REFUND` / `REFUNDED`), or open disputes on active contracts that pause milestone payouts, run AI mediation recommendations (`backend/src/services/ai/disputeAgent.js`), and execute peer-approved settlements (`FULL_REFUND`, `PARTIAL_SPLIT`, `MUTUAL_CANCEL`, or `RESUME_WORK`).
+
 ---
 
 ## Project Structure
@@ -34,19 +37,19 @@ VerifyLog/
 ├── backend/
 │   ├── prisma/
 │   │   ├── migrations/              # PostgreSQL schema migrations
-│   │   └── schema.prisma            # Users, briefs, matches, chat, contracts, milestones, escrow, reviews
+│   │   └── schema.prisma            # Users, briefs, matches, chat, contracts, milestones, escrow, reviews, disputes
 │   └── src/
 │       ├── config/env.js            # Environment config (.env)
 │       ├── lib/                     # Prisma client, JWT/audit helpers, WebSocket pub/sub
 │       ├── middleware/auth.js       # JWT & role guards
-│       ├── routes/                  # auth, profiles, dashboard, ideas, matching, chat, contracts, milestones, financials, reviews
-│       ├── services/ai/             # Scoper, Matcher, Contract Agent, Verification Agent
+│       ├── routes/                  # auth, profiles, dashboard, ideas, matching, chat, contracts, milestones, financials, reviews, disputes
+│       ├── services/ai/             # Scoper, Matcher, Contract Agent, Verification Agent, Dispute Mediator
 │       ├── scripts/                 # Seeder and automated end-to-end verification suites
 │       ├── app.js                   # Express app wiring
 │       └── server.js                # HTTP + WebSocket server entrypoint (port 5000)
 ├── frontend/
 │   └── src/
-│       ├── components/              # Dashboards, Workspaces (Idea, Matching, Chat, Contracts, Milestones, Financials)
+│       ├── components/              # Dashboards, Workspaces (Idea, Matching, Chat, Contracts, Milestones, Financials, Disputes)
 │       ├── context/AuthContext.tsx  # Session & auth state
 │       ├── lib/                     # API client & chatSocket WebSocket wrapper
 │       ├── pages/                   # Home, Auth, Role Selection, Profile Setup, Client & Freelancer Dashboards
@@ -102,6 +105,7 @@ npm run verify:phase2  # AI Idea Explainer scoping and approval E2E
 npm run verify:phase4  # AI Contracts drafting, revisions, and dual e-sign E2E
 npm run verify:phase5  # Milestone execution, AI verification, and approval E2E
 npm run verify:phase6  # Escrow ledger, payout release, and verified reviews E2E
+npm run verify:phase7  # Disputes, cancellations, AI mediation, and escrow refunds E2E
 ```
 
 Run frontend typecheck and production build (`frontend/`):

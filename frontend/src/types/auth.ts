@@ -125,12 +125,15 @@ export interface ClientDashboardOverview {
     CHANGES_REQUESTED: number;
     SIGNED_ACTIVE: number;
     COMPLETED: number;
+    CANCELLED?: number;
   };
   contractValueByStatus: {
     SIGNED_ACTIVE: number;
     SENT_FOR_REVIEW: number;
     CHANGES_REQUESTED: number;
     DRAFT: number;
+    COMPLETED?: number;
+    CANCELLED?: number;
   };
   averageClarityScore: number | null;
   averageMatchScore: number | null;
@@ -156,12 +159,14 @@ export interface FreelancerDashboardOverview {
     CHANGES_REQUESTED: number;
     SIGNED_ACTIVE: number;
     COMPLETED: number;
+    CANCELLED?: number;
   };
   contractValueByStatus: {
     SIGNED_ACTIVE: number;
     SENT_FOR_REVIEW: number;
     CHANGES_REQUESTED: number;
     COMPLETED: number;
+    CANCELLED?: number;
   };
   averageMatchScore: number | null;
   contractRows: DashboardContractSummary[];
@@ -183,6 +188,7 @@ export interface ClientDashboardData {
     invitedCount?: number;
     acceptedCount?: number;
     unreadMessages?: number;
+    openDisputes?: number;
   };
   overview?: ClientDashboardOverview;
   recentActivity: AuditActivity[];
@@ -200,6 +206,7 @@ export interface FreelancerDashboardData {
     acceptedProjects?: number;
     pendingContracts?: number;
     unreadMessages?: number;
+    openDisputes?: number;
   };
   overview?: FreelancerDashboardOverview;
   recentActivity: AuditActivity[];

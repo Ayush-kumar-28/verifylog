@@ -28,7 +28,7 @@ export function sendSocketEvent(ws, type, payload = {}) {
 }
 
 export function publishToUsers(userIds, eventName, payload = {}) {
-  const serialized = JSON.stringify({ type: eventName, ...payload });
+  const serialized = JSON.stringify({ ...payload, type: eventName });
   const uniqueIds = new Set(userIds.filter(Boolean));
   for (const userId of uniqueIds) {
     const sockets = userSockets.get(userId);

@@ -274,7 +274,7 @@ function computeAvailabilityFit(profile) {
   };
 }
 
-function buildDeterministicCandidate(candidate, requiredSkills, brief, targetBudget, timelineWeeks) {
+function buildDeterministicCandidate(candidate, requiredSkills, brief, targetBudget, timelineWeeks, teamRole = null) {
   const { matchedSkills, missingSkills, skillScore } = computeSkillMatch(requiredSkills, candidate);
   const { rateFitScore, rateFitSummary } = computeRateFit(candidate, targetBudget, timelineWeeks);
   const { availabilityScore, availabilitySummary } = computeAvailabilityFit(candidate);
@@ -283,7 +283,8 @@ function buildDeterministicCandidate(candidate, requiredSkills, brief, targetBud
   const expBonus = Math.min(8, expYears);
   const proofBonus = (candidate.portfolioUrl ? 3 : 0) + (candidate.githubUrl || candidate.githubUsername ? 3 : 0);
 
-  const briefKeywords = normalizeToken(`${brief?.projectTitle ?? ''} ${brief?.summary ?? ''}`)
+  const roleContext = teamRole ? `${teamRole.title ?? ''} ${teamRole.responsibilities ?? ''}` : '';
+  const briefKeywords = normalizeToken(`${brief?.projectTitle ?? ''} ${brief?.summary ?? ''} ${roleContext}`)
     .split(' ')
     .filter((w) => w.length >= 5);
   const profileCorpus = normalizeToken(`${candidate.headline ?? ''} ${candidate.bio ?? ''}`);
@@ -430,16 +431,22 @@ async function callOpenAiMatcher(promptPayload) {
 /**
  * Runs the VerifyLog Phase 3 Freelancer Matching Agent against an approved IdeaSession brief.
  */
-export async function matchFreelancersForBrief({ session, candidates }) {
+export async function matchFreelancersForBrief({ session, candidates, teamRole = null }) {
   const brief = session.approvedBrief ?? session.structuredBrief ?? {};
   const memory = session.projectMemory ?? {};
-  const requiredSkills = collectRequiredSkills(brief, memory);
+  const requiredSkills =
+    teamRole && Array.isArray(teamRole.requiredSkills) && teamRole.requiredSkills.length > 0
+      ? teamRole.requiredSkills
+      : collectRequiredSkills(brief, memory);
+
   const clientTargetBudgetText =
-    brief.clientTargetBudget ??
-    memory?.confirmedFacts?.budget ??
-    session.budgetHint ??
-    null;
-  const timelineText = brief.estimatedTimeline ?? session.timelineHint ?? null;
+    typeof teamRole?.allocatedBudget === 'number' && teamRole.allocatedBudget > 0
+      ? `$${teamRole.allocatedBudget}`
+      : brief.clientTargetBudget ??
+        memory?.confirmedFacts?.budget ??
+        session.budgetHint ??
+        null;
+  const timelineText = teamRole?.estimatedDuration ?? brief.estimatedTimeline ?? session.timelineHint ?? null;
   const targetBudget = parseBudgetRange(clientTargetBudgetText);
   const timelineWeeks = parseTimelineWeeks(timelineText);
 
@@ -449,7 +456,7 @@ export async function matchFreelancersForBrief({ session, candidates }) {
 
   const scored = eligibleCandidates
     .map((candidate) =>
-      buildDeterministicCandidate(candidate, requiredSkills, brief, targetBudget, timelineWeeks),
+      buildDeterministicCandidate(candidate, requiredSkills, brief, targetBudget, timelineWeeks, teamRole),
     )
     .sort((a, b) => b.matchScore - a.matchScore || b.skillScore - a.skillScore);
 
@@ -467,6 +474,14 @@ export async function matchFreelancersForBrief({ session, candidates }) {
         clientTargetBudget: clientTargetBudgetText,
         estimatedMarketBudget: brief.estimatedBudgetRange ?? null,
         estimatedTimeline: timelineText,
+        targetTeamRole: teamRole
+          ? {
+              title: teamRole.title,
+              responsibilities: teamRole.responsibilities,
+              allocatedBudget: teamRole.allocatedBudget ?? null,
+              budgetSharePct: teamRole.budgetSharePct ?? null,
+            }
+          : null,
       },
       candidates: topShortlist.map((c) => ({
         freelancerProfileId: c.freelancerProfileId,

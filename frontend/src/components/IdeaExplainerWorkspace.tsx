@@ -1171,7 +1171,7 @@ export function IdeaExplainerWorkspace({
                       const isExpanded = expandedMilestoneIdx === idx;
                       return (
                         <div
-                          key={ms.title}
+                          key={`${ms.title}-${idx}`}
                           className="rounded-xl border border-[#3B4063] bg-[#1D2034] overflow-hidden"
                         >
                           <button

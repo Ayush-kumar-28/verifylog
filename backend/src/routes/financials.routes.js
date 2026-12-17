@@ -3,6 +3,7 @@ import { Router } from 'express';
 import {
   ContractMilestoneStatus,
   ContractStatus,
+  DisputeStatus,
   EscrowTransactionStatus,
   EscrowTransactionType,
   RoleType,
@@ -12,6 +13,7 @@ import { recordAuditLog } from '../lib/audit.js';
 import { publishToUsers } from '../lib/chatEvents.js';
 import { createAndBroadcastMessage } from '../lib/chatService.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { computeRemainingHeldEscrow } from '../services/ai/disputeAgent.js';
 
 const router = Router();
 
@@ -53,8 +55,23 @@ router.get('/ledger', requireAuth, async (req, res) => {
           estimatedTimeline: true,
           escrowFundedAmount: true,
           escrowReleasedAmount: true,
+          escrowRefundedAmount: true,
           escrowFundedAt: true,
+          cancelledAt: true,
+          cancellationReason: true,
           updatedAt: true,
+          disputes: {
+            where: {
+              status: {
+                in: [
+                  DisputeStatus.OPEN,
+                  DisputeStatus.UNDER_REVIEW,
+                  DisputeStatus.PROPOSAL_PENDING,
+                ],
+              },
+            },
+            select: { id: true, status: true, title: true },
+          },
           client: {
             select: {
               id: true,
@@ -102,13 +119,11 @@ router.get('/ledger', requireAuth, async (req, res) => {
     );
 
     const totalCommittedValue = activeOrCompleted.reduce((s, c) => s + c.totalAmount, 0);
-    const escrowFundedTotal = activeOrCompleted.reduce((s, c) => s + c.escrowFundedAmount, 0);
-    const escrowReleasedTotal = activeOrCompleted.reduce(
-      (s, c) => s + c.escrowReleasedAmount,
-      0,
-    );
+    const escrowFundedTotal = contracts.reduce((s, c) => s + (c.escrowFundedAmount || 0), 0);
+    const escrowReleasedTotal = contracts.reduce((s, c) => s + (c.escrowReleasedAmount || 0), 0);
+    const escrowRefundedTotal = contracts.reduce((s, c) => s + (c.escrowRefundedAmount || 0), 0);
     const escrowHeldTotal = activeOrCompleted.reduce(
-      (s, c) => s + Math.max(0, c.escrowFundedAmount - c.escrowReleasedAmount),
+      (s, c) => s + computeRemainingHeldEscrow(c),
       0,
     );
     const pendingApprovalValue = contracts
@@ -127,8 +142,13 @@ router.get('/ledger', requireAuth, async (req, res) => {
       estimatedTimeline: c.estimatedTimeline,
       escrowFundedAmount: c.escrowFundedAmount,
       escrowReleasedAmount: c.escrowReleasedAmount,
-      escrowHeldAmount: Math.max(0, c.escrowFundedAmount - c.escrowReleasedAmount),
+      escrowRefundedAmount: c.escrowRefundedAmount ?? 0,
+      escrowHeldAmount:
+        c.status === ContractStatus.CANCELLED ? 0 : computeRemainingHeldEscrow(c),
       escrowFundedAt: c.escrowFundedAt,
+      cancelledAt: c.cancelledAt ?? null,
+      cancellationReason: c.cancellationReason ?? null,
+      hasActiveDispute: (c.disputes ?? []).length > 0,
       counterpartyName: isClient
         ? c.freelancer?.fullName ?? 'VerifiedLog Freelancer'
         : c.client?.clientProfile?.companyName || c.client?.fullName || 'VerifiedLog Client',
@@ -161,6 +181,7 @@ router.get('/ledger', requireAuth, async (req, res) => {
         totalCommittedValue,
         escrowFundedTotal,
         escrowReleasedTotal,
+        escrowRefundedTotal,
         escrowHeldTotal,
         pendingApprovalValue,
         transactionCount: formattedTransactions.length,
@@ -210,6 +231,26 @@ router.post(
       if (contract.status !== ContractStatus.SIGNED_ACTIVE) {
         res.status(400).json({
           error: 'Escrow can only be funded after the contract is dual-signed and active.',
+        });
+        return;
+      }
+
+      const activeDispute = await prisma.contractDispute.findFirst({
+        where: {
+          contractId: contract.id,
+          status: {
+            in: [
+              DisputeStatus.OPEN,
+              DisputeStatus.UNDER_REVIEW,
+              DisputeStatus.PROPOSAL_PENDING,
+            ],
+          },
+        },
+        select: { id: true },
+      });
+      if (activeDispute) {
+        res.status(409).json({
+          error: 'Escrow cannot be funded while an active dispute is open on this contract.',
         });
         return;
       }
@@ -283,7 +324,7 @@ router.post(
 
       publishToUsers([contract.clientUserId, contract.freelancerUserId], 'escrow_updated', {
         contractId: contract.id,
-        type: EscrowTransactionType.CONTRACT_FUNDED,
+        typeName: EscrowTransactionType.CONTRACT_FUNDED,
         amount: contract.totalAmount,
       });
 

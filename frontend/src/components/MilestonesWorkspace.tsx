@@ -166,7 +166,11 @@ export function MilestonesWorkspace({
   useEffect(() => {
     const ws = createChatWebSocket({
       onEvent: (event) => {
-        if (event.type === 'milestone_updated' || event.type === 'contract_updated') {
+        if (
+          event.type === 'milestone_updated' ||
+          event.type === 'contract_updated' ||
+          event.type === 'dispute_updated'
+        ) {
           void loadMilestones(true);
           onDashboardRefresh?.();
         }
@@ -485,12 +489,14 @@ export function MilestonesWorkspace({
     !isClient &&
     selectedMilestone !== null &&
     selectedMilestone.contract.status === 'SIGNED_ACTIVE' &&
+    !selectedMilestone.contract.hasActiveDispute &&
     (selectedMilestone.status === 'PENDING' || selectedMilestone.status === 'IN_PROGRESS');
 
   const canClientReview =
     isClient &&
     selectedMilestone !== null &&
     selectedMilestone.contract.status === 'SIGNED_ACTIVE' &&
+    !selectedMilestone.contract.hasActiveDispute &&
     selectedMilestone.status === 'SUBMITTED';
 
   return (
@@ -727,6 +733,21 @@ export function MilestonesWorkspace({
                   </div>
                 </div>
 
+                {selectedMilestone.contract.hasActiveDispute && (
+                  <div className="rounded-xl border border-[#EA5455]/45 bg-[#EA5455]/10 px-4 py-3 text-xs text-[#FCA5A5] flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>
+                      Milestone work logs, submissions, and approvals are paused while dispute{' '}
+                      <strong>
+                        {selectedMilestone.contract.activeDisputeTitle
+                          ? `"${selectedMilestone.contract.activeDisputeTitle}"`
+                          : 'mediation'}
+                      </strong>{' '}
+                      is open. Resolve it in the Disputes workspace.
+                    </span>
+                  </div>
+                )}
+
                 {/* 4-Stage Execution Stepper */}
                 <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-3">
                   <div className="grid grid-cols-4 gap-2">
@@ -853,7 +874,9 @@ export function MilestonesWorkspace({
                     <div className="text-xs text-[#CBD0EC]">
                       {selectedMilestone.contract.status === 'COMPLETED'
                         ? 'This contract is complete and all milestones have been approved.'
-                        : 'Execution and submissions unlock once both Client and Freelancer sign the contract.'}
+                        : selectedMilestone.contract.status === 'CANCELLED'
+                          ? 'This contract has been cancelled. Remaining milestones are closed.'
+                          : 'Execution and submissions unlock once both Client and Freelancer sign the contract.'}
                     </div>
                     <button
                       type="button"

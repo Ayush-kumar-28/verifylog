@@ -427,7 +427,8 @@ export function FinancialsLedgerWorkspace({
             ${(summary?.escrowHeldTotal ?? 0).toLocaleString('en-US')}
           </div>
           <div className="text-[11px] text-[#9AA0C2] mt-1 tabular-nums">
-            ${(summary?.escrowFundedTotal ?? 0).toLocaleString('en-US')} total funded
+            ${(summary?.escrowFundedTotal ?? 0).toLocaleString('en-US')} funded · $
+            {(summary?.escrowRefundedTotal ?? 0).toLocaleString('en-US')} refunded
           </div>
         </div>
 
@@ -495,6 +496,7 @@ export function FinancialsLedgerWorkspace({
                   const canFund =
                     isClient &&
                     c.status === 'SIGNED_ACTIVE' &&
+                    !c.hasActiveDispute &&
                     c.escrowFundedAmount === 0 &&
                     c.escrowReleasedAmount === 0;
                   const releasePct =
@@ -520,6 +522,17 @@ export function FinancialsLedgerWorkspace({
                               <span className="inline-flex items-center gap-1 rounded-full border border-[#00CFE8]/40 bg-[#00CFE8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#4CE4F7]">
                                 <Lock className="w-2.5 h-2.5" />
                                 Escrow Funded
+                              </span>
+                            )}
+                            {(c.escrowRefundedAmount ?? 0) > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#FF9F43]/40 bg-[#FF9F43]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FFB976]">
+                                Refunded: {c.currency}{' '}
+                                {(c.escrowRefundedAmount ?? 0).toLocaleString('en-US')}
+                              </span>
+                            )}
+                            {c.hasActiveDispute && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#EA5455]/45 bg-[#EA5455]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FCA5A5]">
+                                Dispute Open
                               </span>
                             )}
                           </div>
