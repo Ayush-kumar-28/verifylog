@@ -3,6 +3,8 @@ import {
   ContractMilestoneStatus,
   ContractStatus,
   DisputeStatus,
+  EscrowTransactionStatus,
+  EscrowTransactionType,
   IdeaStatus,
   MatchStatus,
   RoleType,
@@ -12,6 +14,78 @@ import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from 
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+
+export function summarizeFreelancerEarnings(releasedPayouts, now = new Date()) {
+  const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const prevDate = new Date(currentYear, currentMonth - 1, 1);
+  const prevYear = prevDate.getFullYear();
+  const prevMonth = prevDate.getMonth();
+
+  const bucketMap = new Map();
+  const buckets = [];
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const d = new Date(currentYear, currentMonth - offset, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const entry = {
+      monthKey: key,
+      label: MONTH_LABELS[d.getMonth()],
+      amount: 0,
+    };
+    buckets.push(entry);
+    bucketMap.set(key, entry);
+  }
+
+  let totalEarned = 0;
+  let earnedThisMonth = 0;
+  let earnedLastMonth = 0;
+
+  for (const tx of releasedPayouts) {
+    const amount = Number(tx.amount) || 0;
+    const created = new Date(tx.createdAt);
+    if (Number.isNaN(created.getTime())) continue;
+    totalEarned += amount;
+
+    const y = created.getFullYear();
+    const m = created.getMonth();
+    if (y === currentYear && m === currentMonth) {
+      earnedThisMonth += amount;
+    } else if (y === prevYear && m === prevMonth) {
+      earnedLastMonth += amount;
+    }
+
+    const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+    const bucket = bucketMap.get(key);
+    if (bucket) {
+      bucket.amount += amount;
+    }
+  }
+
+  return {
+    totalEarned,
+    earnedThisMonth,
+    earnedLastMonth,
+    monthlyEarnings: buckets,
+  };
+}
+
+export function summarizeFreelancerReviews(reviews, profile) {
+  const count = reviews.length;
+  const avgField = (key) =>
+    count > 0
+      ? Number((reviews.reduce((sum, r) => sum + (Number(r[key]) || 0), 0) / count).toFixed(1))
+      : null;
+
+  return {
+    ratingAvg: count > 0 ? avgField('rating') : profile?.ratingAvg ?? null,
+    reviewCount: count > 0 ? count : profile?.reviewCount ?? 0,
+    communicationAvg: avgField('communicationRating'),
+    qualityAvg: avgField('qualityRating'),
+    timelinessAvg: avgField('timelinessRating'),
+    completedProjectsCount: profile?.completedProjectsCount ?? 0,
+  };
+}
 
 function summarizeMilestones(contracts) {
   const counts = {
@@ -110,6 +184,8 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       clientContracts,
       unreadMessagesCount,
       openDisputesCount,
+      releasedPayouts,
+      receivedReviews,
     ] = await Promise.all([
       prisma.clientProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -374,6 +450,8 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       freelancerContracts,
       unreadMessagesCount,
       openDisputesCount,
+      releasedPayouts,
+      receivedReviews,
     ] = await Promise.all([
       prisma.freelancerProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -450,6 +528,32 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
           contract: { freelancerUserId: userId },
         },
       }),
+      prisma.escrowTransaction.findMany({
+        where: {
+          freelancerUserId: userId,
+          type: EscrowTransactionType.MILESTONE_RELEASED,
+          status: EscrowTransactionStatus.RELEASED,
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { amount: true, currency: true, createdAt: true },
+      }),
+      prisma.projectReview.findMany({
+        where: { revieweeUserId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        include: {
+          reviewer: {
+            select: {
+              id: true,
+              fullName: true,
+              clientProfile: { select: { companyName: true } },
+            },
+          },
+          contract: {
+            select: { id: true, contractCode: true, title: true },
+          },
+        },
+      }),
     ]);
 
     const activeContracts = freelancerContracts.filter(
@@ -475,6 +579,43 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
           c.status === ContractStatus.COMPLETED,
       )
       .reduce((sum, c) => sum + c.totalAmount, 0);
+
+    const escrowHeldBalance = activeContracts.reduce(
+      (sum, c) =>
+        sum +
+        Math.max(
+          0,
+          (c.escrowFundedAmount || 0) -
+            (c.escrowReleasedAmount || 0) -
+            (c.escrowRefundedAmount || 0),
+        ),
+      0,
+    );
+
+    const pendingApprovalEarnings = activeContracts.reduce(
+      (sum, c) =>
+        sum +
+        (c.milestones ?? [])
+          .filter((m) => m.status === ContractMilestoneStatus.SUBMITTED)
+          .reduce((mSum, m) => mSum + m.amount, 0),
+      0,
+    );
+
+    const earningsSummary = summarizeFreelancerEarnings(releasedPayouts);
+    const reviewStats = summarizeFreelancerReviews(receivedReviews, profile);
+    const formattedReviews = receivedReviews.map((r) => ({
+      id: r.id,
+      contractId: r.contractId,
+      contractCode: r.contract?.contractCode ?? '',
+      contractTitle: r.contract?.title ?? '',
+      reviewerName: r.reviewer?.clientProfile?.companyName || r.reviewer?.fullName || 'Client',
+      rating: r.rating,
+      communicationRating: r.communicationRating,
+      qualityRating: r.qualityRating,
+      timelinessRating: r.timelinessRating,
+      comment: r.comment,
+      createdAt: r.createdAt,
+    }));
 
     const pendingReviewValue = freelancerContracts
       .filter(
@@ -553,10 +694,22 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
           contractStatusCounts.SENT_FOR_REVIEW + contractStatusCounts.CHANGES_REQUESTED,
         unreadMessages: unreadMessagesCount,
         openDisputes: openDisputesCount,
+        earnedThisMonth: earningsSummary.earnedThisMonth,
+        totalEarned: earningsSummary.totalEarned,
+        ratingAvg: reviewStats.ratingAvg,
+        reviewCount: reviewStats.reviewCount,
       },
       overview: {
         activeContractValue,
         pendingReviewValue,
+        earnedThisMonth: earningsSummary.earnedThisMonth,
+        earnedLastMonth: earningsSummary.earnedLastMonth,
+        totalEarned: earningsSummary.totalEarned,
+        escrowHeldBalance,
+        pendingApprovalEarnings,
+        monthlyEarnings: earningsSummary.monthlyEarnings,
+        reviewStats,
+        reviews: formattedReviews,
         totalMilestones: milestoneSummary.totalMilestones,
         milestoneStatusCounts: milestoneSummary.counts,
         matchStatusCounts,

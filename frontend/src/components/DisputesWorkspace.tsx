@@ -56,11 +56,11 @@ const DISPUTE_STATUS_BADGE: Record<DisputeStatus, { label: string; className: st
   },
   RESOLVED_RESUME: {
     label: 'Resolved · Resumed',
-    className: 'bg-[#7367F0]/20 text-[#D3CEFF] border-[#7367F0]/45',
+    className: 'bg-indigo-600/20 text-indigo-200 border-indigo-500/45',
   },
   WITHDRAWN: {
     label: 'Withdrawn',
-    className: 'bg-[#353A5B]/50 text-[#CBD0EC] border-[#454B73]',
+    className: 'bg-[#353A5B]/50 text-slate-300 border-white/[0.08]',
   },
 };
 
@@ -352,7 +352,7 @@ export function DisputesWorkspace({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="h-11 w-11 rounded-xl bg-[#FF9F43]/15 border border-[#FF9F43]/40 flex items-center justify-center">
             <Scale className="w-5 h-5 text-[#FFB976]" />
@@ -361,7 +361,7 @@ export function DisputesWorkspace({
             <h2 className="text-lg font-bold text-white">
               Disputes, Cancellations &amp; Escrow Mediation
             </h2>
-            <p className="text-xs text-[#A2A6C3] mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               {role === 'CLIENT'
                 ? 'Resolve delivery disagreements, split held escrow fairly, or cancel active contracts with verified audit trails.'
                 : 'Respond to client claims, propose milestone splits, and protect verified earnings with AI mediation.'}
@@ -372,7 +372,7 @@ export function DisputesWorkspace({
         <button
           type="button"
           onClick={() => setShowCreateForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           {showCreateForm ? 'Close Dispute Form' : 'File Dispute / Mutual Cancel'}
@@ -381,20 +381,20 @@ export function DisputesWorkspace({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">Open / Active Disputes</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">Open / Active Disputes</div>
           <div className="text-xl font-bold text-[#FFB976] mt-1 tabular-nums">
             {summary.openCount}
           </div>
         </div>
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">Resolved / Settled</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">Resolved / Settled</div>
           <div className="text-xl font-bold text-[#55E392] mt-1 tabular-nums">
             {summary.resolvedCount}
           </div>
         </div>
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">Total Cases Logged</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">Total Cases Logged</div>
           <div className="text-xl font-bold text-white mt-1 tabular-nums">{summary.total}</div>
         </div>
       </div>
@@ -415,7 +415,7 @@ export function DisputesWorkspace({
 
       {/* Open Dispute Form */}
       {showCreateForm && (
-        <div className="rounded-2xl border border-[#FF9F43]/40 bg-[#1E2136] p-5 space-y-4">
+        <div className="rounded-2xl border border-[#FF9F43]/40 bg-[#0E1019] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[#FFB976]" />
@@ -423,27 +423,27 @@ export function DisputesWorkspace({
                 Open Contract Dispute or Mutual Cancellation
               </h3>
             </div>
-            <span className="text-[11px] text-[#9AA0C2]">
+            <span className="text-[11px] text-slate-400">
               Opening a dispute pauses milestone approvals &amp; payouts until settled
             </span>
           </div>
 
           {disputableContracts.length === 0 ? (
-            <p className="text-xs text-[#A2A6C3]">
+            <p className="text-xs text-slate-400">
               No active contracts are eligible for a new dispute right now (contracts must be
               Signed &amp; Active without an existing open dispute).
             </p>
           ) : (
             <div className="grid md:grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
-                <span className="text-[11px] font-semibold text-[#CBD0EC]">Active Contract</span>
+                <span className="text-[11px] font-semibold text-slate-300">Active Contract</span>
                 <select
                   value={formContractId}
                   onChange={(e) => {
                     setFormContractId(e.target.value);
                     setFormMilestoneId('');
                   }}
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                 >
                   {disputableContracts.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -455,13 +455,13 @@ export function DisputesWorkspace({
               </label>
 
               <label className="space-y-1">
-                <span className="text-[11px] font-semibold text-[#CBD0EC]">
+                <span className="text-[11px] font-semibold text-slate-300">
                   Specific Milestone (Optional)
                 </span>
                 <select
                   value={formMilestoneId}
                   onChange={(e) => setFormMilestoneId(e.target.value)}
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="">Entire Contract / General Escrow</option>
                   {(selectedFormContract?.milestones ?? []).map((m) => (
@@ -473,11 +473,11 @@ export function DisputesWorkspace({
               </label>
 
               <label className="space-y-1">
-                <span className="text-[11px] font-semibold text-[#CBD0EC]">Dispute Reason</span>
+                <span className="text-[11px] font-semibold text-slate-300">Dispute Reason</span>
                 <select
                   value={formReason}
                   onChange={(e) => setFormReason(e.target.value as DisputeReason)}
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                 >
                   {REASON_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -488,18 +488,18 @@ export function DisputesWorkspace({
               </label>
 
               <label className="space-y-1">
-                <span className="text-[11px] font-semibold text-[#CBD0EC]">Case Title</span>
+                <span className="text-[11px] font-semibold text-slate-300">Case Title</span>
                 <input
                   type="text"
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g. Mutual scope closeout or missed API milestone deadline"
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                 />
               </label>
 
               <label className="space-y-1 md:col-span-2">
-                <span className="text-[11px] font-semibold text-[#CBD0EC]">
+                <span className="text-[11px] font-semibold text-slate-300">
                   Detailed Description (min 12 chars)
                 </span>
                 <textarea
@@ -507,12 +507,12 @@ export function DisputesWorkspace({
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
                   placeholder="Describe what happened, agreed expectations, and your desired resolution..."
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                 />
               </label>
 
               <label className="space-y-1 md:col-span-2">
-                <span className="text-[11px] font-semibold text-[#CBD0EC]">
+                <span className="text-[11px] font-semibold text-slate-300">
                   Evidence / Supporting Notes (Optional)
                 </span>
                 <input
@@ -520,7 +520,7 @@ export function DisputesWorkspace({
                   value={formEvidenceNotes}
                   onChange={(e) => setFormEvidenceNotes(e.target.value)}
                   placeholder="PR links, chat date references, or handover notes..."
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                 />
               </label>
 
@@ -528,7 +528,7 @@ export function DisputesWorkspace({
                 <button
                   type="button"
                   onClick={() => setShowCreateForm(false)}
-                  className="rounded-xl px-3.5 py-2 text-xs text-[#A2A6C3] hover:text-white cursor-pointer"
+                  className="rounded-xl px-3.5 py-2 text-xs text-slate-400 hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -552,15 +552,15 @@ export function DisputesWorkspace({
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-12 text-center">
-          <Loader2 className="w-7 h-7 text-[#7367F0] animate-spin mx-auto mb-2" />
-          <p className="text-xs text-[#A2A6C3]">Loading dispute cases and escrow mediation...</p>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-12 text-center">
+          <Loader2 className="w-7 h-7 text-indigo-400 animate-spin mx-auto mb-2" />
+          <p className="text-xs text-slate-400">Loading dispute cases and escrow mediation...</p>
         </div>
       ) : (
         <div className="grid lg:grid-cols-12 gap-5">
           {/* Left Case List */}
           <div className="lg:col-span-5 space-y-3">
-            <div className="flex items-center gap-1.5 rounded-xl border border-[#353A5B] bg-[#1A1D30] p-1">
+            <div className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0E1019] p-1">
               {(['ALL', 'ACTIVE', 'RESOLVED'] as const).map((tab) => (
                 <button
                   key={tab}
@@ -568,8 +568,8 @@ export function DisputesWorkspace({
                   onClick={() => setFilterTab(tab)}
                   className={`flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                     filterTab === tab
-                      ? 'bg-[#7367F0] text-white'
-                      : 'text-[#A2A6C3] hover:text-white'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   {tab === 'ALL' ? 'All' : tab === 'ACTIVE' ? 'Open / Active' : 'Settled'}
@@ -578,10 +578,10 @@ export function DisputesWorkspace({
             </div>
 
             {filteredDisputes.length === 0 ? (
-              <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-8 text-center">
-                <Scale className="w-8 h-8 text-[#7367F0] mx-auto mb-2 opacity-80" />
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-8 text-center">
+                <Scale className="w-8 h-8 text-indigo-400 mx-auto mb-2 opacity-80" />
                 <div className="text-sm font-semibold text-white">No Disputes Logged</div>
-                <p className="text-xs text-[#9AA0C2] mt-1">
+                <p className="text-xs text-slate-400 mt-1">
                   All contracts are running smoothly, or file a case above when mediation is needed.
                 </p>
               </div>
@@ -597,8 +597,8 @@ export function DisputesWorkspace({
                       onClick={() => setSelectedId(d.id)}
                       className={`w-full text-left rounded-2xl border p-4 transition cursor-pointer ${
                         selected
-                          ? 'border-[#7367F0] bg-[#272B45]'
-                          : 'border-[#353A5B] bg-[#24273E] hover:border-[#4D5380]'
+                          ? 'border-indigo-500 bg-[#272B45]'
+                          : 'border-white/[0.08] bg-[#131622] hover:border-[#4D5380]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -612,7 +612,7 @@ export function DisputesWorkspace({
                         </span>
                       </div>
                       <div className="text-xs font-bold text-white mt-1.5">{d.title}</div>
-                      <div className="text-[11px] text-[#9AA0C2] mt-1 line-clamp-2">
+                      <div className="text-[11px] text-slate-400 mt-1 line-clamp-2">
                         {d.contract.title} · Held: {d.contract.currency}{' '}
                         {d.remainingHeldEscrow.toLocaleString('en-US')}
                       </div>
@@ -626,12 +626,12 @@ export function DisputesWorkspace({
           {/* Right Case Detail */}
           <div className="lg:col-span-7">
             {!activeDispute ? (
-              <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-10 text-center text-xs text-[#9AA0C2]">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 text-center text-xs text-slate-400">
                 Select a dispute case to inspect AI mediation analysis and propose or accept a
                 settlement.
               </div>
             ) : (
-              <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-4">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -645,12 +645,12 @@ export function DisputesWorkspace({
                       >
                         {DISPUTE_STATUS_BADGE[activeDispute.status].label}
                       </span>
-                      <span className="rounded-full border border-[#3B4063] bg-[#1A1D30] px-2.5 py-0.5 text-[10px] text-[#CBD0EC]">
+                      <span className="rounded-full border border-white/[0.08] bg-[#0E1019] px-2.5 py-0.5 text-[10px] text-slate-300">
                         {activeDispute.reason.replace(/_/g, ' ')}
                       </span>
                     </div>
                     <h3 className="text-base font-bold text-white mt-1.5">{activeDispute.title}</h3>
-                    <div className="text-[11px] text-[#9AA0C2] mt-0.5">
+                    <div className="text-[11px] text-slate-400 mt-0.5">
                       Opened by {activeDispute.openedByName ?? activeDispute.openedByRole} (
                       {activeDispute.openedByRole}) ·{' '}
                       {new Date(activeDispute.createdAt).toLocaleDateString()}
@@ -660,7 +660,7 @@ export function DisputesWorkspace({
                   <button
                     type="button"
                     onClick={() => onOpenContract(activeDispute.contractId)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#454B73] bg-[#1A1D30] hover:border-[#7367F0] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                   >
                     View Contract
                     <ExternalLink className="w-3 h-3" />
@@ -668,30 +668,30 @@ export function DisputesWorkspace({
                 </div>
 
                 {/* Escrow Breakdown */}
-                <div className="grid grid-cols-4 gap-2.5 rounded-xl border border-[#323652] bg-[#1A1D30] p-3 text-center">
+                <div className="grid grid-cols-4 gap-2.5 rounded-xl border border-white/[0.08] bg-[#0E1019] p-3 text-center">
                   <div>
-                    <div className="text-[10px] text-[#8E93B4]">Funded</div>
+                    <div className="text-[10px] text-slate-400">Funded</div>
                     <div className="text-xs font-bold text-white tabular-nums mt-0.5">
                       {activeDispute.contract.currency}{' '}
                       {activeDispute.contract.escrowFundedAmount.toLocaleString('en-US')}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#8E93B4]">Released</div>
+                    <div className="text-[10px] text-slate-400">Released</div>
                     <div className="text-xs font-bold text-[#55E392] tabular-nums mt-0.5">
                       {activeDispute.contract.currency}{' '}
                       {activeDispute.contract.escrowReleasedAmount.toLocaleString('en-US')}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#8E93B4]">Refunded</div>
+                    <div className="text-[10px] text-slate-400">Refunded</div>
                     <div className="text-xs font-bold text-[#FFB976] tabular-nums mt-0.5">
                       {activeDispute.contract.currency}{' '}
                       {activeDispute.contract.escrowRefundedAmount.toLocaleString('en-US')}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#8E93B4]">Remaining Held</div>
+                    <div className="text-[10px] text-slate-400">Remaining Held</div>
                     <div className="text-xs font-bold text-[#4CE4F7] tabular-nums mt-0.5">
                       {activeDispute.contract.currency}{' '}
                       {activeDispute.remainingHeldEscrow.toLocaleString('en-US')}
@@ -700,10 +700,10 @@ export function DisputesWorkspace({
                 </div>
 
                 {/* Claim Narrative */}
-                <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-3.5 space-y-2 text-xs">
-                  <div className="text-[#CBD0EC] leading-relaxed">{activeDispute.description}</div>
+                <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3.5 space-y-2 text-xs">
+                  <div className="text-slate-300 leading-relaxed">{activeDispute.description}</div>
                   {activeDispute.evidenceNotes && (
-                    <div className="text-[11px] text-[#9AA0C2]">
+                    <div className="text-[11px] text-slate-400">
                       <span className="font-semibold text-white">Evidence: </span>
                       {activeDispute.evidenceNotes}
                     </div>
@@ -723,14 +723,14 @@ export function DisputesWorkspace({
 
                 {/* AI Mediation Analysis */}
                 {activeDispute.aiMediationSummary && (
-                  <div className="rounded-xl border border-[#7367F0]/45 bg-[#1B1E34] p-3.5 space-y-1.5">
+                  <div className="rounded-xl border border-indigo-500/45 bg-[#1B1E34] p-3.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#D3CEFF]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-200">
                         <Bot className="w-3.5 h-3.5 text-[#00CFE8]" />
                         VerifyLog AI Mediation Recommendation
                       </div>
-                      <span className="inline-flex items-center gap-1 text-[10px] text-[#9AA0C2]">
-                        <Sparkles className="w-3 h-3 text-[#7367F0]" />
+                      <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
+                        <Sparkles className="w-3 h-3 text-indigo-400" />
                         {activeDispute.aiProvider || 'verifylog-mediator'}
                       </span>
                     </div>
@@ -760,7 +760,7 @@ export function DisputesWorkspace({
                         {OUTCOME_LABELS[activeDispute.proposedOutcome]}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#CBD0EC] tabular-nums">
+                    <div className="text-[11px] text-slate-300 tabular-nums">
                       Refund to Client: {activeDispute.contract.currency}{' '}
                       {(activeDispute.proposedRefundAmount ?? 0).toLocaleString('en-US')} · Release
                       to Freelancer: {activeDispute.contract.currency}{' '}
@@ -779,7 +779,7 @@ export function DisputesWorkspace({
                           value={responseNote}
                           onChange={(e) => setResponseNote(e.target.value)}
                           placeholder="Optional settlement note..."
-                          className="w-full rounded-lg border border-[#3B4063] bg-[#16192B] px-3 py-1.5 text-xs text-white focus:border-[#00CFE8] focus:outline-none"
+                          className="w-full rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-1.5 text-xs text-white focus:border-[#00CFE8] focus:outline-none"
                         />
                         <div className="flex flex-wrap justify-end gap-2">
                           <button
@@ -803,7 +803,7 @@ export function DisputesWorkspace({
                         </div>
                       </div>
                     ) : (
-                      <div className="text-[11px] text-[#9AA0C2]">
+                      <div className="text-[11px] text-slate-400">
                         Waiting for the counterparty to accept or reject your proposal.
                       </div>
                     )}
@@ -812,7 +812,7 @@ export function DisputesWorkspace({
 
                 {/* Propose Resolution Form */}
                 {activeDispute.permissions.canPropose && (
-                  <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-4 space-y-3">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3">
                     <div className="text-xs font-bold text-white">
                       {activeDispute.status === 'PROPOSAL_PENDING'
                         ? 'Update Settlement Proposal'
@@ -820,7 +820,7 @@ export function DisputesWorkspace({
                     </div>
                     <div className="grid sm:grid-cols-2 gap-3 text-xs">
                       <label className="space-y-1">
-                        <span className="text-[11px] text-[#9AA0C2]">Settlement Action</span>
+                        <span className="text-[11px] text-slate-400">Settlement Action</span>
                         <select
                           value={proposalOutcome}
                           onChange={(e) => {
@@ -834,7 +834,7 @@ export function DisputesWorkspace({
                               setProposalRefundAmount(String(held));
                             }
                           }}
-                          className="w-full rounded-lg border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white focus:border-[#7367F0] focus:outline-none"
+                          className="w-full rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
                         >
                           <option value="FULL_REFUND">Full Refund &amp; Cancel</option>
                           {activeDispute.remainingHeldEscrow >= 2 && (
@@ -847,7 +847,7 @@ export function DisputesWorkspace({
 
                       {proposalOutcome === 'PARTIAL_SPLIT' && (
                         <label className="space-y-1">
-                          <span className="text-[11px] text-[#9AA0C2]">
+                          <span className="text-[11px] text-slate-400">
                             Client Refund ({activeDispute.contract.currency}, max{' '}
                             {Math.max(1, activeDispute.remainingHeldEscrow - 1)})
                           </span>
@@ -857,7 +857,7 @@ export function DisputesWorkspace({
                             max={Math.max(1, activeDispute.remainingHeldEscrow - 1)}
                             value={proposalRefundAmount}
                             onChange={(e) => setProposalRefundAmount(e.target.value)}
-                            className="w-full rounded-lg border border-[#3B4063] bg-[#16192B] px-3 py-2 text-white tabular-nums focus:border-[#7367F0] focus:outline-none"
+                            className="w-full rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-white tabular-nums focus:border-indigo-500 focus:outline-none"
                           />
                         </label>
                       )}
@@ -868,7 +868,7 @@ export function DisputesWorkspace({
                       value={proposalNote}
                       onChange={(e) => setProposalNote(e.target.value)}
                       placeholder="Explain your proposed settlement terms..."
-                      className="w-full rounded-lg border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white focus:border-[#7367F0] focus:outline-none"
+                      className="w-full rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -878,7 +878,7 @@ export function DisputesWorkspace({
                             type="button"
                             disabled={acting}
                             onClick={() => void handleWithdrawDispute()}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#454B73] bg-[#24273E] hover:border-[#FF9F43] px-3 py-1.5 text-[11px] font-semibold text-[#CBD0EC] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#131622] hover:border-[#FF9F43] px-3 py-1.5 text-[11px] font-semibold text-slate-300 cursor-pointer"
                           >
                             <Undo2 className="w-3 h-3" />
                             Withdraw Dispute
@@ -889,7 +889,7 @@ export function DisputesWorkspace({
                         type="button"
                         disabled={acting}
                         onClick={() => void handleSubmitProposal()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                       >
                         {acting ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />

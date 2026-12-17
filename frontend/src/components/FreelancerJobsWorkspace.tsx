@@ -154,8 +154,8 @@ export function FreelancerJobsWorkspace({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-xs text-[#A2A6C3] pt-2">
-        <Loader2 className="w-4 h-4 animate-spin text-[#7367F0]" />
+      <div className="flex items-center gap-2 text-xs text-slate-400 pt-2">
+        <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
         <span>
           {mode === 'projects'
             ? 'Loading your invited and active projects...'
@@ -167,11 +167,11 @@ export function FreelancerJobsWorkspace({
 
   if (baseJobs.length === 0) {
     return (
-      <div className="rounded-xl border border-[#323652] bg-[#1E2136] p-6 text-center space-y-3">
+      <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-6 text-center space-y-3">
         {mode === 'projects' ? (
-          <FolderKanban className="w-8 h-8 text-[#7367F0] mx-auto" />
+          <FolderKanban className="w-8 h-8 text-indigo-400 mx-auto" />
         ) : (
-          <Briefcase className="w-8 h-8 text-[#7367F0] mx-auto" />
+          <Briefcase className="w-8 h-8 text-indigo-400 mx-auto" />
         )}
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-white">
@@ -179,7 +179,7 @@ export function FreelancerJobsWorkspace({
               ? 'No Project Invitations Yet'
               : 'No AI-Matched Project Briefs Yet'}
           </h3>
-          <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
+          <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
             {mode === 'projects'
               ? 'When a client invites you to a project, the full project brief, features, and milestones will appear here so you can review what to build before accepting.'
               : 'Once a client approves a brief and runs AI matching or invites you, matching project briefs will appear here.'}
@@ -189,7 +189,7 @@ export function FreelancerJobsWorkspace({
           <button
             type="button"
             onClick={() => onSwitchMode('jobs')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" />
             View Matched Jobs ({jobs.length})
@@ -209,8 +209,8 @@ export function FreelancerJobsWorkspace({
             onClick={() => setFilter('ALL')}
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               filter === 'ALL'
-                ? 'border-[#7367F0] bg-[#7367F0] text-white'
-                : 'border-[#323652] bg-[#1E2136] text-[#B6BBD6] hover:border-[#7367F0]'
+                ? 'border-indigo-500 bg-indigo-600 text-white'
+                : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-indigo-500'
             }`}
           >
             All ({counts.all})
@@ -221,7 +221,7 @@ export function FreelancerJobsWorkspace({
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               filter === 'INVITED'
                 ? 'border-[#FF9F43] bg-[#FF9F43]/20 text-[#FFB976]'
-                : 'border-[#323652] bg-[#1E2136] text-[#B6BBD6] hover:border-[#FF9F43]/60'
+                : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-[#FF9F43]/60'
             }`}
           >
             Pending Invitations ({counts.invited})
@@ -232,7 +232,7 @@ export function FreelancerJobsWorkspace({
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               filter === 'ACCEPTED'
                 ? 'border-[#28C76F] bg-[#28C76F]/20 text-[#55E392]'
-                : 'border-[#323652] bg-[#1E2136] text-[#B6BBD6] hover:border-[#28C76F]/60'
+                : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-[#28C76F]/60'
             }`}
           >
             Accepted ({counts.accepted})
@@ -244,7 +244,7 @@ export function FreelancerJobsWorkspace({
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 filter === 'MATCHED'
                   ? 'border-[#00CFE8] bg-[#00CFE8]/20 text-[#4CE4F7]'
-                  : 'border-[#323652] bg-[#1E2136] text-[#B6BBD6] hover:border-[#00CFE8]/60'
+                  : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-[#00CFE8]/60'
               }`}
             >
               AI Matches ({counts.matched})
@@ -254,7 +254,7 @@ export function FreelancerJobsWorkspace({
       </div>
 
       {filteredJobs.length === 0 ? (
-        <div className="rounded-xl border border-[#323652] bg-[#1E2136] p-6 text-center text-xs text-[#A2A6C3]">
+        <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-6 text-center text-xs text-slate-400">
           No project briefs match the selected filter.
         </div>
       ) : (
@@ -281,10 +281,10 @@ export function FreelancerJobsWorkspace({
             return (
               <div
                 key={job.matchId}
-                className={`overflow-hidden rounded-xl border bg-[#1E2136] transition ${
+                className={`overflow-hidden rounded-xl border bg-[#0E1019] transition ${
                   job.status === 'INVITED'
                     ? 'border-[#FF9F43]/55 shadow-[0_8px_24px_rgba(255,159,67,0.08)]'
-                    : 'border-[#323652]'
+                    : 'border-white/[0.08]'
                 }`}
               >
                 {job.status === 'INVITED' && (
@@ -330,21 +330,21 @@ export function FreelancerJobsWorkspace({
                         {job.project.platforms.map((platform) => (
                           <span
                             key={platform}
-                            className="rounded-md bg-[#7367F0]/20 border border-[#7367F0]/40 px-2 py-0.5 text-[10.5px] font-medium text-[#E2DFFF]"
+                            className="rounded-md bg-indigo-600/20 border border-indigo-500/40 px-2 py-0.5 text-[10.5px] font-medium text-[#E2DFFF]"
                           >
                             {formatPlatform(platform)}
                           </span>
                         ))}
                         {job.project.category && (
-                          <span className="rounded-md bg-[#252942] border border-[#3B4063] px-2 py-0.5 text-[10.5px] font-medium text-[#A9AEE0]">
+                          <span className="rounded-md bg-[#252942] border border-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[#A9AEE0]">
                             {job.project.category}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#9AA0C2]">
-                        <span className="inline-flex items-center gap-1.5 text-[#CBD0EC] font-medium">
-                          <Building2 className="w-3.5 h-3.5 text-[#7367F0]" />
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-slate-400">
+                        <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
+                          <Building2 className="w-3.5 h-3.5 text-indigo-400" />
                           {job.project.companyName
                             ? `${job.project.companyName} (${job.project.clientName})`
                             : job.project.clientName}
@@ -362,7 +362,7 @@ export function FreelancerJobsWorkspace({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="rounded-full bg-[#7367F0]/15 border border-[#7367F0]/40 px-3 py-1 text-xs font-bold text-[#D3CEFF]">
+                      <span className="rounded-full bg-indigo-600/15 border border-indigo-500/40 px-3 py-1 text-xs font-bold text-indigo-200">
                         {job.matchScore}% Match
                       </span>
                     </div>
@@ -370,8 +370,8 @@ export function FreelancerJobsWorkspace({
 
                   {/* Quick Key Metrics Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                    <div className="rounded-xl border border-[#323652] bg-[#16192B] px-3.5 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#8E93B4]">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-400">
                         <DollarSign className="w-3 h-3 text-[#55E392]" />
                         Client Target Budget
                       </div>
@@ -381,14 +381,14 @@ export function FreelancerJobsWorkspace({
                           : job.project.clientTargetBudget || 'Flexible'}
                       </div>
                       {job.project.estimatedBudgetRange && (
-                        <div className="text-[10.5px] text-[#8E93B4] mt-0.5">
+                        <div className="text-[10.5px] text-slate-400 mt-0.5">
                           Est. Market: {job.project.estimatedBudgetRange}
                         </div>
                       )}
                     </div>
 
-                    <div className="rounded-xl border border-[#323652] bg-[#16192B] px-3.5 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#8E93B4]">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-400">
                         <Clock className="w-3 h-3 text-[#00CFE8]" />
                         Expected Timeline
                       </div>
@@ -396,18 +396,18 @@ export function FreelancerJobsWorkspace({
                         {job.project.estimatedTimeline || 'Flexible'}
                       </div>
                       {job.availabilitySummary && (
-                        <div className="text-[10.5px] text-[#8E93B4] mt-0.5 truncate">
+                        <div className="text-[10.5px] text-slate-400 mt-0.5 truncate">
                           {job.availabilitySummary}
                         </div>
                       )}
                     </div>
 
-                    <div className="rounded-xl border border-[#323652] bg-[#16192B] px-3.5 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#8E93B4]">
-                        <Sparkles className="w-3 h-3 text-[#7367F0]" />
+                    <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-400">
+                        <Sparkles className="w-3 h-3 text-indigo-400" />
                         Fit Breakdown
                       </div>
-                      <div className="font-semibold text-[#E6E8F6] mt-0.5">
+                      <div className="font-semibold text-slate-300 mt-0.5">
                         {typeof job.skillScore === 'number' ? (
                           <span>
                             Skills {job.skillScore}% · Rate {job.rateFitScore ?? 0}% · Avail{' '}
@@ -418,7 +418,7 @@ export function FreelancerJobsWorkspace({
                         )}
                       </div>
                       {typeof job.skillScore === 'number' && (
-                        <div className="text-[10.5px] text-[#8E93B4] mt-0.5 truncate">
+                        <div className="text-[10.5px] text-slate-400 mt-0.5 truncate">
                           {job.rateFitSummary}
                         </div>
                       )}
@@ -427,7 +427,7 @@ export function FreelancerJobsWorkspace({
 
                   {/* Project Summary */}
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Project Overview
                     </div>
                     <p className="text-xs text-[#D5D9EE] leading-relaxed">{job.project.summary}</p>
@@ -456,7 +456,7 @@ export function FreelancerJobsWorkspace({
                     job.matchedSkills.length > 0 ||
                     job.missingSkills.length > 0) && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-[#8E93B4] mr-1">Skills:</span>
+                      <span className="text-[11px] text-slate-400 mr-1">Skills:</span>
                       {job.matchedSkills.map((s) => (
                         <span
                           key={`match-${s}`}
@@ -478,7 +478,7 @@ export function FreelancerJobsWorkspace({
                         .map((s) => (
                           <span
                             key={`req-${s}`}
-                            className="rounded-md bg-[#252942] border border-[#3B4063] px-2 py-0.5 text-[11px] text-[#CBD0EC]"
+                            className="rounded-md bg-[#252942] border border-white/[0.08] px-2 py-0.5 text-[11px] text-slate-300"
                           >
                             {s}
                           </span>
@@ -500,7 +500,7 @@ export function FreelancerJobsWorkspace({
                       <button
                         type="button"
                         onClick={() => toggleCardExpanded(job)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B4063] bg-[#16192B] hover:border-[#7367F0] px-3 py-1.5 text-[11.5px] font-semibold text-[#D3CEFF] hover:text-white transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3 py-1.5 text-[11.5px] font-semibold text-indigo-200 hover:text-white transition cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5 text-[#00CFE8]" />
                         {expanded
@@ -517,11 +517,11 @@ export function FreelancerJobsWorkspace({
 
                   {/* Expanded Project Details (What to Build) */}
                   {expanded && hasFullDetails && (
-                    <div className="space-y-4 rounded-xl border border-[#353A5C] bg-[#16192B] p-4">
+                    <div className="space-y-4 rounded-xl border border-[#353A5C] bg-[#0E1019] p-4">
                       {job.project.problemStatement && (
                         <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
-                            <Target className="w-3.5 h-3.5 text-[#7367F0]" />
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            <Target className="w-3.5 h-3.5 text-indigo-400" />
                             Problem Statement
                           </div>
                           <p className="text-xs text-[#D5D9EE] leading-relaxed">
@@ -532,7 +532,7 @@ export function FreelancerJobsWorkspace({
 
                       {targetUsers.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             <Users className="w-3.5 h-3.5 text-[#00CFE8]" />
                             Target Users
                           </div>
@@ -540,7 +540,7 @@ export function FreelancerJobsWorkspace({
                             {targetUsers.map((userGroup) => (
                               <span
                                 key={userGroup}
-                                className="rounded-lg border border-[#323652] bg-[#1E2136] px-2.5 py-1 text-[11px] text-[#E6E8F6]"
+                                className="rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1 text-[11px] text-slate-300"
                               >
                                 {userGroup}
                               </span>
@@ -551,14 +551,14 @@ export function FreelancerJobsWorkspace({
 
                       {coreFeatures.length > 0 && (
                         <div className="space-y-2">
-                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             What You Will Build · Core Features ({coreFeatures.length})
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                             {coreFeatures.map((feature) => (
                               <div
                                 key={feature}
-                                className="flex items-start gap-2 rounded-lg border border-[#2F3452] bg-[#1E2136] px-3 py-2 text-xs text-[#E6E8F6]"
+                                className="flex items-start gap-2 rounded-lg border border-[#2F3452] bg-[#0E1019] px-3 py-2 text-xs text-slate-300"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 text-[#28C76F] shrink-0 mt-0.5" />
                                 <span>{feature}</span>
@@ -570,14 +570,14 @@ export function FreelancerJobsWorkspace({
 
                       {milestones.length > 0 && (
                         <div className="space-y-2">
-                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             Suggested Milestones & Deliverables ({milestones.length})
                           </div>
                           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                             {milestones.map((ms, idx) => (
                               <div
                                 key={`${ms.title}-${idx}`}
-                                className="rounded-xl border border-[#2F3452] bg-[#1E2136] p-3.5 space-y-2"
+                                className="rounded-xl border border-[#2F3452] bg-[#0E1019] p-3.5 space-y-2"
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="text-xs font-bold text-white">
@@ -589,13 +589,13 @@ export function FreelancerJobsWorkspace({
                                 </div>
                                 {ms.deliverables.length > 0 && (
                                   <div className="space-y-1">
-                                    <div className="text-[10.5px] font-semibold text-[#9AA0C2]">
+                                    <div className="text-[10.5px] font-semibold text-slate-400">
                                       Deliverables
                                     </div>
-                                    <ul className="space-y-1 text-[11px] text-[#CBD0EC]">
+                                    <ul className="space-y-1 text-[11px] text-slate-300">
                                       {ms.deliverables.map((del) => (
                                         <li key={del} className="flex items-start gap-1.5">
-                                          <span className="text-[#7367F0] mt-0.5">•</span>
+                                          <span className="text-indigo-400 mt-0.5">•</span>
                                           <span>{del}</span>
                                         </li>
                                       ))}
@@ -604,7 +604,7 @@ export function FreelancerJobsWorkspace({
                                 )}
                                 {ms.acceptanceCriteria.length > 0 && (
                                   <div className="space-y-1 pt-1 border-t border-[#2B2F4A]">
-                                    <div className="text-[10.5px] font-semibold text-[#9AA0C2]">
+                                    <div className="text-[10.5px] font-semibold text-slate-400">
                                       Acceptance Criteria
                                     </div>
                                     <ul className="space-y-1 text-[11px] text-[#A9AEE0]">
@@ -625,11 +625,11 @@ export function FreelancerJobsWorkspace({
 
                       {openQuestions.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             <HelpCircle className="w-3.5 h-3.5 text-[#FF9F43]" />
                             Open Questions to Clarify with Client
                           </div>
-                          <ul className="space-y-1 text-xs text-[#CBD0EC]">
+                          <ul className="space-y-1 text-xs text-slate-300">
                             {openQuestions.map((q) => (
                               <li key={q} className="flex items-start gap-2">
                                 <span className="text-[#FF9F43]">•</span>
@@ -645,7 +645,7 @@ export function FreelancerJobsWorkspace({
                   {/* Invitation / Chat Footer Actions */}
                   {(job.status === 'INVITED' || job.status === 'ACCEPTED') && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#2E3350]">
-                      <span className="text-[11px] text-[#9AA0C2]">
+                      <span className="text-[11px] text-slate-400">
                         {job.status === 'INVITED'
                           ? 'Review the features and milestones above before accepting or declining.'
                           : 'Invitation accepted — collaborate directly with the client in live chat.'}
@@ -692,7 +692,7 @@ export function FreelancerJobsWorkspace({
                           <button
                             type="button"
                             onClick={() => onOpenChat(job.conversationId)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
                             Open Chat with Client

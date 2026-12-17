@@ -57,8 +57,8 @@ function StarSelector({
   onChange: (next: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#323652] bg-[#181B2C] px-3 py-2">
-      <span className="text-[11px] font-medium text-[#CBD0EC]">{label}</span>
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2">
+      <span className="text-[11px] font-medium text-slate-300">{label}</span>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((score) => (
           <button
@@ -349,19 +349,19 @@ export function FinancialsLedgerWorkspace({
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="rounded-2xl border border-[#3B4063] bg-gradient-to-r from-[#23263D] via-[#272B47] to-[#1D243C] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl border border-white/[0.08] bg-[#131622] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#28C76F] to-[#00CFE8] flex items-center justify-center shadow-lg shadow-[#28C76F]/20">
-            <DollarSign className="w-5 h-5 text-white" />
+          <div className="h-9 w-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-emerald-400">
+            <DollarSign className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">
+            <h2 className="text-base font-semibold text-white">
               {isClient
-                ? 'Escrow Ledger, Payouts & Verified Reviews'
-                : 'Earnings Ledger, Escrow Releases & Client Reviews'}
+                ? 'Escrow Ledger & Reviews'
+                : 'Earnings Ledger & Client Reviews'}
             </h2>
-            <p className="text-xs text-[#B6BBD6] mt-0.5">
-              Track contract escrow funding, automatic milestone payout releases, and verified completion ratings.
+            <p className="text-xs text-slate-400 mt-0.5">
+              Track contract escrow funding, milestone payout releases, refunds, and verified ratings.
             </p>
           </div>
         </div>
@@ -376,8 +376,8 @@ export function FinancialsLedgerWorkspace({
             }}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               activeTab === 'ledger'
-                ? 'border-[#7367F0] bg-[#7367F0] text-white'
-                : 'border-[#3B4063] bg-[#1A1D30] text-[#B6BBD6] hover:border-[#7367F0]'
+                ? 'border-indigo-500 bg-indigo-600 text-white'
+                : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-indigo-500'
             }`}
           >
             <Receipt className="w-3.5 h-3.5" />
@@ -392,8 +392,8 @@ export function FinancialsLedgerWorkspace({
             }}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               activeTab === 'reviews'
-                ? 'border-[#7367F0] bg-[#7367F0] text-white'
-                : 'border-[#3B4063] bg-[#1A1D30] text-[#B6BBD6] hover:border-[#7367F0]'
+                ? 'border-indigo-500 bg-indigo-600 text-white'
+                : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-indigo-500'
             }`}
           >
             <Award className="w-3.5 h-3.5" />
@@ -409,47 +409,47 @@ export function FinancialsLedgerWorkspace({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">
             {isClient ? 'Total Committed Volume' : 'Active & Completed Value'}
           </div>
           <div className="text-xl font-bold text-white mt-1 tabular-nums">
             ${(summary?.totalCommittedValue ?? 0).toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-1">
+          <div className="text-[11px] text-slate-400 mt-1">
             Dual-signed &amp; completed contracts
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">Escrow Held Balance</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">Escrow Held Balance</div>
           <div className="text-xl font-bold text-[#4CE4F7] mt-1 tabular-nums">
             ${(summary?.escrowHeldTotal ?? 0).toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-1 tabular-nums">
+          <div className="text-[11px] text-slate-400 mt-1 tabular-nums">
             ${(summary?.escrowFundedTotal ?? 0).toLocaleString('en-US')} funded · $
             {(summary?.escrowRefundedTotal ?? 0).toLocaleString('en-US')} refunded
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">
             {isClient ? 'Released Milestone Payouts' : 'Released Earnings'}
           </div>
           <div className="text-xl font-bold text-[#55E392] mt-1 tabular-nums">
             ${(summary?.escrowReleasedTotal ?? 0).toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-1">
+          <div className="text-[11px] text-slate-400 mt-1">
             Released on client approval
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-4">
-          <div className="text-[11px] text-[#8E93B4]">Awaiting Release Approval</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4">
+          <div className="text-[11px] text-slate-400">Awaiting Release Approval</div>
           <div className="text-xl font-bold text-[#FFB976] mt-1 tabular-nums">
             ${(summary?.pendingApprovalValue ?? 0).toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-1">
+          <div className="text-[11px] text-slate-400 mt-1">
             Submitted milestones in review
           </div>
         </div>
@@ -470,14 +470,14 @@ export function FinancialsLedgerWorkspace({
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-12 text-center">
-          <Loader2 className="w-7 h-7 text-[#7367F0] animate-spin mx-auto mb-2" />
-          <p className="text-xs text-[#A2A6C3]">Loading escrow balances and payout ledger...</p>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-12 text-center">
+          <Loader2 className="w-7 h-7 text-indigo-400 animate-spin mx-auto mb-2" />
+          <p className="text-xs text-slate-400">Loading escrow balances and payout ledger...</p>
         </div>
       ) : activeTab === 'ledger' ? (
         <div className="space-y-5">
           {/* Contracts Escrow Table */}
-          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-white">
                 Contract Escrow Summary ({filteredContracts.length})
@@ -485,7 +485,7 @@ export function FinancialsLedgerWorkspace({
             </div>
 
             {filteredContracts.length === 0 ? (
-              <p className="text-xs text-[#9AA0C2]">
+              <p className="text-xs text-slate-400">
                 {ledger?.contracts.length === 0
                   ? 'No contracts available yet. Generate or accept a contract to manage escrow here.'
                   : 'No contracts match your current search query.'}
@@ -506,7 +506,7 @@ export function FinancialsLedgerWorkspace({
                   return (
                     <div
                       key={c.id}
-                      className="rounded-xl border border-[#323652] bg-[#1A1D30] p-4 space-y-3"
+                      className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
@@ -515,7 +515,7 @@ export function FinancialsLedgerWorkspace({
                             <span className="font-mono text-[11px] text-[#4CE4F7]">
                               ({c.contractCode})
                             </span>
-                            <span className="rounded-full border border-[#3B4063] bg-[#24273E] px-2 py-0.5 text-[10px] text-[#CBD0EC]">
+                            <span className="rounded-full border border-white/[0.08] bg-[#131622] px-2 py-0.5 text-[10px] text-slate-300">
                               {c.status.replace(/_/g, ' ')}
                             </span>
                             {c.escrowFundedAmount > 0 && (
@@ -536,7 +536,7 @@ export function FinancialsLedgerWorkspace({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-[#9AA0C2] mt-1">
+                          <div className="text-[11px] text-slate-400 mt-1">
                             {c.counterpartyName} · {c.milestones.length} milestones · {c.estimatedTimeline}
                           </div>
                         </div>
@@ -546,7 +546,7 @@ export function FinancialsLedgerWorkspace({
                             <div className="text-sm font-bold text-[#55E392] tabular-nums">
                               {c.currency} {c.totalAmount.toLocaleString('en-US')}
                             </div>
-                            <div className="text-[10.5px] text-[#9AA0C2] tabular-nums">
+                            <div className="text-[10.5px] text-slate-400 tabular-nums">
                               Released: {c.currency} {c.escrowReleasedAmount.toLocaleString('en-US')} ({releasePct}%)
                             </div>
                           </div>
@@ -581,7 +581,7 @@ export function FinancialsLedgerWorkspace({
                           <button
                             type="button"
                             onClick={() => onOpenContract(c.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#454B73] bg-[#24273E] hover:border-[#7367F0] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#131622] hover:border-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                           >
                             Contract
                             <ExternalLink className="w-3 h-3" />
@@ -604,13 +604,13 @@ export function FinancialsLedgerWorkspace({
           </div>
 
           {/* Transaction Ledger */}
-          <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-white">
                   Escrow Transaction Ledger ({filteredTransactions.length})
                 </h3>
-                <p className="text-[11px] text-[#9AA0C2] mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   Immutable log of escrow deposits and milestone-verified payouts.
                 </p>
               </div>
@@ -618,7 +618,7 @@ export function FinancialsLedgerWorkspace({
                 type="button"
                 disabled={filteredTransactions.length === 0}
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#3B4063] bg-[#1A1D30] hover:border-[#7367F0] px-3 py-1.5 text-xs font-semibold text-[#E6E8F6] cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3 py-1.5 text-xs font-semibold text-slate-300 cursor-pointer disabled:opacity-40"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export CSV
@@ -626,7 +626,7 @@ export function FinancialsLedgerWorkspace({
             </div>
 
             {filteredTransactions.length === 0 ? (
-              <p className="text-xs text-[#9AA0C2]">
+              <p className="text-xs text-slate-400">
                 No escrow transactions recorded yet. Transactions appear when contracts are funded or milestones are approved.
               </p>
             ) : (
@@ -636,11 +636,11 @@ export function FinancialsLedgerWorkspace({
                   return (
                     <div
                       key={tx.id}
-                      className="rounded-xl border border-[#323652] bg-[#1A1D30] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                      className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-[11px] font-semibold text-[#D3CEFF]">
+                          <span className="font-mono text-[11px] font-semibold text-indigo-200">
                             {tx.referenceCode}
                           </span>
                           <span
@@ -648,15 +648,15 @@ export function FinancialsLedgerWorkspace({
                           >
                             {badge.label}
                           </span>
-                          <span className="text-[11px] text-[#8E93B4]">
+                          <span className="text-[11px] text-slate-400">
                             {tx.contractCode}
                             {tx.milestoneOrderIndex ? ` · M${tx.milestoneOrderIndex}` : ''}
                           </span>
                         </div>
-                        <div className="text-xs text-[#E6E8F6] mt-1 truncate">
+                        <div className="text-xs text-slate-300 mt-1 truncate">
                           {tx.note || tx.contractTitle}
                         </div>
-                        <div className="text-[10.5px] text-[#8E93B4] mt-0.5">
+                        <div className="text-[10.5px] text-slate-400 mt-0.5">
                           {tx.counterpartyName} ·{' '}
                           {new Date(tx.createdAt).toLocaleString('en-US', {
                             month: 'short',
@@ -678,7 +678,7 @@ export function FinancialsLedgerWorkspace({
                         >
                           {tx.currency} {tx.amount.toLocaleString('en-US')}
                         </div>
-                        <div className="text-[10.5px] text-[#9AA0C2]">{tx.status}</div>
+                        <div className="text-[10.5px] text-slate-400">{tx.status}</div>
                       </div>
                     </div>
                   );
@@ -689,24 +689,24 @@ export function FinancialsLedgerWorkspace({
         </div>
       ) : (
         /* Completion Reviews Tab */
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-4">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-4">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#55E392]" />
               Verified Project Completion Reviews ({filteredReviews.length})
             </h3>
-            <p className="text-xs text-[#9AA0C2] mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               Reviews unlock automatically once every milestone in a contract has been approved and completed.
             </p>
           </div>
 
           {filteredReviews.length === 0 ? (
-            <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-8 text-center space-y-2">
-              <Award className="w-8 h-8 text-[#7367F0] mx-auto" />
+            <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-8 text-center space-y-2">
+              <Award className="w-8 h-8 text-indigo-400 mx-auto" />
               <div className="text-xs font-semibold text-white">
                 No Completed Contracts Ready for Review Yet
               </div>
-              <p className="text-[11px] text-[#9AA0C2] max-w-md mx-auto">
+              <p className="text-[11px] text-slate-400 max-w-md mx-auto">
                 Once all milestones on an active contract are approved, both Client and Freelancer can publish verified reviews here.
               </p>
             </div>
@@ -717,7 +717,7 @@ export function FinancialsLedgerWorkspace({
                 return (
                   <div
                     key={item.contractId}
-                    className="rounded-xl border border-[#323652] bg-[#1A1D30] p-4 space-y-3.5"
+                    className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -732,7 +732,7 @@ export function FinancialsLedgerWorkspace({
                             COMPLETED
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#9AA0C2] mt-0.5">
+                        <div className="text-[11px] text-slate-400 mt-0.5">
                           Counterparty: <span className="text-white">{item.counterpartyName}</span> ·{' '}
                           {item.currency} {item.totalAmount.toLocaleString('en-US')}
                         </div>
@@ -740,7 +740,7 @@ export function FinancialsLedgerWorkspace({
                       <button
                         type="button"
                         onClick={() => onOpenContract(item.contractId)}
-                        className="rounded-lg border border-[#3B4063] bg-[#24273E] hover:border-[#7367F0] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                        className="rounded-lg border border-white/[0.08] bg-[#131622] hover:border-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                       >
                         View Contract
                       </button>
@@ -757,17 +757,17 @@ export function FinancialsLedgerWorkspace({
                             {item.myReview.rating}.0 / 5.0
                           </span>
                         </div>
-                        <p className="text-xs text-[#E6E8F6] leading-relaxed">
+                        <p className="text-xs text-slate-300 leading-relaxed">
                           {item.myReview.comment}
                         </p>
-                        <div className="text-[10.5px] text-[#9AA0C2] flex flex-wrap gap-3">
+                        <div className="text-[10.5px] text-slate-400 flex flex-wrap gap-3">
                           <span>Communication: {item.myReview.communicationRating}/5</span>
                           <span>Quality: {item.myReview.qualityRating}/5</span>
                           <span>Timeliness: {item.myReview.timelinessRating}/5</span>
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-[#3B4063] bg-[#21253D] p-4 space-y-3">
+                      <div className="rounded-xl border border-white/[0.08] bg-[#21253D] p-4 space-y-3">
                         <div className="text-xs font-semibold text-white">
                           Rate {item.counterpartyName}
                         </div>
@@ -805,7 +805,7 @@ export function FinancialsLedgerWorkspace({
                             updateDraft(item.contractId, { comment: e.target.value })
                           }
                           placeholder={`Share verified feedback on working with ${item.counterpartyName}...`}
-                          className="w-full rounded-xl border border-[#3B4063] bg-[#181B2C] px-3.5 py-2.5 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#7367F0]"
+                          className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-indigo-500"
                         />
 
                         <div className="flex justify-end">
@@ -827,9 +827,9 @@ export function FinancialsLedgerWorkspace({
                     )}
 
                     {item.counterpartyReview && (
-                      <div className="rounded-xl border border-[#3B4063] bg-[#181B2C] p-3.5 space-y-1.5">
+                      <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3.5 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-[#D3CEFF]">
+                          <span className="text-[11px] font-semibold text-indigo-200">
                             Feedback from {item.counterpartyName}
                           </span>
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-[#FF9F43] tabular-nums">
@@ -837,7 +837,7 @@ export function FinancialsLedgerWorkspace({
                             {item.counterpartyReview.rating}.0 / 5.0
                           </span>
                         </div>
-                        <p className="text-xs text-[#CBD0EC] leading-relaxed">
+                        <p className="text-xs text-slate-300 leading-relaxed">
                           {item.counterpartyReview.comment}
                         </p>
                       </div>

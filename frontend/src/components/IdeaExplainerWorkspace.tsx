@@ -103,7 +103,7 @@ const FACT_LABELS: Record<string, string> = {
 const STATUS_BADGE: Record<IdeaStatus, { label: string; className: string }> = {
   DRAFT: {
     label: 'Draft',
-    className: 'bg-[#363B59] text-[#E6E8F6] border-[#4B5178]',
+    className: 'bg-[#363B59] text-slate-300 border-[#4B5178]',
   },
   IN_DISCOVERY: {
     label: 'In Discovery',
@@ -123,7 +123,7 @@ const STATUS_BADGE: Record<IdeaStatus, { label: string; className: string }> = {
   },
   ARCHIVED: {
     label: 'Archived',
-    className: 'bg-[#363B59] text-[#A2A6C3] border-[#4B5178]',
+    className: 'bg-[#363B59] text-slate-400 border-[#4B5178]',
   },
 };
 
@@ -485,29 +485,26 @@ export function IdeaExplainerWorkspace({
   return (
     <div className="space-y-4">
       {/* Studio Top Bar */}
-      <div className="rounded-2xl border border-[#3B4063] bg-[#25283E] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_10px_30px_rgba(12,14,28,0.3)]">
+      <div className="rounded-xl border border-white/[0.08] bg-[#131622] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center shadow-[0_6px_18px_rgba(115,103,240,0.4)] shrink-0">
-            <Sparkles className="w-5 h-5 text-white" />
+          <div className="h-9 w-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0 text-indigo-400">
+            <Sparkles className="w-4 h-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-[17px] font-bold text-white tracking-tight">
-                AI Idea Explainer
+              <h2 className="text-base font-semibold text-white tracking-tight">
+                Idea Explainer
               </h2>
-              <span className="rounded-full bg-[#7367F0]/25 border border-[#7367F0]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#D3CEFF]">
-                AI Scoping
-              </span>
               {activeStatusBadge && (
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${activeStatusBadge.className}`}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${activeStatusBadge.className}`}
                 >
                   {activeStatusBadge.label}
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#B6BBD6] mt-0.5">
-              Describe your idea in plain English — every answer and addition is saved cleanly in Project Memory.
+            <p className="text-xs text-slate-400 mt-0.5">
+              Describe your project in plain language to structure milestones, scope, and budget.
             </p>
           </div>
         </div>
@@ -519,7 +516,7 @@ export function IdeaExplainerWorkspace({
             className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               showHistoryDrawer
                 ? 'border-[#00CFE8] bg-[#00CFE8]/15 text-[#4CE4F7]'
-                : 'border-[#454B73] bg-[#1C1F33] text-[#E6E8F6] hover:border-[#7367F0]'
+                : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-indigo-500'
             }`}
           >
             <FolderOpen className="w-4 h-4" />
@@ -529,7 +526,7 @@ export function IdeaExplainerWorkspace({
           <button
             type="button"
             onClick={handleStartNewMode}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(115,103,240,0.35)] transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(115,103,240,0.35)] transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             New Idea
@@ -539,27 +536,27 @@ export function IdeaExplainerWorkspace({
 
       {/* Collapsible Saved Ideas Drawer */}
       {showHistoryDrawer && (
-        <div className="rounded-2xl border border-[#454B73] bg-[#22253B] p-4 shadow-2xl space-y-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4 shadow-2xl space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#CBD0EC]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">
               Your Saved Idea Conversations ({filteredSessions.length})
             </h3>
             <button
               type="button"
               onClick={() => setShowHistoryDrawer(false)}
-              className="p-1 rounded-lg text-[#B6BBD6] hover:text-white hover:bg-[#2E324F] transition cursor-pointer"
+              className="p-1 rounded-lg text-slate-300 hover:text-white hover:bg-[#2E324F] transition cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {loadingList ? (
-            <div className="py-6 flex items-center justify-center gap-2 text-xs text-[#CBD0EC]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#7367F0]" />
+            <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-300">
+              <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
               Loading saved sessions...
             </div>
           ) : filteredSessions.length === 0 ? (
-            <p className="text-xs text-[#B6BBD6] py-3">
+            <p className="text-xs text-slate-300 py-3">
               No saved ideas match your search yet.
             </p>
           ) : (
@@ -573,8 +570,8 @@ export function IdeaExplainerWorkspace({
                     key={session.id}
                     className={`rounded-xl border p-3.5 transition flex items-start justify-between gap-2 ${
                       isSelected
-                        ? 'border-[#7367F0] bg-[#2C3052]'
-                        : 'border-[#3B4063] bg-[#1A1D30] hover:border-[#636AE8]'
+                        ? 'border-indigo-500 bg-[#2C3052]'
+                        : 'border-white/[0.08] bg-[#0E1019] hover:border-[#636AE8]'
                     }`}
                   >
                     <button
@@ -589,15 +586,15 @@ export function IdeaExplainerWorkspace({
                         <span className={`rounded-full border px-2 py-0.5 font-medium ${badge.className}`}>
                           {badge.label}
                         </span>
-                        <span className="text-[#CBD0EC]">{score}% clarity</span>
-                        <span className="text-[#9AA0C2]">· {session._count?.messages ?? 2} msgs</span>
+                        <span className="text-slate-300">{score}% clarity</span>
+                        <span className="text-slate-400">· {session._count?.messages ?? 2} msgs</span>
                       </div>
                     </button>
                     <button
                       type="button"
                       title="Delete idea session"
                       onClick={() => handleDeleteSession(session.id)}
-                      className="p-1.5 rounded-lg text-[#9AA0C2] hover:text-[#FF6B6B] hover:bg-[#2E324F] transition cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-[#FF6B6B] hover:bg-[#2E324F] transition cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -618,10 +615,10 @@ export function IdeaExplainerWorkspace({
       {/* Spacious 2-Column Interactive AI Studio */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Left Column (7/12): Chat / New Idea Workspace */}
-        <section className="lg:col-span-7 rounded-2xl border border-[#3B4063] bg-[#25283E] flex flex-col min-h-[480px] lg:h-[calc(100vh-13rem)] shadow-[0_12px_32px_rgba(10,12,24,0.35)] overflow-hidden">
+        <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#131622] flex flex-col min-h-[480px] lg:h-[calc(100vh-13rem)] shadow-sm overflow-hidden">
           {loadingSession ? (
-            <div className="flex-1 flex items-center justify-center gap-2.5 text-sm text-[#CBD0EC]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#7367F0]" />
+            <div className="flex-1 flex items-center justify-center gap-2.5 text-sm text-slate-300">
+              <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
               Loading your conversation...
             </div>
           ) : !activeSession ? (
@@ -632,7 +629,7 @@ export function IdeaExplainerWorkspace({
                     <MessageSquare className="w-4 h-4 text-[#00CFE8]" />
                     Explain Your Project Idea
                   </h3>
-                  <p className="text-[13px] text-[#CBD0EC]">
+                  <p className="text-[13px] text-slate-300">
                     Write in simple English. AI will ask one focused question at a time and build your blueprint live.
                   </p>
                 </div>
@@ -640,8 +637,8 @@ export function IdeaExplainerWorkspace({
 
               {/* Quick Resume Recent Sessions (if any) */}
               {sessions.length > 0 && (
-                <div className="rounded-xl border border-[#3B4063] bg-[#1C1F33] p-3.5 space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9AA0C2]">
+                <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3.5 space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Continue a Recent Idea
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -650,7 +647,7 @@ export function IdeaExplainerWorkspace({
                         key={s.id}
                         type="button"
                         onClick={() => handleSelectSession(s.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#454B73] bg-[#252942] hover:border-[#00CFE8] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#252942] hover:border-[#00CFE8] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
                       >
                         <Lightbulb className="w-3.5 h-3.5 text-[#00CFE8]" />
                         <span className="max-w-[190px] truncate">{s.title}</span>
@@ -662,7 +659,7 @@ export function IdeaExplainerWorkspace({
 
               {/* Interactive Starter Cards */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-[#CBD0EC]">
+                <div className="text-xs font-semibold text-slate-300">
                   Or pick a starter example:
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -671,12 +668,12 @@ export function IdeaExplainerWorkspace({
                       key={ex.title}
                       type="button"
                       onClick={() => applyExample(ex)}
-                      className="text-left rounded-xl border border-[#3E446B] bg-[#1C1F33] hover:border-[#7367F0] hover:bg-[#232742] p-3 transition cursor-pointer group"
+                      className="text-left rounded-xl border border-[#3E446B] bg-[#0E1019] hover:border-indigo-500 hover:bg-[#232742] p-3 transition cursor-pointer group"
                     >
                       <div className="text-xs font-semibold text-white group-hover:text-[#B8B2FF] transition">
                         {ex.title}
                       </div>
-                      <div className="text-[11px] text-[#A2A6C3] mt-1 leading-snug">
+                      <div className="text-[11px] text-slate-400 mt-1 leading-snug">
                         {ex.subtitle}
                       </div>
                     </button>
@@ -694,7 +691,7 @@ export function IdeaExplainerWorkspace({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. UrbanThread Store"
-                    className="w-full rounded-xl border border-[#454B73] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white placeholder:text-[#7E84A6] focus:border-[#7367F0] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white placeholder:text-[#7E84A6] focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -704,7 +701,7 @@ export function IdeaExplainerWorkspace({
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full rounded-xl border border-[#454B73] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white focus:border-[#7367F0] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white focus:border-indigo-500 focus:outline-none"
                   >
                     {IDEA_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -724,7 +721,7 @@ export function IdeaExplainerWorkspace({
                   value={rawIdea}
                   onChange={(e) => setRawIdea(e.target.value)}
                   placeholder="e.g. I want to build an online shopping website for my clothing store."
-                  className="w-full resize-none rounded-xl border border-[#454B73] bg-[#191C2E] px-4 py-2.5 text-[13.5px] text-white placeholder:text-[#7E84A6] focus:border-[#7367F0] focus:outline-none leading-relaxed"
+                  className="w-full resize-none rounded-xl border border-white/[0.08] bg-[#191C2E] px-4 py-2.5 text-[13.5px] text-white placeholder:text-[#7E84A6] focus:border-indigo-500 focus:outline-none leading-relaxed"
                 />
               </div>
 
@@ -738,7 +735,7 @@ export function IdeaExplainerWorkspace({
                     value={budgetHint}
                     onChange={(e) => setBudgetHint(e.target.value)}
                     placeholder="Leave blank to decide in chat"
-                    className="w-full rounded-xl border border-[#454B73] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white placeholder:text-[#7E84A6] focus:border-[#7367F0] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white placeholder:text-[#7E84A6] focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -750,19 +747,19 @@ export function IdeaExplainerWorkspace({
                     value={timelineHint}
                     onChange={(e) => setTimelineHint(e.target.value)}
                     placeholder="Leave blank to decide in chat"
-                    className="w-full rounded-xl border border-[#454B73] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white placeholder:text-[#7E84A6] focus:border-[#7367F0] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#191C2E] px-3.5 py-2.5 text-[13px] text-white placeholder:text-[#7E84A6] focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span className="text-xs text-[#9AA0C2]">
-                  Saved automatically to PostgreSQL Project Memory
+                <span className="text-xs text-slate-400">
+                  Your scoping answers are saved automatically as you refine the brief
                 </span>
                 <button
                   type="submit"
                   disabled={submittingNew}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7367F0] to-[#5E72E4] hover:opacity-95 disabled:opacity-60 px-5 py-2.5 text-[13px] font-semibold text-white shadow-[0_6px_18px_rgba(115,103,240,0.4)] transition cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 px-5 py-2.5 text-[13px] font-medium text-white transition-colors cursor-pointer"
                 >
                   {submittingNew ? (
                     <>
@@ -781,17 +778,17 @@ export function IdeaExplainerWorkspace({
           ) : (
             <>
               {/* Active Chat Header */}
-              <div className="px-5 py-3.5 border-b border-[#3B4063] bg-[#202338] flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#202338] flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-[15px] font-bold text-white truncate">
                       {activeSession.title}
                     </h3>
-                    <span className="rounded-md bg-[#2E3352] border border-[#454B73] px-2 py-0.5 text-[10.5px] font-medium text-[#D3CEFF]">
+                    <span className="rounded-md bg-[#2E3352] border border-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-indigo-200">
                       {activeSession.aiProvider}
                     </span>
                   </div>
-                  <p className="text-xs text-[#B6BBD6] mt-0.5">
+                  <p className="text-xs text-slate-300 mt-0.5">
                     {memory?.platforms?.map(formatPlatformLabel).join(' + ') || 'Website'} ·{' '}
                     {memory?.missingKeys?.length
                       ? `${memory.missingKeys.length} question${memory.missingKeys.length === 1 ? '' : 's'} remaining`
@@ -804,7 +801,7 @@ export function IdeaExplainerWorkspace({
                     <button
                       type="button"
                       onClick={() => onFindFreelancers(activeSession.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)] transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)] transition cursor-pointer"
                     >
                       <Users className="w-3.5 h-3.5" />
                       Find Freelancers
@@ -845,7 +842,7 @@ export function IdeaExplainerWorkspace({
                       <div
                         className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 shadow-sm ${
                           isUser
-                            ? 'bg-[#7367F0] text-white'
+                            ? 'bg-indigo-600 text-white'
                             : 'bg-[#172838] border border-[#00CFE8]/50 text-[#4CE4F7]'
                         }`}
                       >
@@ -871,7 +868,7 @@ export function IdeaExplainerWorkspace({
                                 : 'Next Question'}
                             </span>
                             {msg.questionKey && (
-                              <span className="text-[11px] font-medium text-[#B6BBD6]">
+                              <span className="text-[11px] font-medium text-slate-300">
                                 {FACT_LABELS[msg.questionKey] ?? msg.questionKey}
                               </span>
                             )}
@@ -897,7 +894,7 @@ export function IdeaExplainerWorkspace({
                     <div className="h-8 w-8 rounded-full bg-[#172838] border border-[#00CFE8]/50 text-[#4CE4F7] flex items-center justify-center shrink-0">
                       <Bot className="w-4 h-4" />
                     </div>
-                    <div className="rounded-2xl rounded-tl-sm bg-[#272B45] border border-[#3F456B] px-4 py-3 text-[13px] text-[#CBD0EC] flex items-center gap-2.5">
+                    <div className="rounded-2xl rounded-tl-sm bg-[#272B45] border border-[#3F456B] px-4 py-3 text-[13px] text-slate-300 flex items-center gap-2.5">
                       <Loader2 className="w-4 h-4 animate-spin text-[#4CE4F7]" />
                       Updating Project Memory & blueprint...
                     </div>
@@ -907,7 +904,7 @@ export function IdeaExplainerWorkspace({
               </div>
 
               {/* Interactive Quick Replies & Chat Composer */}
-              <div className="border-t border-[#3B4063] bg-[#202338] p-4 space-y-3 shrink-0">
+              <div className="border-t border-white/[0.08] bg-[#202338] p-4 space-y-3 shrink-0">
                 <div className="flex flex-wrap gap-2">
                   {visibleQuickReplies.map((prompt) => (
                     <button
@@ -915,7 +912,7 @@ export function IdeaExplainerWorkspace({
                       type="button"
                       disabled={sendingMessage}
                       onClick={() => sendChatMessage(prompt)}
-                      className="rounded-xl border border-[#454B73] bg-[#181B2C] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-xs font-medium text-[#E2E5FA] transition cursor-pointer disabled:opacity-50"
+                      className="rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 hover:bg-indigo-600/15 px-3 py-1.5 text-xs font-medium text-[#E2E5FA] transition cursor-pointer disabled:opacity-50"
                     >
                       {prompt}
                     </button>
@@ -925,7 +922,7 @@ export function IdeaExplainerWorkspace({
                       type="button"
                       disabled={sendingMessage}
                       onClick={() => sendChatMessage('Also add a mobile app.')}
-                      className="rounded-xl border border-dashed border-[#00CFE8]/60 bg-[#181B2C] hover:bg-[#00CFE8]/15 px-3 py-1.5 text-xs font-medium text-[#4CE4F7] transition cursor-pointer disabled:opacity-50"
+                      className="rounded-xl border border-dashed border-[#00CFE8]/60 bg-[#0E1019] hover:bg-[#00CFE8]/15 px-3 py-1.5 text-xs font-medium text-[#4CE4F7] transition cursor-pointer disabled:opacity-50"
                     >
                       + Also add a mobile app
                     </button>
@@ -939,13 +936,13 @@ export function IdeaExplainerWorkspace({
                     onChange={(e) => setChatInput(e.target.value)}
                     onKeyDown={handleComposerKeyDown}
                     placeholder="Type your answer, add a feature, or update budget/timeline... (Enter to send)"
-                    className="flex-1 resize-none rounded-xl border border-[#454B73] bg-[#171A2B] px-4 py-2.5 text-[13.5px] text-white placeholder:text-[#848AA8] focus:border-[#7367F0] focus:outline-none"
+                    className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#171A2B] px-4 py-2.5 text-[13.5px] text-white placeholder:text-[#848AA8] focus:border-indigo-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={sendingMessage || chatInput.trim().length < 2}
                     onClick={() => sendChatMessage(chatInput)}
-                    className="h-11 w-11 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-45 text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(115,103,240,0.35)] transition cursor-pointer"
+                    className="h-11 w-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(115,103,240,0.35)] transition cursor-pointer"
                     title="Send message"
                   >
                     <Send className="w-4 h-4" />
@@ -957,9 +954,9 @@ export function IdeaExplainerWorkspace({
         </section>
 
         {/* Right Column (5/12): Clean Tabbed Project Inspector */}
-        <section className="lg:col-span-5 rounded-2xl border border-[#3B4063] bg-[#25283E] flex flex-col min-h-[480px] lg:h-[calc(100vh-13rem)] shadow-[0_12px_32px_rgba(10,12,24,0.35)] overflow-hidden">
+        <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#131622] flex flex-col min-h-[480px] lg:h-[calc(100vh-13rem)] shadow-sm overflow-hidden">
           {/* Inspector Header */}
-          <div className="px-5 py-3.5 border-b border-[#3B4063] bg-[#202338] flex items-center justify-between gap-2 shrink-0">
+          <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#202338] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-[#8B80FF]" />
               <h3 className="text-[15px] font-bold text-white">Live Blueprint</h3>
@@ -968,7 +965,7 @@ export function IdeaExplainerWorkspace({
               <button
                 type="button"
                 onClick={handleCopyBrief}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#454B73] bg-[#191C2E] hover:border-[#7367F0] px-3 py-1.5 text-xs font-medium text-[#E6E8F6] hover:text-white transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#191C2E] hover:border-indigo-500 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer"
               >
                 {copiedBrief ? (
                   <>
@@ -987,24 +984,24 @@ export function IdeaExplainerWorkspace({
 
           {!brief ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-              <div className="h-14 w-14 rounded-2xl bg-[#1C2138] border border-[#3B4063] flex items-center justify-center">
+              <div className="h-14 w-14 rounded-2xl bg-[#1C2138] border border-white/[0.08] flex items-center justify-center">
                 <ShieldCheck className="w-7 h-7 text-[#4CE4F7]" />
               </div>
               <h4 className="text-sm font-bold text-white">
                 Your Interactive Blueprint Will Appear Here
               </h4>
-              <p className="text-xs text-[#B6BBD6] leading-relaxed max-w-xs">
+              <p className="text-xs text-slate-300 leading-relaxed max-w-xs">
                 As you answer each question in chat, confirmed decisions are stored in Project Memory and turned into clear features, skills, and verifiable milestones.
               </p>
             </div>
           ) : (
             <div className="flex-1 flex flex-col min-h-0">
               {/* Top Always-Visible KPI Strip */}
-              <div className="p-4 border-b border-[#3B4063] bg-[#1E2135] space-y-3 shrink-0">
+              <div className="p-4 border-b border-white/[0.08] bg-[#1E2135] space-y-3 shrink-0">
                 {/* Clarity Score */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#CBD0EC]">Scope Clarity</span>
+                    <span className="font-semibold text-slate-300">Scope Clarity</span>
                     <span className="font-bold text-[#55E392]">{brief.clarityScore}%</span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-[#2E3352] overflow-hidden">
@@ -1017,8 +1014,8 @@ export function IdeaExplainerWorkspace({
 
                 {/* Budget & Timeline KPI Cards */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-[#3B4063] bg-[#252942] px-3.5 py-2.5">
-                    <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-[#A2A6C3]">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#252942] px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-400">
                       <span className="inline-flex items-center gap-1.5">
                         <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
                         Est. Budget
@@ -1029,8 +1026,8 @@ export function IdeaExplainerWorkspace({
                       {brief.estimatedBudgetRange}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[#3B4063] bg-[#252942] px-3.5 py-2.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#A2A6C3]">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#252942] px-3.5 py-2.5">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
                       <Clock className="w-3.5 h-3.5 text-[#4CE4F7]" />
                       Est. Timeline
                     </div>
@@ -1047,8 +1044,8 @@ export function IdeaExplainerWorkspace({
                     onClick={() => setActiveTab('blueprint')}
                     className={`rounded-lg py-1.5 px-2 text-xs font-semibold transition cursor-pointer ${
                       activeTab === 'blueprint'
-                        ? 'bg-[#7367F0] text-white shadow-sm'
-                        : 'text-[#B6BBD6] hover:text-white'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     Features ({brief.coreFeatures.length})
@@ -1058,8 +1055,8 @@ export function IdeaExplainerWorkspace({
                     onClick={() => setActiveTab('milestones')}
                     className={`rounded-lg py-1.5 px-2 text-xs font-semibold transition cursor-pointer ${
                       activeTab === 'milestones'
-                        ? 'bg-[#7367F0] text-white shadow-sm'
-                        : 'text-[#B6BBD6] hover:text-white'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     Milestones ({brief.suggestedMilestones.length})
@@ -1069,8 +1066,8 @@ export function IdeaExplainerWorkspace({
                     onClick={() => setActiveTab('memory')}
                     className={`rounded-lg py-1.5 px-2 text-xs font-semibold transition cursor-pointer ${
                       activeTab === 'memory'
-                        ? 'bg-[#7367F0] text-white shadow-sm'
-                        : 'text-[#B6BBD6] hover:text-white'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
                     Memory ({confirmedFactEntries.length + addedFeatures.length + (clientTargetBudget ? 1 : 0)})
@@ -1083,17 +1080,17 @@ export function IdeaExplainerWorkspace({
                 {activeTab === 'blueprint' && (
                   <>
                     {/* Summary & Problem Statement */}
-                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-2.5">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#1D2034] p-4 space-y-2.5">
                       <div className="space-y-1">
                         <div className="text-xs font-bold text-[#C6C1FF]">Project Summary</div>
                         <p className="text-[13px] text-[#E9ECFF] leading-relaxed">{brief.summary}</p>
                       </div>
                       {brief.problemStatement && (
                         <div className="pt-2 border-t border-[#2E3352] space-y-1">
-                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#9AA0C2]">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             Problem Statement
                           </div>
-                          <p className="text-xs text-[#CBD0EC] leading-relaxed">
+                          <p className="text-xs text-slate-300 leading-relaxed">
                             {brief.problemStatement}
                           </p>
                         </div>
@@ -1110,7 +1107,7 @@ export function IdeaExplainerWorkspace({
                         {brief.targetUsers.map((u) => (
                           <span
                             key={u}
-                            className="rounded-lg bg-[#1D2034] border border-[#3B4063] px-3 py-1 text-xs font-medium text-white"
+                            className="rounded-lg bg-[#1D2034] border border-white/[0.08] px-3 py-1 text-xs font-medium text-white"
                           >
                             {u}
                           </span>
@@ -1129,7 +1126,7 @@ export function IdeaExplainerWorkspace({
                           return (
                             <li
                               key={feat}
-                              className="flex items-start justify-between gap-2.5 rounded-xl bg-[#1D2034] border border-[#3B4063] px-3.5 py-2.5 text-[13px] text-[#F1F3FF]"
+                              className="flex items-start justify-between gap-2.5 rounded-xl bg-[#1D2034] border border-white/[0.08] px-3.5 py-2.5 text-[13px] text-[#F1F3FF]"
                             >
                               <span className="flex items-start gap-2.5">
                                 <CheckCircle2 className="w-4 h-4 text-[#8B80FF] shrink-0 mt-0.5" />
@@ -1155,7 +1152,7 @@ export function IdeaExplainerWorkspace({
                         {brief.recommendedSkills.map((skill) => (
                           <span
                             key={skill}
-                            className="rounded-full bg-[#7367F0]/20 border border-[#7367F0]/45 px-3 py-1 text-xs font-medium text-[#DDD8FF]"
+                            className="rounded-full bg-indigo-600/20 border border-indigo-500/45 px-3 py-1 text-xs font-medium text-[#DDD8FF]"
                           >
                             {skill}
                           </span>
@@ -1172,7 +1169,7 @@ export function IdeaExplainerWorkspace({
                       return (
                         <div
                           key={`${ms.title}-${idx}`}
-                          className="rounded-xl border border-[#3B4063] bg-[#1D2034] overflow-hidden"
+                          className="rounded-xl border border-white/[0.08] bg-[#1D2034] overflow-hidden"
                         >
                           <button
                             type="button"
@@ -1185,13 +1182,13 @@ export function IdeaExplainerWorkspace({
                               {isExpanded ? (
                                 <ChevronDown className="w-4 h-4 text-[#8B80FF] shrink-0" />
                               ) : (
-                                <ChevronRight className="w-4 h-4 text-[#9AA0C2] shrink-0" />
+                                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                               )}
                               <span className="text-[13px] font-semibold text-white truncate">
                                 {ms.title}
                               </span>
                             </span>
-                            <span className="shrink-0 rounded-md bg-[#2B3050] border border-[#454B73] px-2.5 py-0.5 text-[11px] font-semibold text-[#4CE4F7]">
+                            <span className="shrink-0 rounded-md bg-[#2B3050] border border-white/[0.08] px-2.5 py-0.5 text-[11px] font-semibold text-[#4CE4F7]">
                               {ms.estimatedDuration}
                             </span>
                           </button>
@@ -1199,7 +1196,7 @@ export function IdeaExplainerWorkspace({
                           {isExpanded && (
                             <div className="px-4 pb-4 pt-2 border-t border-[#323759] space-y-3 text-xs">
                               <div className="space-y-1.5">
-                                <div className="text-[11px] font-bold uppercase tracking-wider text-[#B6BBD6]">
+                                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                                   Deliverables
                                 </div>
                                 {ms.deliverables.map((d, dIdx) => (
@@ -1229,7 +1226,7 @@ export function IdeaExplainerWorkspace({
                 {activeTab === 'memory' && (
                   <div className="space-y-4">
                     {/* Active Platforms */}
-                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-2.5">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#1D2034] p-4 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4CE4F7]">
                           <Brain className="w-4 h-4" />
@@ -1239,7 +1236,7 @@ export function IdeaExplainerWorkspace({
                           {(memory?.platforms ?? ['website']).map((platform) => (
                             <span
                               key={platform}
-                              className="rounded-lg bg-[#7367F0]/25 border border-[#7367F0]/50 px-2.5 py-0.5 text-xs font-semibold text-[#E2DFFF]"
+                              className="rounded-lg bg-indigo-600/25 border border-indigo-500/50 px-2.5 py-0.5 text-xs font-semibold text-[#E2DFFF]"
                             >
                               {formatPlatformLabel(platform)}
                             </span>
@@ -1249,7 +1246,7 @@ export function IdeaExplainerWorkspace({
                     </div>
 
                     {/* Client Target Budget (Saved for Freelancer Matching Agent) */}
-                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-1.5">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#1D2034] p-4 space-y-1.5">
                       <div className="flex items-center justify-between gap-3">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#55E392]">
                           <DollarSign className="w-3.5 h-3.5" />
@@ -1259,18 +1256,18 @@ export function IdeaExplainerWorkspace({
                           {clientTargetBudget || 'Not specified yet'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#9AA0C2]">
+                      <p className="text-[11px] text-slate-400">
                         Saved separately for the Freelancer Matching agent; Est. Budget above always shows the independent market estimate.
                       </p>
                     </div>
 
                     {/* Confirmed Decisions */}
-                    <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-2.5">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#1D2034] p-4 space-y-2.5">
                       <div className="text-xs font-bold text-[#D6DAF2]">
                         Confirmed Requirements
                       </div>
                       {confirmedFactEntries.length === 0 ? (
-                        <p className="text-xs text-[#B6BBD6]">
+                        <p className="text-xs text-slate-300">
                           Waiting for your first answer in chat...
                         </p>
                       ) : (
@@ -1280,7 +1277,7 @@ export function IdeaExplainerWorkspace({
                               key={key}
                               className="flex items-start justify-between gap-3 rounded-lg bg-[#252942] border border-[#383E63] px-3 py-2 text-xs"
                             >
-                              <span className="font-medium text-[#B6BBD6] shrink-0">
+                              <span className="font-medium text-slate-300 shrink-0">
                                 {FACT_LABELS[key] ?? key}
                               </span>
                               <span className="text-white font-semibold text-right">{value}</span>
@@ -1320,7 +1317,7 @@ export function IdeaExplainerWorkspace({
 
                     {/* Pending Questions */}
                     {memory && memory.missingKeys.length > 0 && (
-                      <div className="rounded-xl border border-[#3B4063] bg-[#1D2034] p-4 space-y-2">
+                      <div className="rounded-xl border border-white/[0.08] bg-[#1D2034] p-4 space-y-2">
                         <div className="text-xs font-bold text-[#FFB976]">
                           Still To Clarify ({memory.missingKeys.length})
                         </div>
@@ -1328,7 +1325,7 @@ export function IdeaExplainerWorkspace({
                           {memory.missingKeys.map((k) => (
                             <span
                               key={k}
-                              className="rounded-lg bg-[#2A2E4B] border border-[#454B73] px-2.5 py-1 text-[11px] font-medium text-[#D6DAF2]"
+                              className="rounded-lg bg-[#2A2E4B] border border-white/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#D6DAF2]"
                             >
                               {FACT_LABELS[k] ?? k}
                             </span>
@@ -1339,23 +1336,23 @@ export function IdeaExplainerWorkspace({
 
                     {/* Adaptive AI Intelligence & Smart Recommendations */}
                     {memory?.learningState && (
-                      <div className="rounded-xl border border-[#7367F0]/40 bg-[#1B1E36] p-4 space-y-3">
+                      <div className="rounded-xl border border-indigo-500/40 bg-[#1B1E36] p-4 space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D3CEFF]">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-200">
                             <Sparkles className="w-3.5 h-3.5 text-[#8B80FF]" />
                             Adaptive AI Learning
                           </span>
-                          <span className="rounded-full bg-[#7367F0]/25 border border-[#7367F0]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#E2DFFF]">
+                          <span className="rounded-full bg-indigo-600/25 border border-indigo-500/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#E2DFFF]">
                             IQ {memory.learningState.intelligenceScore}% · Turn {memory.learningState.turnCount}
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#CBD0EC]">
-                          <span className="rounded-md bg-[#252942] border border-[#3B4063] px-2 py-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+                          <span className="rounded-md bg-[#252942] border border-white/[0.08] px-2 py-0.5">
                             Style: {memory.learningState.communicationStyle}
                           </span>
                           {memory.learningState.pastSessionsLearned > 0 && (
-                            <span className="rounded-md bg-[#252942] border border-[#3B4063] px-2 py-0.5">
+                            <span className="rounded-md bg-[#252942] border border-white/[0.08] px-2 py-0.5">
                               {memory.learningState.pastSessionsLearned} past project
                               {memory.learningState.pastSessionsLearned === 1 ? '' : 's'} learned
                             </span>
@@ -1372,7 +1369,7 @@ export function IdeaExplainerWorkspace({
 
                         {memory.learningState.proactiveRecommendations.length > 0 && (
                           <div className="space-y-1.5 pt-1 border-t border-[#2E3352]">
-                            <div className="text-[11px] font-semibold text-[#B6BBD6]">
+                            <div className="text-[11px] font-semibold text-slate-300">
                               Smart Suggestions (click to add)
                             </div>
                             <div className="flex flex-col gap-1.5">
@@ -1382,7 +1379,7 @@ export function IdeaExplainerWorkspace({
                                   type="button"
                                   disabled={sendingMessage}
                                   onClick={() => sendChatMessage(`Add: ${rec}`)}
-                                  className="text-left rounded-lg border border-[#3E446B] bg-[#242844] hover:border-[#7367F0] hover:bg-[#7367F0]/15 px-3 py-1.5 text-[11.5px] text-[#E9ECFF] transition cursor-pointer disabled:opacity-50"
+                                  className="text-left rounded-lg border border-[#3E446B] bg-[#242844] hover:border-indigo-500 hover:bg-indigo-600/15 px-3 py-1.5 text-[11.5px] text-[#E9ECFF] transition cursor-pointer disabled:opacity-50"
                                 >
                                   + {rec}
                                 </button>

@@ -60,7 +60,7 @@ const AVAILABILITY_LABEL: Record<AvailabilityStatus, { label: string; className:
 const MATCH_STATUS_BADGE: Record<MatchStatus, { label: string; className: string }> = {
   SUGGESTED: {
     label: 'AI Recommended',
-    className: 'bg-[#7367F0]/20 text-[#D3CEFF] border-[#7367F0]/45',
+    className: 'bg-indigo-600/20 text-indigo-200 border-indigo-500/45',
   },
   SHORTLISTED: {
     label: 'Shortlisted',
@@ -80,7 +80,7 @@ const MATCH_STATUS_BADGE: Record<MatchStatus, { label: string; className: string
   },
   DISMISSED: {
     label: 'Dismissed',
-    className: 'bg-[#363B59] text-[#A2A6C3] border-[#4B5178]',
+    className: 'bg-[#363B59] text-slate-400 border-[#4B5178]',
   },
 };
 
@@ -560,11 +560,11 @@ export function FindFreelancersWorkspace({
   return (
     <div className="space-y-5">
       {/* Header & Mode Switcher */}
-      <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 sm:p-6 shadow-[0_10px_30px_rgba(12,14,28,0.28)] space-y-4">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-white">Find Freelancers</h2>
-            <p className="text-xs text-[#A2A6C3] mt-1 max-w-2xl">
+            <p className="text-xs text-slate-400 mt-1 max-w-2xl">
               Browse verified freelancer profiles or select an approved project brief to match specialists or assemble a team.
             </p>
           </div>
@@ -573,7 +573,7 @@ export function FindFreelancersWorkspace({
             <div className="flex flex-col gap-1 min-w-[240px]">
               <label
                 htmlFor="brief-selector"
-                className="text-[10.5px] font-semibold uppercase tracking-wider text-[#8E93B4]"
+                className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400"
               >
                 Approved Project Brief
               </label>
@@ -582,7 +582,7 @@ export function FindFreelancersWorkspace({
                 value={selectedSessionId ?? ''}
                 onChange={(e) => handleSelectSession(e.target.value)}
                 disabled={loadingSessions}
-                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white focus:border-[#7367F0] focus:outline-none"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
               >
                 <option value="">All Freelancers (No Brief Selected)</option>
                 {sessions.map((s) => (
@@ -597,7 +597,7 @@ export function FindFreelancersWorkspace({
               <button
                 type="button"
                 onClick={onOpenIdeaExplain}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
               >
                 <Lightbulb className="w-3.5 h-3.5" />
                 Scope & Approve a Brief
@@ -607,15 +607,15 @@ export function FindFreelancersWorkspace({
         </div>
 
         {/* Dual Option Tabs: Option 1 (AI Matched) & Option 2 (All Freelancers List) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#323652]">
-          <div className="inline-flex rounded-xl bg-[#1A1D2E] p-1 border border-[#323652]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.08]">
+          <div className="inline-flex rounded-xl bg-[#0E1019] p-1 border border-white/[0.08]">
             <button
               type="button"
               onClick={() => setActiveTab('ai-match')}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
                 activeTab === 'ai-match'
-                  ? 'bg-[#7367F0] text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)]'
-                  : 'text-[#A2A6C3] hover:text-white'
+                  ? 'bg-indigo-600 text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)]'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -632,8 +632,8 @@ export function FindFreelancersWorkspace({
               onClick={() => setActiveTab('all-freelancers')}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
                 activeTab === 'all-freelancers'
-                  ? 'bg-[#7367F0] text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)]'
-                  : 'text-[#A2A6C3] hover:text-white'
+                  ? 'bg-indigo-600 text-white shadow-[0_4px_14px_rgba(115,103,240,0.35)]'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -647,7 +647,7 @@ export function FindFreelancersWorkspace({
                 <button
                   type="button"
                   onClick={() => setHiddenMatchIds([])}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-3 py-2 text-xs font-semibold text-[#D3CEFF] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:bg-[#2B2F4A] px-3 py-2 text-xs font-semibold text-indigo-200 transition cursor-pointer"
                 >
                   Show hidden ({hiddenMatchIds.length})
                 </button>
@@ -682,7 +682,7 @@ export function FindFreelancersWorkspace({
 
       {/* Selected Approved Project Brief Summary */}
       {selectedSession && (
-        <div className="rounded-2xl border border-[#3B4063] bg-[#21243A] p-5 space-y-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -692,13 +692,13 @@ export function FindFreelancersWorkspace({
                 {selectedSession.platforms.map((p) => (
                   <span
                     key={p}
-                    className="rounded-md bg-[#7367F0]/20 border border-[#7367F0]/40 px-2 py-0.5 text-[10.5px] font-medium text-[#E2DFFF]"
+                    className="rounded-md bg-indigo-600/20 border border-indigo-500/40 px-2 py-0.5 text-[10.5px] font-medium text-[#E2DFFF]"
                   >
                     {formatPlatform(p)}
                   </span>
                 ))}
                 {matchingProvider && (
-                  <span className="rounded-md bg-[#2E3352] border border-[#454B73] px-2 py-0.5 text-[10.5px] font-medium text-[#A9AEE0]">
+                  <span className="rounded-md bg-[#2E3352] border border-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[#A9AEE0]">
                     Agent: {matchingProvider}
                   </span>
                 )}
@@ -706,22 +706,22 @@ export function FindFreelancersWorkspace({
               <h3 className="text-base font-bold text-white mt-1">
                 {selectedSession.projectTitle}
               </h3>
-              <p className="text-xs text-[#C7CBE6] mt-1 leading-relaxed max-w-3xl">
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed max-w-3xl">
                 {selectedSession.summary}
               </p>
             </div>
 
             <div className="flex flex-wrap gap-3 text-xs">
-              <div className="rounded-xl border border-[#323652] bg-[#1A1D2E] px-3.5 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-[#8E93B4]">
+              <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
                   Client Target Budget
                 </div>
                 <div className="font-semibold text-[#55E392] mt-0.5">
                   {selectedSession.clientTargetBudget || 'Flexible'}
                 </div>
               </div>
-              <div className="rounded-xl border border-[#323652] bg-[#1A1D2E] px-3.5 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-[#8E93B4]">
+              <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
                   Timeline
                 </div>
                 <div className="font-semibold text-white mt-0.5">
@@ -733,11 +733,11 @@ export function FindFreelancersWorkspace({
 
           {selectedSession.recommendedSkills.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[11px] text-[#8E93B4] mr-1">Required skills:</span>
+              <span className="text-[11px] text-slate-400 mr-1">Required skills:</span>
               {selectedSession.recommendedSkills.map((skill) => (
                 <span
                   key={skill}
-                  className="rounded-lg bg-[#2A2F4D] border border-[#434973] px-2.5 py-0.5 text-[11px] font-medium text-[#E6E8F6]"
+                  className="rounded-lg bg-[#2A2F4D] border border-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300"
                 >
                   {skill}
                 </span>
@@ -746,7 +746,7 @@ export function FindFreelancersWorkspace({
           )}
 
           {/* Hiring Strategy & Team Builder */}
-          <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-4 space-y-3 mt-2">
+          <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3 mt-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -754,13 +754,13 @@ export function FindFreelancersWorkspace({
                   <span className="text-xs font-bold text-white">
                     Hiring Mode &amp; Project Team Builder
                   </span>
-                  <span className="rounded-full border border-[#7367F0]/45 bg-[#7367F0]/15 px-2 py-0.5 text-[10px] font-semibold text-[#D3CEFF]">
+                  <span className="rounded-full border border-indigo-500/45 bg-indigo-600/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
                     {selectedSession.hiringMode === 'TEAM'
                       ? `Team · ${activeTeamRoles.length || 'Multi'} Roles`
                       : 'Single Freelancer'}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#9AA0C2] mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   {teamPlanRationale ||
                     'Choose one full-stack freelancer or build a tailored multi-role squad matched to your scope & budget.'}
                 </p>
@@ -774,7 +774,7 @@ export function FindFreelancersWorkspace({
                   className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                     selectedSession.hiringMode !== 'TEAM'
                       ? 'border-[#28C76F] bg-[#28C76F]/15 text-[#55E392]'
-                      : 'border-[#3B4063] bg-[#21243A] text-[#CBD0EC] hover:border-[#7367F0]'
+                      : 'border-white/[0.08] bg-[#131622] text-slate-300 hover:border-indigo-500'
                   }`}
                 >
                   Single Freelancer
@@ -786,7 +786,7 @@ export function FindFreelancersWorkspace({
                   className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                     selectedSession.hiringMode === 'TEAM'
                       ? 'border-[#00CFE8] bg-[#00CFE8]/15 text-[#4CE4F7]'
-                      : 'border-[#3B4063] bg-[#21243A] text-[#CBD0EC] hover:border-[#00CFE8]'
+                      : 'border-white/[0.08] bg-[#131622] text-slate-300 hover:border-[#00CFE8]'
                   }`}
                 >
                   Build a Team
@@ -795,7 +795,7 @@ export function FindFreelancersWorkspace({
                   type="button"
                   disabled={planningTeam}
                   onClick={() => void handlePlanTeam('AUTO')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                 >
                   {planningTeam ? (
                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -808,7 +808,7 @@ export function FindFreelancersWorkspace({
                   <button
                     type="button"
                     onClick={() => setShowRoleEditor((v) => !v)}
-                    className="rounded-lg border border-[#454B73] bg-[#21243A] hover:border-[#7367F0] px-2.5 py-1.5 text-[11px] font-semibold text-[#D3CEFF] cursor-pointer"
+                    className="rounded-lg border border-white/[0.08] bg-[#131622] hover:border-indigo-500 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-200 cursor-pointer"
                   >
                     {showRoleEditor ? 'Done Editing' : 'Customize Roles'}
                   </button>
@@ -825,12 +825,12 @@ export function FindFreelancersWorkspace({
                     onClick={() => setSelectedRoleId(null)}
                     className={`rounded-xl border px-3 py-2 text-left text-[11px] transition cursor-pointer ${
                       selectedRoleId === null
-                        ? 'border-[#7367F0] bg-[#7367F0]/20 text-white'
-                        : 'border-[#323652] bg-[#21243A] text-[#B6BBD6] hover:border-[#4D5380]'
+                        ? 'border-indigo-500 bg-indigo-600/20 text-white'
+                        : 'border-white/[0.08] bg-[#131622] text-slate-300 hover:border-[#4D5380]'
                     }`}
                   >
                     <div className="font-bold">All Roles</div>
-                    <div className="text-[10px] text-[#9AA0C2]">{matches.length} matches</div>
+                    <div className="text-[10px] text-slate-400">{matches.length} matches</div>
                   </button>
                 )}
                 {activeTeamRoles.map((role) => {
@@ -846,7 +846,7 @@ export function FindFreelancersWorkspace({
                       className={`rounded-xl border px-3 py-2 text-left text-[11px] transition cursor-pointer ${
                         isSelected
                           ? 'border-[#00CFE8] bg-[#00CFE8]/15 text-white'
-                          : 'border-[#323652] bg-[#21243A] text-[#CBD0EC] hover:border-[#7367F0]'
+                          : 'border-white/[0.08] bg-[#131622] text-slate-300 hover:border-indigo-500'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 font-bold">
@@ -857,13 +857,13 @@ export function FindFreelancersWorkspace({
                               ? 'bg-[#28C76F]/25 text-[#55E392]'
                               : invited
                                 ? 'bg-[#FF9F43]/25 text-[#FFB976]'
-                                : 'bg-[#2D3250] text-[#9AA0C2]'
+                                : 'bg-[#2D3250] text-slate-400'
                           }`}
                         >
                           {hired ? 'Hired' : invited ? 'Invited' : `${role.budgetSharePct}%`}
                         </span>
                       </div>
-                      <div className="text-[10px] text-[#9AA0C2] mt-0.5">
+                      <div className="text-[10px] text-slate-400 mt-0.5">
                         {role.allocatedBudget
                           ? `$${role.allocatedBudget.toLocaleString('en-US')} (${role.budgetSharePct}%)`
                           : `${role.budgetSharePct}% share`}{' '}
@@ -877,9 +877,9 @@ export function FindFreelancersWorkspace({
 
             {/* Custom Team Role Editor */}
             {showRoleEditor && (
-              <div className="rounded-xl border border-[#3B4063] bg-[#141728] p-3.5 space-y-3">
+              <div className="rounded-xl border border-white/[0.08] bg-[#141728] p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#D3CEFF]">
+                  <span className="text-[11px] font-bold text-indigo-200">
                     Customize Roles &amp; Budget Allocation
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -898,7 +898,7 @@ export function FindFreelancersWorkspace({
                             },
                           ])
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#21243A] hover:border-[#00CFE8] px-2 py-1 text-[10px] font-medium text-[#CBD0EC] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#131622] hover:border-[#00CFE8] px-2 py-1 text-[10px] font-medium text-slate-300 cursor-pointer"
                       >
                         <Plus className="w-2.5 h-2.5 text-[#00CFE8]" />
                         {preset.title}
@@ -911,7 +911,7 @@ export function FindFreelancersWorkspace({
                   {draftRoles.map((role, idx) => (
                     <div
                       key={role.id ?? `draft-${idx}`}
-                      className="grid sm:grid-cols-12 gap-2 items-center rounded-lg border border-[#2C314E] bg-[#1B1E32] p-2.5 text-xs"
+                      className="grid sm:grid-cols-12 gap-2 items-center rounded-lg border border-[#2C314E] bg-[#0E1019] p-2.5 text-xs"
                     >
                       <input
                         type="text"
@@ -922,7 +922,7 @@ export function FindFreelancersWorkspace({
                           )
                         }
                         placeholder="Role title (e.g. Frontend Developer)"
-                        className="sm:col-span-3 rounded-lg border border-[#3B4063] bg-[#141728] px-2.5 py-1.5 text-[11px] text-white"
+                        className="sm:col-span-3 rounded-lg border border-white/[0.08] bg-[#141728] px-2.5 py-1.5 text-[11px] text-white"
                       />
                       <input
                         type="text"
@@ -935,7 +935,7 @@ export function FindFreelancersWorkspace({
                           )
                         }
                         placeholder="Required skills (comma separated)"
-                        className="sm:col-span-4 rounded-lg border border-[#3B4063] bg-[#141728] px-2.5 py-1.5 text-[11px] text-white"
+                        className="sm:col-span-4 rounded-lg border border-white/[0.08] bg-[#141728] px-2.5 py-1.5 text-[11px] text-white"
                       />
                       <input
                         type="text"
@@ -948,7 +948,7 @@ export function FindFreelancersWorkspace({
                           )
                         }
                         placeholder="Role scope / deliverables"
-                        className="sm:col-span-3 rounded-lg border border-[#3B4063] bg-[#141728] px-2.5 py-1.5 text-[11px] text-white"
+                        className="sm:col-span-3 rounded-lg border border-white/[0.08] bg-[#141728] px-2.5 py-1.5 text-[11px] text-white"
                       />
                       <div className="sm:col-span-2 flex items-center gap-1.5">
                         <input
@@ -965,9 +965,9 @@ export function FindFreelancersWorkspace({
                               ),
                             )
                           }
-                          className="w-16 rounded-lg border border-[#3B4063] bg-[#141728] px-2 py-1.5 text-[11px] text-white tabular-nums"
+                          className="w-16 rounded-lg border border-white/[0.08] bg-[#141728] px-2 py-1.5 text-[11px] text-white tabular-nums"
                         />
-                        <span className="text-[10.5px] text-[#9AA0C2]">%</span>
+                        <span className="text-[10.5px] text-slate-400">%</span>
                         {draftRoles.length > 1 && (
                           <button
                             type="button"
@@ -986,7 +986,7 @@ export function FindFreelancersWorkspace({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="text-[#9AA0C2]">
+                  <span className="text-slate-400">
                     Total weight:{' '}
                     <strong className="text-white">
                       {draftRoles.reduce((s, r) => s + (Number(r.budgetSharePct) || 0), 0)}%
@@ -1011,13 +1011,13 @@ export function FindFreelancersWorkspace({
       {/* OPTION 1: AI-Matched Freelancers */}
       {activeTab === 'ai-match' ? (
         !selectedSessionId ? (
-          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-4">
-            <Sparkles className="w-8 h-8 text-[#7367F0] mx-auto" />
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-8 text-center space-y-4">
+            <Sparkles className="w-8 h-8 text-indigo-400 mx-auto" />
             <div className="space-y-1.5">
               <h3 className="text-base font-semibold text-white">
                 Select an Approved Project Brief for AI Matching
               </h3>
-              <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
                 {sessions.length > 0
                   ? 'Pick one of your approved briefs from the selector above to let the AI Matching Agent rank matching freelancers, or browse all freelancers directly.'
                   : 'Approve a project brief in Idea Explain first, then come here to see AI-matched freelancers. You can still browse every freelancer profile right now.'}
@@ -1028,7 +1028,7 @@ export function FindFreelancersWorkspace({
                 <button
                   type="button"
                   onClick={() => handleSelectSession(sessions[0].id)}
-                  className="rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
                 >
                   Match "{sessions[0].projectTitle}"
                 </button>
@@ -1037,7 +1037,7 @@ export function FindFreelancersWorkspace({
                   <button
                     type="button"
                     onClick={onOpenIdeaExplain}
-                    className="rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
                   >
                     Go to Idea Explain
                   </button>
@@ -1046,15 +1046,15 @@ export function FindFreelancersWorkspace({
               <button
                 type="button"
                 onClick={() => setActiveTab('all-freelancers')}
-                className="rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
               >
                 View All Freelancer Profiles ({totalDirectoryCount})
               </button>
             </div>
           </div>
         ) : loadingMatches || runningAiMatch ? (
-          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-10 flex flex-col items-center justify-center gap-3 text-xs text-[#B6BBD6]">
-            <Loader2 className="w-6 h-6 animate-spin text-[#7367F0]" />
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 flex flex-col items-center justify-center gap-3 text-xs text-slate-300">
+            <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
             <span>
               {runningAiMatch
                 ? 'Evaluating freelancer skills, rates, and availability for your brief...'
@@ -1062,14 +1062,14 @@ export function FindFreelancersWorkspace({
             </span>
           </div>
         ) : filteredMatches.length === 0 ? (
-          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-3">
-            <Users className="w-8 h-8 text-[#8E93B4] mx-auto" />
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-8 text-center space-y-3">
+            <Users className="w-8 h-8 text-slate-400 mx-auto" />
             <h3 className="text-sm font-semibold text-white">
               {matches.length > 0 && visibleMatches.length === 0
                 ? 'All matched freelancers are temporarily hidden'
                 : 'No eligible available freelancers matched yet'}
             </h3>
-            <p className="text-xs text-[#A2A6C3] max-w-md mx-auto">
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
               {matches.length > 0 && visibleMatches.length === 0
                 ? 'Hidden profiles reappear automatically when you refresh, re-run AI matching, or restore them below.'
                 : totalEvaluated === 0
@@ -1081,7 +1081,7 @@ export function FindFreelancersWorkspace({
                 <button
                   type="button"
                   onClick={() => setHiddenMatchIds([])}
-                  className="rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
                 >
                   Show Hidden Profiles ({hiddenMatchIds.length})
                 </button>
@@ -1089,7 +1089,7 @@ export function FindFreelancersWorkspace({
               <button
                 type="button"
                 onClick={() => setActiveTab('all-freelancers')}
-                className="rounded-xl border border-[#434973] bg-[#1E2136] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] hover:bg-[#2B2F4A] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
               >
                 Browse All Freelancers
               </button>
@@ -1105,7 +1105,7 @@ export function FindFreelancersWorkspace({
               return (
                 <div
                   key={match.id}
-                  className="overflow-hidden rounded-2xl border border-[#323652] bg-[#25283E] flex flex-col justify-between shadow-[0_10px_28px_rgba(12,14,28,0.24)]"
+                  className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#131622] flex flex-col justify-between shadow-sm"
                 >
                   <div>
                     <div className="relative h-24 w-full">
@@ -1116,7 +1116,7 @@ export function FindFreelancersWorkspace({
                         className="h-24 w-full"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#25283E]/90 via-transparent to-transparent" />
-                      <div className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-xl bg-[#16192B]/85 backdrop-blur-sm border border-[#28C76F]/45 px-3 py-1 text-xs font-bold text-[#55E392]">
+                      <div className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-xl bg-[#0E1019]/85 backdrop-blur-sm border border-[#28C76F]/45 px-3 py-1 text-xs font-bold text-[#55E392]">
                         {match.matchScore}% Match
                       </div>
                     </div>
@@ -1138,7 +1138,7 @@ export function FindFreelancersWorkspace({
 
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <span className="text-xs font-bold text-[#7367F0] shrink-0">
+                          <span className="text-xs font-bold text-indigo-400 shrink-0">
                             #{index + 1}
                           </span>
                           <h4 className="text-sm font-bold text-white truncate">
@@ -1161,30 +1161,30 @@ export function FindFreelancersWorkspace({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#B6BBD6] leading-snug line-clamp-2">
+                        <p className="text-xs text-slate-300 leading-snug line-clamp-2">
                           {f.headline || 'VerifiedLog Freelancer'}
                         </p>
                       </div>
 
                       {/* Score Breakdown */}
                     <div className="grid grid-cols-3 gap-2 text-[11px]">
-                      <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
-                        <span className="text-[#8E93B4]">Skills: </span>
+                      <div className="rounded-lg bg-[#0E1019] border border-white/[0.08] px-2.5 py-1.5">
+                        <span className="text-slate-400">Skills: </span>
                         <span className="font-semibold text-white">{match.skillScore}%</span>
                       </div>
-                      <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
-                        <span className="text-[#8E93B4]">Rate Fit: </span>
+                      <div className="rounded-lg bg-[#0E1019] border border-white/[0.08] px-2.5 py-1.5">
+                        <span className="text-slate-400">Rate Fit: </span>
                         <span className="font-semibold text-white">{match.rateFitScore}%</span>
                       </div>
-                      <div className="rounded-lg bg-[#1C1F32] border border-[#323652] px-2.5 py-1.5">
-                        <span className="text-[#8E93B4]">Availability: </span>
+                      <div className="rounded-lg bg-[#0E1019] border border-white/[0.08] px-2.5 py-1.5">
+                        <span className="text-slate-400">Availability: </span>
                         <span className="font-semibold text-white">{match.availabilityScore}%</span>
                       </div>
                     </div>
 
                     {/* AI Explanation */}
-                    <div className="rounded-xl bg-[#1B1E30] border border-[#353A5C] p-3.5 space-y-2">
-                      <p className="text-xs text-[#E6E8F6] leading-relaxed">
+                    <div className="rounded-xl bg-[#0E1019] border border-[#353A5C] p-3.5 space-y-2">
+                      <p className="text-xs text-slate-300 leading-relaxed">
                         {match.explanation}
                       </p>
                       {match.fitHighlights.length > 0 && (
@@ -1225,7 +1225,7 @@ export function FindFreelancersWorkspace({
                     </div>
 
                     {/* Metadata */}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[#A2A6C3]">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-slate-400">
                       <span className="inline-flex items-center gap-1">
                         <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
                         {match.rateFitSummary}
@@ -1236,7 +1236,7 @@ export function FindFreelancersWorkspace({
                       </span>
                       {f.location && (
                         <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#8E93B4]" />
+                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
                           {f.location}
                         </span>
                       )}
@@ -1245,7 +1245,7 @@ export function FindFreelancersWorkspace({
                   </div>
 
                   {/* Footer Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#323652] bg-[#202338]/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-white/[0.08] bg-[#202338]/60">
                     <div className="flex items-center gap-3 text-xs">
                       {f.portfolioUrl && (
                         <a
@@ -1309,7 +1309,7 @@ export function FindFreelancersWorkspace({
                                 selectedRoleId ?? match.teamRoleId ?? undefined,
                               )
                             }
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
                           >
                             <UserCheck className="w-3 h-3" />
                             {match.status === 'INVITED'
@@ -1324,7 +1324,7 @@ export function FindFreelancersWorkspace({
                             disabled={isBusy}
                             onClick={() => handleHideMatchTemporarily(match.id)}
                             title="Hide for now (reappears on refresh or re-run)"
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#3B4063] bg-[#1E2136] hover:bg-[#2B2F4A] px-2 py-1.5 text-[11px] text-[#A2A6C3] hover:text-white transition cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0E1019] hover:bg-[#2B2F4A] px-2 py-1.5 text-[11px] text-slate-400 hover:text-white transition cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                           </button>
@@ -1341,16 +1341,16 @@ export function FindFreelancersWorkspace({
         /* OPTION 2: Unfiltered All Freelancers Directory */
         <div className="space-y-4">
           {/* Directory Filter Bar */}
-          <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-4 space-y-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#8E93B4] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={localSearch}
                   onChange={(e) => setLocalSearch(e.target.value)}
                   placeholder="Search name, skill, role, location..."
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#1B1E30] pl-8 pr-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
@@ -1359,7 +1359,7 @@ export function FindFreelancersWorkspace({
                 onChange={(e) =>
                   setAvailabilityFilter(e.target.value as 'ALL' | AvailabilityStatus)
                 }
-                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white focus:border-[#7367F0] focus:outline-none"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
               >
                 <option value="ALL">All Availability</option>
                 <option value="AVAILABLE">Available</option>
@@ -1372,7 +1372,7 @@ export function FindFreelancersWorkspace({
                 value={skillFilter}
                 onChange={(e) => setSkillFilter(e.target.value)}
                 placeholder="Filter by skill (e.g. React, Python)"
-                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
               />
 
               <input
@@ -1381,13 +1381,13 @@ export function FindFreelancersWorkspace({
                 value={maxRateFilter}
                 onChange={(e) => setMaxRateFilter(e.target.value)}
                 placeholder="Max hourly rate (e.g. 60)"
-                className="rounded-xl border border-[#3B4063] bg-[#1B1E30] px-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
               />
             </div>
 
             {availableSkills.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="inline-flex items-center gap-1 text-[11px] text-[#8E93B4] mr-1">
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 mr-1">
                   <Filter className="w-3 h-3" />
                   Skills:
                 </span>
@@ -1409,8 +1409,8 @@ export function FindFreelancersWorkspace({
                       onClick={() => setSkillFilter(active ? '' : skill)}
                       className={`rounded-lg border px-2.5 py-0.5 text-[10.5px] font-medium transition cursor-pointer ${
                         active
-                          ? 'bg-[#7367F0] border-[#7367F0] text-white'
-                          : 'bg-[#1D2034] border-[#383E63] text-[#C7CBE6] hover:border-[#7367F0]'
+                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                          : 'bg-[#1D2034] border-[#383E63] text-slate-300 hover:border-indigo-500'
                       }`}
                     >
                       {skill}
@@ -1422,15 +1422,15 @@ export function FindFreelancersWorkspace({
           </div>
 
           {loadingDirectory ? (
-            <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-10 flex items-center justify-center gap-2 text-xs text-[#B6BBD6]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#7367F0]" />
+            <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 flex items-center justify-center gap-2 text-xs text-slate-300">
+              <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
               Loading all freelancer profiles...
             </div>
           ) : filteredDirectory.length === 0 ? (
-            <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-8 text-center space-y-2">
-              <Users className="w-8 h-8 text-[#8E93B4] mx-auto" />
+            <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-8 text-center space-y-2">
+              <Users className="w-8 h-8 text-slate-400 mx-auto" />
               <p className="text-sm font-semibold text-white">No freelancer profiles found</p>
-              <p className="text-xs text-[#A2A6C3]">
+              <p className="text-xs text-slate-400">
                 {totalDirectoryCount === 0
                   ? 'No freelancers have completed their profile yet.'
                   : 'Try clearing or widening your search and skill filters.'}
@@ -1444,7 +1444,7 @@ export function FindFreelancersWorkspace({
                 return (
                   <div
                     key={f.id}
-                    className="overflow-hidden rounded-2xl border border-[#323652] bg-[#25283E] flex flex-col justify-between shadow-[0_10px_28px_rgba(12,14,28,0.22)]"
+                    className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#131622] flex flex-col justify-between shadow-sm"
                   >
                     <div>
                       <div className="relative h-20 w-full">
@@ -1456,7 +1456,7 @@ export function FindFreelancersWorkspace({
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#25283E]/90 via-transparent to-transparent" />
                         {linkedMatch && (
-                          <span className="absolute top-2.5 right-2.5 rounded-full bg-[#16192B]/85 backdrop-blur-sm border border-[#28C76F]/45 px-2.5 py-0.5 text-[10px] font-bold text-[#55E392]">
+                          <span className="absolute top-2.5 right-2.5 rounded-full bg-[#0E1019]/85 backdrop-blur-sm border border-[#28C76F]/45 px-2.5 py-0.5 text-[10px] font-bold text-[#55E392]">
                             {linkedMatch.matchScore}% AI Fit
                           </span>
                         )}
@@ -1477,8 +1477,8 @@ export function FindFreelancersWorkspace({
                               {avail.label}
                             </span>
                             {f.experienceYears !== null && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#1C1F32] border border-[#323652] px-2.5 py-0.5 text-[10.5px] text-[#C7CBE6]">
-                                <Briefcase className="w-3 h-3 text-[#7367F0]" />
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#0E1019] border border-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-slate-300">
+                                <Briefcase className="w-3 h-3 text-indigo-400" />
                                 {f.experienceYears} yrs
                               </span>
                             )}
@@ -1506,13 +1506,13 @@ export function FindFreelancersWorkspace({
                               {linkedMatch.roleTitle}
                             </span>
                           )}
-                          <p className="text-xs text-[#B6BBD6] leading-snug line-clamp-2">
+                          <p className="text-xs text-slate-300 leading-snug line-clamp-2">
                             {f.headline || 'VerifiedLog Freelancer'}
                           </p>
                         </div>
 
                         {f.bio && (
-                          <p className="text-xs text-[#C7CBE6] leading-relaxed line-clamp-3">
+                          <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">
                             {f.bio}
                           </p>
                         )}
@@ -1527,7 +1527,7 @@ export function FindFreelancersWorkspace({
                             </span>
                           ))}
                           {f.skills.length > 8 && (
-                            <span className="text-[11px] text-[#8E93B4] self-center">
+                            <span className="text-[11px] text-slate-400 self-center">
                               +{f.skills.length - 8} more
                             </span>
                           )}
@@ -1535,8 +1535,8 @@ export function FindFreelancersWorkspace({
                       </div>
                     </div>
 
-                    <div className="space-y-2 px-5 py-3.5 border-t border-[#323652] bg-[#202338]/60 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[#B6BBD6]">
+                    <div className="space-y-2 px-5 py-3.5 border-t border-white/[0.08] bg-[#202338]/60 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-slate-300">
                         <span className="font-semibold text-white">
                           ${f.hourlyRateMin ?? 0}–${f.hourlyRateMax ?? 0} {f.currency}/hr
                         </span>
@@ -1544,7 +1544,7 @@ export function FindFreelancersWorkspace({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                        <span className="inline-flex items-center gap-1 text-[#8E93B4]">
+                        <span className="inline-flex items-center gap-1 text-slate-400">
                           <MapPin className="w-3.5 h-3.5" />
                           {f.location || 'Remote'}
                         </span>
@@ -1555,7 +1555,7 @@ export function FindFreelancersWorkspace({
                               type="button"
                               disabled={invitingProfileId === f.id}
                               onClick={() => void handleInviteFromDirectory(f.id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-2.5 py-1 text-[10.5px] font-semibold text-white cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-2.5 py-1 text-[10.5px] font-semibold text-white cursor-pointer"
                             >
                               <UserPlus className="w-3 h-3" />
                               {invitingProfileId === f.id

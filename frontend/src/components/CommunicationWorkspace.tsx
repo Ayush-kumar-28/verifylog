@@ -476,8 +476,8 @@ export function CommunicationWorkspace({
 
   if (loadingConversations) {
     return (
-      <div className="rounded-2xl border border-[#3B4063] bg-[#25283E] p-12 flex flex-col items-center justify-center gap-3 text-xs text-[#CBD0EC]">
-        <Loader2 className="w-6 h-6 animate-spin text-[#7367F0]" />
+      <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-12 flex flex-col items-center justify-center gap-3 text-xs text-slate-300">
+        <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
         <span>Loading your project conversations...</span>
       </div>
     );
@@ -486,10 +486,10 @@ export function CommunicationWorkspace({
   return (
     <div className="space-y-4">
       {/* Top Bar */}
-      <div className="rounded-2xl border border-[#3B4063] bg-[#25283E] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_10px_30px_rgba(12,14,28,0.3)]">
+      <div className="rounded-xl border border-white/[0.08] bg-[#131622] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#28C76F] to-[#00CFE8] flex items-center justify-center shadow-[0_6px_18px_rgba(40,199,111,0.35)] shrink-0">
-            <MessageSquare className="w-5 h-5 text-white" />
+          <div className="h-9 w-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0 text-emerald-400">
+            <MessageSquare className="w-4 h-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -503,7 +503,7 @@ export function CommunicationWorkspace({
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#B6BBD6] mt-0.5">
+            <p className="text-xs text-slate-300 mt-0.5">
               {user?.primaryRole === 'CLIENT'
                 ? 'Direct project messaging with freelancers who accepted your invitation.'
                 : 'Direct project messaging with clients whose invitations you accepted.'}
@@ -515,9 +515,9 @@ export function CommunicationWorkspace({
           <button
             type="button"
             onClick={onOpenRelatedWorkspace}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#454B73] bg-[#1C1F33] hover:border-[#7367F0] px-3.5 py-2 text-xs font-semibold text-[#E6E8F6] transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3.5 py-2 text-xs font-semibold text-slate-300 transition cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#7367F0]" />
+            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
             {user?.primaryRole === 'CLIENT' ? 'View Projects & Invites' : 'View Matched Jobs'}
           </button>
         )}
@@ -530,10 +530,10 @@ export function CommunicationWorkspace({
       )}
 
       {conversations.length === 0 ? (
-        <div className="rounded-2xl border border-[#3B4063] bg-[#25283E] p-10 text-center space-y-3 shadow-[0_12px_32px_rgba(12,14,28,0.28)]">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 text-center space-y-3 shadow-[0_12px_32px_rgba(12,14,28,0.28)]">
           <MessageSquare className="w-10 h-10 text-[#00CFE8] mx-auto" />
           <h3 className="text-base font-bold text-white">No Active Project Chats Yet</h3>
-          <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
+          <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
             {user?.primaryRole === 'CLIENT'
               ? 'Invite a freelancer for a project from Projects or Find Freelancers. As soon as they accept your invitation, your project chat opens automatically here.'
               : 'Accept a project invitation in Matched Jobs to open a direct project chat with the client here.'}
@@ -542,7 +542,7 @@ export function CommunicationWorkspace({
             <button
               type="button"
               onClick={onOpenRelatedWorkspace}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
             >
               {user?.primaryRole === 'CLIENT' ? 'Go to Projects' : 'Go to Matched Jobs'}
             </button>
@@ -550,25 +550,25 @@ export function CommunicationWorkspace({
         </div>
       ) : (
         /* WhatsApp-style Split Chat Container */
-        <div className="overflow-hidden rounded-2xl border border-[#3B4063] bg-[#25283E] shadow-[0_12px_32px_rgba(12,14,28,0.3)] grid grid-cols-1 lg:grid-cols-12 h-[640px]">
+        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#131622] shadow-[0_12px_32px_rgba(12,14,28,0.3)] grid grid-cols-1 lg:grid-cols-12 h-[640px]">
           {/* Left Panel: Conversations organized with Project Badges */}
-          <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#323652] bg-[#1E2136] flex flex-col min-h-0">
-            <div className="p-3.5 space-y-2.5 border-b border-[#323652] shrink-0">
+          <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#0E1019] flex flex-col min-h-0">
+            <div className="p-3.5 space-y-2.5 border-b border-white/[0.08] shrink-0">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#8E93B4] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={localSearch}
                   onChange={(e) => setLocalSearch(e.target.value)}
                   placeholder="Search person or project..."
-                  className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] pl-8 pr-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
 
               <select
                 value={projectFilter}
                 onChange={(e) => setProjectFilter(e.target.value)}
-                className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-1.5 text-xs text-[#E6E8F6] focus:border-[#7367F0] focus:outline-none"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-1.5 text-xs text-slate-300 focus:border-indigo-500 focus:outline-none"
               >
                 <option value="ALL">All Projects ({conversations.length} chats)</option>
                 {projectOptions.map((p) => (
@@ -581,7 +581,7 @@ export function CommunicationWorkspace({
 
             <div className="flex-1 overflow-y-auto divide-y divide-[#2B2F4A]">
               {filteredConversations.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#8E93B4]">
+                <div className="p-6 text-center text-xs text-slate-400">
                   No conversations match your filter.
                 </div>
               ) : (
@@ -620,12 +620,12 @@ export function CommunicationWorkspace({
                           <span className="text-xs font-bold text-white truncate">
                             {conv.counterparty.fullName}
                           </span>
-                          <span className="text-[10px] text-[#8E93B4] shrink-0">
+                          <span className="text-[10px] text-slate-400 shrink-0">
                             {formatListTime(conv.lastMessageAt ?? conv.updatedAt)}
                           </span>
                         </div>
 
-                        <div className="inline-flex items-center gap-1 max-w-full rounded-md bg-[#7367F0]/18 border border-[#7367F0]/35 px-2 py-0.5 text-[10px] font-semibold text-[#D3CEFF]">
+                        <div className="inline-flex items-center gap-1 max-w-full rounded-md bg-indigo-600/18 border border-indigo-500/35 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
                           <FolderKanban className="w-3 h-3 shrink-0 text-[#00CFE8]" />
                           <span className="truncate">{conv.project.title}</span>
                         </div>
@@ -633,7 +633,7 @@ export function CommunicationWorkspace({
                         <div className="flex items-center justify-between gap-2">
                           <p
                             className={`text-[11px] truncate ${
-                              isTyping ? 'text-[#55E392] font-medium' : 'text-[#A2A6C3]'
+                              isTyping ? 'text-[#55E392] font-medium' : 'text-slate-400'
                             }`}
                           >
                             {lastPreview}
@@ -653,16 +653,16 @@ export function CommunicationWorkspace({
           </div>
 
           {/* Right Panel: WhatsApp-Style Chat Window with Sticky Project Context */}
-          <div className="lg:col-span-8 flex flex-col min-h-0 bg-[#16192B]">
+          <div className="lg:col-span-8 flex flex-col min-h-0 bg-[#0E1019]">
             {!activeConversation ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2 text-xs text-[#8E93B4]">
-                <MessageSquare className="w-8 h-8 text-[#7367F0]" />
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2 text-xs text-slate-400">
+                <MessageSquare className="w-8 h-8 text-indigo-400" />
                 <p>Select a conversation on the left to start chatting.</p>
               </div>
             ) : (
               <>
                 {/* Sticky Chat Header with Person + Exact Project Context */}
-                <div className="px-5 py-3.5 border-b border-[#323652] bg-[#22253B] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#131622] flex flex-wrap items-center justify-between gap-3 shrink-0">
                   <div className="flex items-center gap-3 min-w-0">
                     <CounterpartyAvatar
                       name={activeConversation.counterparty.fullName}
@@ -684,7 +684,7 @@ export function CommunicationWorkspace({
                       </div>
                       <p
                         className={`text-[11px] truncate ${
-                          activeCounterpartyTyping ? 'text-[#55E392] font-medium' : 'text-[#A2A6C3]'
+                          activeCounterpartyTyping ? 'text-[#55E392] font-medium' : 'text-slate-400'
                         }`}
                       >
                         {activeCounterpartyTyping
@@ -696,12 +696,12 @@ export function CommunicationWorkspace({
 
                   {/* Project Reminder Pill so neither person forgets which project they are discussing */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="rounded-xl border border-[#3B4063] bg-[#181B2C] px-3 py-2 text-[11px] max-w-sm">
-                      <div className="flex items-center gap-1.5 font-semibold text-[#D3CEFF]">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-[11px] max-w-sm">
+                      <div className="flex items-center gap-1.5 font-semibold text-indigo-200">
                         <FolderKanban className="w-3.5 h-3.5 text-[#00CFE8] shrink-0" />
                         <span className="truncate">{activeConversation.project.title}</span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 mt-0.5 text-[10px] text-[#9AA0C2]">
+                      <div className="flex flex-wrap items-center gap-3 mt-0.5 text-[10px] text-slate-400">
                         {activeConversation.project.clientTargetBudget && (
                           <span className="inline-flex items-center gap-1 text-[#55E392]">
                             <DollarSign className="w-3 h-3" />
@@ -727,7 +727,7 @@ export function CommunicationWorkspace({
                               activeConversation.contractId ?? null,
                             )
                           }
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0]/20 border border-[#7367F0]/50 hover:bg-[#7367F0]/30 px-3 py-2 text-[11px] font-semibold text-[#D3CEFF] transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/50 hover:bg-indigo-600/30 px-3 py-2 text-[11px] font-semibold text-indigo-200 transition cursor-pointer"
                         >
                           <FileSignature className="w-3.5 h-3.5 text-[#00CFE8]" />
                           {activeConversation.contractId ? 'View Contract' : 'Draft Contract'}
@@ -739,16 +739,16 @@ export function CommunicationWorkspace({
                 {/* Message Thread */}
                 <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-[radial-gradient(circle_at_top,_rgba(115,103,240,0.08),_transparent_55%)]">
                   {loadingMessages ? (
-                    <div className="h-full flex items-center justify-center gap-2 text-xs text-[#B6BBD6]">
-                      <Loader2 className="w-5 h-5 animate-spin text-[#7367F0]" />
+                    <div className="h-full flex items-center justify-center gap-2 text-xs text-slate-300">
+                      <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
                       Loading messages...
                     </div>
                   ) : messages.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center space-y-2 px-4">
-                      <div className="rounded-full bg-[#7367F0]/15 border border-[#7367F0]/35 px-3.5 py-1.5 text-xs font-semibold text-[#D3CEFF]">
+                      <div className="rounded-full bg-indigo-600/15 border border-indigo-500/35 px-3.5 py-1.5 text-xs font-semibold text-indigo-200">
                         Project chat unlocked for {activeConversation.project.title}
                       </div>
-                      <p className="text-xs text-[#8E93B4] max-w-sm">
+                      <p className="text-xs text-slate-400 max-w-sm">
                         Send your first message to {activeConversation.counterparty.fullName} to align on milestones, requirements, and kickoff.
                       </p>
                     </div>
@@ -764,7 +764,7 @@ export function CommunicationWorkspace({
                         <div key={msg.id} className="space-y-2.5">
                           {showDayDivider && (
                             <div className="flex justify-center my-2">
-                              <span className="rounded-full bg-[#22253B] border border-[#323652] px-3 py-0.5 text-[10px] font-medium text-[#A2A6C3]">
+                              <span className="rounded-full bg-[#131622] border border-white/[0.08] px-3 py-0.5 text-[10px] font-medium text-slate-400">
                                 {dayLabel}
                               </span>
                             </div>
@@ -774,8 +774,8 @@ export function CommunicationWorkspace({
                             <div
                               className={`max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-xs shadow-md ${
                                 isMine
-                                  ? 'bg-[#7367F0] text-white rounded-br-sm'
-                                  : 'bg-[#22253B] border border-[#353A5C] text-[#E6E8F6] rounded-bl-sm'
+                                  ? 'bg-indigo-600 text-white rounded-br-sm'
+                                  : 'bg-[#131622] border border-[#353A5C] text-slate-300 rounded-bl-sm'
                               }`}
                             >
                               {!isMine && (
@@ -788,7 +788,7 @@ export function CommunicationWorkspace({
                               </p>
                               <div
                                 className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                                  isMine ? 'text-[#E2DFFF]/80' : 'text-[#8E93B4]'
+                                  isMine ? 'text-[#E2DFFF]/80' : 'text-slate-400'
                                 }`}
                               >
                                 <span>{formatMessageTime(msg.createdAt)}</span>
@@ -809,14 +809,14 @@ export function CommunicationWorkspace({
                 </div>
 
                 {/* Message Composer */}
-                <div className="p-3.5 border-t border-[#323652] bg-[#22253B] flex items-end gap-2.5 shrink-0">
+                <div className="p-3.5 border-t border-white/[0.08] bg-[#131622] flex items-end gap-2.5 shrink-0">
                   <textarea
                     rows={1}
                     value={composerText}
                     onChange={(e) => handleComposerChange(e.target.value)}
                     onKeyDown={handleComposerKeyDown}
                     placeholder={`Message ${activeConversation.counterparty.fullName} about ${activeConversation.project.title}...`}
-                    className="flex-1 resize-none rounded-xl border border-[#3B4063] bg-[#16192B] px-3.5 py-2.5 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none max-h-28"
+                    className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none max-h-28"
                   />
                   <button
                     type="button"

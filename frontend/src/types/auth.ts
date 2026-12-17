@@ -142,9 +142,46 @@ export interface ClientDashboardOverview {
   milestones: DashboardMilestoneSummary[];
 }
 
+export interface MonthlyEarningPoint {
+  monthKey: string;
+  label: string;
+  amount: number;
+}
+
+export interface FreelancerReviewSummary {
+  id: string;
+  contractId: string;
+  contractCode: string;
+  contractTitle: string;
+  reviewerName: string;
+  rating: number;
+  communicationRating: number;
+  qualityRating: number;
+  timelinessRating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface FreelancerReviewStats {
+  ratingAvg: number | null;
+  reviewCount: number;
+  communicationAvg: number | null;
+  qualityAvg: number | null;
+  timelinessAvg: number | null;
+  completedProjectsCount: number;
+}
+
 export interface FreelancerDashboardOverview {
   activeContractValue: number;
   pendingReviewValue: number;
+  earnedThisMonth?: number;
+  earnedLastMonth?: number;
+  totalEarned?: number;
+  escrowHeldBalance?: number;
+  pendingApprovalEarnings?: number;
+  monthlyEarnings?: MonthlyEarningPoint[];
+  reviewStats?: FreelancerReviewStats;
+  reviews?: FreelancerReviewSummary[];
   totalMilestones: number;
   milestoneStatusCounts: Record<ContractMilestoneStatus, number>;
   matchStatusCounts: {
@@ -189,6 +226,10 @@ export interface ClientDashboardData {
     acceptedCount?: number;
     unreadMessages?: number;
     openDisputes?: number;
+    earnedThisMonth?: number;
+    totalEarned?: number;
+    ratingAvg?: number | null;
+    reviewCount?: number;
   };
   overview?: ClientDashboardOverview;
   recentActivity: AuditActivity[];
@@ -207,6 +248,10 @@ export interface FreelancerDashboardData {
     pendingContracts?: number;
     unreadMessages?: number;
     openDisputes?: number;
+    earnedThisMonth?: number;
+    totalEarned?: number;
+    ratingAvg?: number | null;
+    reviewCount?: number;
   };
   overview?: FreelancerDashboardOverview;
   recentActivity: AuditActivity[];

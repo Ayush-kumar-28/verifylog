@@ -43,7 +43,7 @@ interface MilestonesWorkspaceProps {
 }
 
 const STATUS_BADGE: Record<ContractMilestoneStatus, string> = {
-  PENDING: 'bg-[#7367F0]/15 text-[#D3CEFF] border-[#7367F0]/40',
+  PENDING: 'bg-indigo-600/15 text-indigo-200 border-indigo-500/40',
   IN_PROGRESS: 'bg-[#00CFE8]/15 text-[#4CE4F7] border-[#00CFE8]/40',
   SUBMITTED: 'bg-[#FF9F43]/15 text-[#FFB976] border-[#FF9F43]/40',
   APPROVED: 'bg-[#28C76F]/15 text-[#55E392] border-[#28C76F]/40',
@@ -502,19 +502,19 @@ export function MilestonesWorkspace({
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="rounded-2xl border border-[#3B4063] bg-gradient-to-r from-[#23263D] via-[#272B47] to-[#1D243C] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl border border-white/[0.08] bg-[#131622] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center shadow-lg shadow-[#7367F0]/25">
-            <ClipboardCheck className="w-5 h-5 text-white" />
+          <div className="h-9 w-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-sky-400">
+            <ClipboardCheck className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">
-              Milestone Execution & AI Verification
+            <h2 className="text-base font-semibold text-white">
+              Milestones &amp; Verification
             </h2>
-            <p className="text-xs text-[#B6BBD6] mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5">
               {isClient
-                ? 'Review proof-of-work logs, inspect VerifyLog AI verification checks, and approve milestone releases.'
-                : 'Log implementation updates, pre-check acceptance criteria with VerifyLog AI, and submit deliverables.'}
+                ? 'Review submitted proof-of-work logs, check acceptance criteria, and approve milestone payouts.'
+                : 'Log progress updates, check acceptance criteria, and submit completed deliverables.'}
             </p>
           </div>
         </div>
@@ -524,7 +524,7 @@ export function MilestonesWorkspace({
             <select
               value={contractFilter}
               onChange={(e) => setContractFilter(e.target.value)}
-              className="rounded-xl border border-[#3B4063] bg-[#1A1D30] px-3 py-1.5 text-xs font-medium text-[#E6E8F6] focus:outline-none focus:border-[#7367F0]"
+              className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-1.5 text-xs font-medium text-slate-300 focus:outline-none focus:border-indigo-500"
             >
               <option value="ALL">All Contracts ({contractOptions.length})</option>
               {contractOptions.map((c) => (
@@ -541,8 +541,8 @@ export function MilestonesWorkspace({
               onClick={() => setStatusFilter(st)}
               className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                 statusFilter === st
-                  ? 'border-[#7367F0] bg-[#7367F0] text-white'
-                  : 'border-[#3B4063] bg-[#1B1E32] text-[#B6BBD6] hover:border-[#7367F0]'
+                  ? 'border-indigo-500 bg-indigo-600 text-white'
+                  : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-indigo-500'
               }`}
             >
               {st === 'ALL' ? `All (${milestones.length})` : st.replace(/_/g, ' ')}
@@ -553,15 +553,15 @@ export function MilestonesWorkspace({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] px-4 py-3.5">
-          <div className="text-[11px] text-[#8E93B4]">Completion Rate</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] px-4 py-3.5">
+          <div className="text-[11px] text-slate-400">Completion Rate</div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-xl font-bold text-white tabular-nums">{completionPct}%</span>
-            <span className="text-[11px] text-[#9AA0C2] tabular-nums">
+            <span className="text-[11px] text-slate-400 tabular-nums">
               {summary?.approvedCount ?? 0}/{summary?.totalMilestones ?? 0} approved
             </span>
           </div>
-          <div className="mt-2 h-1.5 w-full rounded-full bg-[#181B2C] overflow-hidden">
+          <div className="mt-2 h-1.5 w-full rounded-full bg-[#0E1019] overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-[#7367F0] via-[#00CFE8] to-[#28C76F] transition-all duration-300"
               style={{ width: `${completionPct}%` }}
@@ -569,34 +569,34 @@ export function MilestonesWorkspace({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] px-4 py-3.5">
-          <div className="text-[11px] text-[#8E93B4]">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] px-4 py-3.5">
+          <div className="text-[11px] text-slate-400">
             {isClient ? 'Approved / Released' : 'Earned / Approved'}
           </div>
           <div className="text-xl font-bold text-[#55E392] mt-1 tabular-nums">
             ${(summary?.approvedValue ?? 0).toLocaleString('en-US')}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-0.5 tabular-nums">
+          <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
             of ${(summary?.totalValue ?? 0).toLocaleString('en-US')} total scoped
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] px-4 py-3.5">
-          <div className="text-[11px] text-[#8E93B4]">Awaiting Client Review</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] px-4 py-3.5">
+          <div className="text-[11px] text-slate-400">Awaiting Client Review</div>
           <div className="text-xl font-bold text-[#FFB976] mt-1 tabular-nums">
             {summary?.submittedCount ?? 0}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-0.5 tabular-nums">
+          <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
             ${(summary?.pendingReviewValue ?? 0).toLocaleString('en-US')} in review
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] px-4 py-3.5">
-          <div className="text-[11px] text-[#8E93B4]">Active In Progress</div>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] px-4 py-3.5">
+          <div className="text-[11px] text-slate-400">Active In Progress</div>
           <div className="text-xl font-bold text-[#4CE4F7] mt-1 tabular-nums">
             {summary?.inProgressCount ?? 0}
           </div>
-          <div className="text-[11px] text-[#9AA0C2] mt-0.5 tabular-nums">
+          <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
             {summary?.pendingCount ?? 0} pending start
           </div>
         </div>
@@ -617,15 +617,15 @@ export function MilestonesWorkspace({
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-12 text-center">
-          <Loader2 className="w-7 h-7 text-[#7367F0] animate-spin mx-auto mb-2" />
-          <p className="text-xs text-[#A2A6C3]">Loading milestones and verification logs...</p>
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-12 text-center">
+          <Loader2 className="w-7 h-7 text-indigo-400 animate-spin mx-auto mb-2" />
+          <p className="text-xs text-slate-400">Loading milestones and verification logs...</p>
         </div>
       ) : filteredMilestones.length === 0 ? (
-        <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-10 text-center space-y-3">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 text-center space-y-3">
           <Clock className="w-9 h-9 text-[#00CFE8] mx-auto" />
           <h3 className="text-sm font-bold text-white">No Milestones Match Your View</h3>
-          <p className="text-xs text-[#A2A6C3] max-w-md mx-auto">
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
             {milestones.length === 0
               ? 'Milestones appear here automatically once contracts are generated and dual-signed.'
               : 'Clear search or status filters to view your scoped contract milestones.'}
@@ -644,8 +644,8 @@ export function MilestonesWorkspace({
                   onClick={() => handleSelectMilestone(ms.id)}
                   className={`w-full text-left rounded-2xl border p-4 transition cursor-pointer ${
                     active
-                      ? 'border-[#7367F0] bg-[#2A2F4D] shadow-lg shadow-[#7367F0]/15'
-                      : 'border-[#353A5B] bg-[#24273E] hover:border-[#515987]'
+                      ? 'border-indigo-500 bg-[#2A2F4D] shadow-lg shadow-[#7367F0]/15'
+                      : 'border-white/[0.08] bg-[#131622] hover:border-[#515987]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -668,7 +668,7 @@ export function MilestonesWorkspace({
                         )}
                       </div>
                       <h4 className="text-xs font-bold text-white mt-1.5 truncate">{ms.title}</h4>
-                      <div className="text-[11px] text-[#9AA0C2] mt-0.5 truncate">
+                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                         {ms.contract.counterpartyName} · {ms.estimatedDuration}
                       </div>
                     </div>
@@ -677,7 +677,7 @@ export function MilestonesWorkspace({
                       <div className="text-xs font-bold text-[#55E392] tabular-nums">
                         {ms.contract.currency} {ms.amount.toLocaleString('en-US')}
                       </div>
-                      <div className="text-[10px] text-[#8E93B4] mt-0.5">
+                      <div className="text-[10px] text-slate-400 mt-0.5">
                         {ms.submissions.length} log{ms.submissions.length === 1 ? '' : 's'}
                       </div>
                     </div>
@@ -697,7 +697,7 @@ export function MilestonesWorkspace({
           {selectedMilestone && (
             <div className="lg:col-span-7 space-y-4">
               {/* Overview & Execution Stepper */}
-              <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-4">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -710,14 +710,14 @@ export function MilestonesWorkspace({
                       >
                         {selectedMilestone.status.replace(/_/g, ' ')}
                       </span>
-                      <span className="rounded-full border border-[#3B4063] bg-[#1A1D30] px-2.5 py-0.5 text-[10.5px] text-[#B6BBD6]">
+                      <span className="rounded-full border border-white/[0.08] bg-[#0E1019] px-2.5 py-0.5 text-[10.5px] text-slate-300">
                         Contract: {selectedMilestone.contract.status.replace(/_/g, ' ')}
                       </span>
                     </div>
                     <h3 className="text-base font-bold text-white mt-1.5">
                       {selectedMilestone.title}
                     </h3>
-                    <p className="text-xs text-[#CBD0EC] mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
                       {selectedMilestone.description}
                     </p>
                   </div>
@@ -727,7 +727,7 @@ export function MilestonesWorkspace({
                       {selectedMilestone.contract.currency}{' '}
                       {selectedMilestone.amount.toLocaleString('en-US')}
                     </div>
-                    <div className="text-[11px] text-[#9AA0C2]">
+                    <div className="text-[11px] text-slate-400">
                       Est. {selectedMilestone.estimatedDuration}
                     </div>
                   </div>
@@ -749,7 +749,7 @@ export function MilestonesWorkspace({
                 )}
 
                 {/* 4-Stage Execution Stepper */}
-                <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-3">
+                <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3">
                   <div className="grid grid-cols-4 gap-2">
                     {EXECUTION_STAGES.map((stage, idx) => {
                       const currentIdx = getStageIndex(selectedMilestone.status);
@@ -797,15 +797,15 @@ export function MilestonesWorkspace({
                 )}
 
                 {/* Quick Links */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#323652]">
-                  <div className="text-[11px] text-[#9AA0C2]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.08]">
+                  <div className="text-[11px] text-slate-400">
                     Counterparty: <span className="text-white font-medium">{selectedMilestone.contract.counterpartyName}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => onOpenContract(selectedMilestone.contractId)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B4063] bg-[#1A1D30] hover:border-[#7367F0] px-2.5 py-1.5 text-[11px] font-semibold text-[#D3CEFF] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-200 cursor-pointer"
                     >
                       <FileSignature className="w-3.5 h-3.5" />
                       View Contract
@@ -814,7 +814,7 @@ export function MilestonesWorkspace({
                       <button
                         type="button"
                         onClick={() => onOpenChat(selectedMilestone.contract.conversationId)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B4063] bg-[#1A1D30] hover:border-[#00CFE8] px-2.5 py-1.5 text-[11px] font-semibold text-[#4CE4F7] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0E1019] hover:border-[#00CFE8] px-2.5 py-1.5 text-[11px] font-semibold text-[#4CE4F7] cursor-pointer"
                       >
                         <MessageSquare className="w-3.5 h-3.5" />
                         Project Chat
@@ -825,19 +825,19 @@ export function MilestonesWorkspace({
               </div>
 
               {/* Deliverables & Acceptance Criteria */}
-              <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 grid sm:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 grid sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Scoped Deliverables
                   </div>
                   {selectedMilestone.deliverables.length === 0 ? (
-                    <p className="text-xs text-[#9AA0C2]">Standard milestone deliverables apply.</p>
+                    <p className="text-xs text-slate-400">Standard milestone deliverables apply.</p>
                   ) : (
                     <ul className="space-y-1.5">
                       {selectedMilestone.deliverables.map((d, idx) => (
                         <li
                           key={`${d}-${idx}`}
-                          className="rounded-lg bg-[#1A1D30] border border-[#323652] px-3 py-2 text-xs text-[#E6E8F6]"
+                          className="rounded-lg bg-[#0E1019] border border-white/[0.08] px-3 py-2 text-xs text-slate-300"
                         >
                           {d}
                         </li>
@@ -847,17 +847,17 @@ export function MilestonesWorkspace({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Acceptance Criteria
                   </div>
                   {selectedMilestone.acceptanceCriteria.length === 0 ? (
-                    <p className="text-xs text-[#9AA0C2]">No separate criteria listed.</p>
+                    <p className="text-xs text-slate-400">No separate criteria listed.</p>
                   ) : (
                     <ul className="space-y-1.5">
                       {selectedMilestone.acceptanceCriteria.map((criterion, idx) => (
                         <li
                           key={`${criterion}-${idx}`}
-                          className="rounded-lg bg-[#1A1D30] border border-[#323652] px-3 py-2 text-xs text-[#E6E8F6]"
+                          className="rounded-lg bg-[#0E1019] border border-white/[0.08] px-3 py-2 text-xs text-slate-300"
                         >
                           {criterion}
                         </li>
@@ -870,8 +870,8 @@ export function MilestonesWorkspace({
               {/* Contract Not Active Notice */}
               {selectedMilestone.contract.status !== 'SIGNED_ACTIVE' &&
                 selectedMilestone.status !== 'APPROVED' && (
-                  <div className="rounded-2xl border border-[#3B4063] bg-[#1F233A] p-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-xs text-[#CBD0EC]">
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#1F233A] p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-slate-300">
                       {selectedMilestone.contract.status === 'COMPLETED'
                         ? 'This contract is complete and all milestones have been approved.'
                         : selectedMilestone.contract.status === 'CANCELLED'
@@ -881,7 +881,7 @@ export function MilestonesWorkspace({
                     <button
                       type="button"
                       onClick={() => onOpenContract(selectedMilestone.contractId)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                     >
                       Open Contract
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -891,14 +891,14 @@ export function MilestonesWorkspace({
 
               {/* Freelancer Action Composer */}
               {canFreelancerWork && (
-                <div className="rounded-2xl border border-[#3B4063] bg-[#24273E] p-5 space-y-4">
+                <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h4 className="text-sm font-bold text-white flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-[#00CFE8]" />
                         Work Log & Proof-of-Work Submission
                       </h4>
-                      <p className="text-[11px] text-[#9AA0C2] mt-0.5">
+                      <p className="text-[11px] text-slate-400 mt-0.5">
                         Log incremental milestones or run VerifyLog AI Pre-Check before submitting to the client.
                       </p>
                     </div>
@@ -921,7 +921,7 @@ export function MilestonesWorkspace({
 
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-[#CBD0EC] mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                         Work Completed Summary *
                       </label>
                       <textarea
@@ -929,17 +929,17 @@ export function MilestonesWorkspace({
                         value={workSummary}
                         onChange={(e) => setWorkSummary(e.target.value)}
                         placeholder="Describe implemented modules, features completed, endpoints wired, and verification steps..."
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#181B2C] px-3.5 py-2.5 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#7367F0]"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-indigo-500"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-[#CBD0EC] mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                         Deliverable Links (PRs, Staging URL, Figma, Loom, Docs)
                       </label>
                       <div className="flex gap-2">
                         <div className="relative flex-1">
-                          <Link2 className="w-3.5 h-3.5 text-[#8E93B4] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             type="url"
                             value={deliverableLinkInput}
@@ -951,13 +951,13 @@ export function MilestonesWorkspace({
                               }
                             }}
                             placeholder="https://github.com/org/repo/pull/12"
-                            className="w-full rounded-xl border border-[#3B4063] bg-[#181B2C] pl-8 pr-3 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#7367F0]"
+                            className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] pl-8 pr-3 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-indigo-500"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={handleAddLink}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#454B73] bg-[#1F233A] hover:border-[#7367F0] px-3 py-2 text-xs font-semibold text-[#D3CEFF] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#1F233A] hover:border-indigo-500 px-3 py-2 text-xs font-semibold text-indigo-200 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Add Link
@@ -969,7 +969,7 @@ export function MilestonesWorkspace({
                           {deliverableLinks.map((link) => (
                             <span
                               key={link}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B4063] bg-[#181B2C] px-2.5 py-1 text-[11px] text-[#4CE4F7]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1 text-[11px] text-[#4CE4F7]"
                             >
                               <span className="max-w-[240px] truncate">{link}</span>
                               <button
@@ -977,7 +977,7 @@ export function MilestonesWorkspace({
                                 onClick={() =>
                                   setDeliverableLinks((prev) => prev.filter((l) => l !== link))
                                 }
-                                className="text-[#8E93B4] hover:text-[#FF9B9C] cursor-pointer"
+                                className="text-slate-400 hover:text-[#FF9B9C] cursor-pointer"
                                 aria-label="Remove deliverable link"
                               >
                                 <Trash2 className="w-3 h-3" />
@@ -989,7 +989,7 @@ export function MilestonesWorkspace({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-[#CBD0EC] mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                         Test Results & Technical Evidence (Optional)
                       </label>
                       <textarea
@@ -997,7 +997,7 @@ export function MilestonesWorkspace({
                         value={evidenceNotes}
                         onChange={(e) => setEvidenceNotes(e.target.value)}
                         placeholder="Unit/E2E test results, API verification output, deployment notes, or acceptance checklist confirmation..."
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#181B2C] px-3.5 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#7367F0]"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-indigo-500"
                       />
                     </div>
                   </div>
@@ -1007,7 +1007,7 @@ export function MilestonesWorkspace({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => handleLogProgress(selectedMilestone)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#454B73] bg-[#1A1D30] hover:border-[#00CFE8] px-3.5 py-2 text-xs font-semibold text-[#E6E8F6] cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-[#00CFE8] px-3.5 py-2 text-xs font-semibold text-slate-300 cursor-pointer disabled:opacity-50"
                     >
                       {busyAction === 'log' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       Log Progress
@@ -1017,7 +1017,7 @@ export function MilestonesWorkspace({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => handleVerifyPreview(selectedMilestone, false)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#7367F0]/55 bg-[#7367F0]/15 hover:bg-[#7367F0]/25 px-3.5 py-2 text-xs font-semibold text-[#D3CEFF] cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/55 bg-indigo-600/15 hover:bg-indigo-600/25 px-3.5 py-2 text-xs font-semibold text-indigo-200 cursor-pointer disabled:opacity-50"
                     >
                       {busyAction === 'verify' ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1046,14 +1046,14 @@ export function MilestonesWorkspace({
 
               {/* Client Review Panel */}
               {canClientReview && latestSubmission && (
-                <div className="rounded-2xl border border-[#FF9F43]/45 bg-[#24273E] p-5 space-y-4">
+                <div className="rounded-2xl border border-[#FF9F43]/45 bg-[#131622] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h4 className="text-sm font-bold text-white flex items-center gap-2">
                         <ShieldCheck className="w-4 h-4 text-[#FFB976]" />
                         Client Deliverable Review
                       </h4>
-                      <p className="text-[11px] text-[#9AA0C2] mt-0.5">
+                      <p className="text-[11px] text-slate-400 mt-0.5">
                         Submitted {formatDateTime(selectedMilestone.submittedAt)} · Verify proof against criteria before releasing payout.
                       </p>
                     </div>
@@ -1061,7 +1061,7 @@ export function MilestonesWorkspace({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => handleVerifyPreview(selectedMilestone, true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#7367F0]/50 bg-[#7367F0]/15 hover:bg-[#7367F0]/25 px-3 py-1.5 text-[11px] font-semibold text-[#D3CEFF] cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/50 bg-indigo-600/15 hover:bg-indigo-600/25 px-3 py-1.5 text-[11px] font-semibold text-indigo-200 cursor-pointer disabled:opacity-50"
                     >
                       {busyAction === 'verify' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -1072,13 +1072,13 @@ export function MilestonesWorkspace({
                     </button>
                   </div>
 
-                  <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-3.5 space-y-2.5">
-                    <div className="text-xs text-[#E6E8F6] leading-relaxed">
+                  <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3.5 space-y-2.5">
+                    <div className="text-xs text-slate-300 leading-relaxed">
                       {latestSubmission.summary}
                     </div>
                     {latestSubmission.evidenceNotes && (
-                      <div className="text-[11px] text-[#B6BBD6] border-t border-[#2A2F49] pt-2">
-                        <span className="font-semibold text-[#8E93B4]">Evidence Notes: </span>
+                      <div className="text-[11px] text-slate-300 border-t border-[#2A2F49] pt-2">
+                        <span className="font-semibold text-slate-400">Evidence Notes: </span>
                         {latestSubmission.evidenceNotes}
                       </div>
                     )}
@@ -1106,11 +1106,11 @@ export function MilestonesWorkspace({
                       value={approvalNoteInput}
                       onChange={(e) => setApprovalNoteInput(e.target.value)}
                       placeholder="Optional approval note for the audit record..."
-                      className="w-full rounded-xl border border-[#3B4063] bg-[#181B2C] px-3.5 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#28C76F]"
+                      className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#28C76F]"
                     />
 
                     {showRevisionForm && (
-                      <div className="space-y-2 rounded-xl border border-[#FF9F43]/40 bg-[#1B1E32] p-3">
+                      <div className="space-y-2 rounded-xl border border-[#FF9F43]/40 bg-[#0E1019] p-3">
                         <label className="block text-[11px] font-semibold text-[#FFB976]">
                           Revision Instructions *
                         </label>
@@ -1119,7 +1119,7 @@ export function MilestonesWorkspace({
                           value={revisionNoteInput}
                           onChange={(e) => setRevisionNoteInput(e.target.value)}
                           placeholder="Specify which acceptance criterion needs fixes or additional proof..."
-                          className="w-full rounded-xl border border-[#3B4063] bg-[#181B2C] px-3 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#FF9F43]"
+                          className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white placeholder-[#6D7394] focus:outline-none focus:border-[#FF9F43]"
                         />
                       </div>
                     )}
@@ -1139,7 +1139,7 @@ export function MilestonesWorkspace({
                           <button
                             type="button"
                             onClick={() => setShowRevisionForm(false)}
-                            className="rounded-xl border border-[#3B4063] px-3 py-2 text-xs font-semibold text-[#B6BBD6] cursor-pointer"
+                            className="rounded-xl border border-white/[0.08] px-3 py-2 text-xs font-semibold text-slate-300 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -1179,19 +1179,19 @@ export function MilestonesWorkspace({
 
               {/* VerifyLog AI Verification Report Card */}
               {activeVerificationReport && (
-                <div className="rounded-2xl border border-[#3B4063] bg-[#24273E] p-5 space-y-4">
+                <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="h-8 w-8 rounded-lg bg-[#7367F0]/20 border border-[#7367F0]/40 flex items-center justify-center">
+                      <div className="h-8 w-8 rounded-lg bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center">
                         <Bot className="w-4 h-4 text-[#B8B2FF]" />
                       </div>
                       <div>
                         <h4 className="text-sm font-bold text-white">
                           VerifyLog AI Verification Report
                         </h4>
-                        <div className="text-[10.5px] text-[#8E93B4]">
+                        <div className="text-[10.5px] text-slate-400">
                           {previewVerification ? 'Live Check Preview' : 'Latest Submission Audit'} · Engine:{' '}
-                          <span className="font-mono text-[#CBD0EC]">
+                          <span className="font-mono text-slate-300">
                             {activeVerificationReport.aiProvider}
                           </span>
                         </div>
@@ -1210,20 +1210,20 @@ export function MilestonesWorkspace({
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#E6E8F6] leading-relaxed">
+                  <p className="text-xs text-slate-300 leading-relaxed">
                     {activeVerificationReport.summary}
                   </p>
 
                   {activeVerificationReport.checklist.length > 0 && (
                     <div className="space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                         Criteria Verification Checklist
                       </div>
                       <div className="space-y-1.5">
                         {activeVerificationReport.checklist.map((item, idx) => (
                           <div
                             key={`${item.criterion}-${idx}`}
-                            className="rounded-xl border border-[#323652] bg-[#181B2C] p-3 flex items-start gap-2.5"
+                            className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3 flex items-start gap-2.5"
                           >
                             {item.met ? (
                               <CheckCircle2 className="w-4 h-4 text-[#55E392] shrink-0 mt-0.5" />
@@ -1234,7 +1234,7 @@ export function MilestonesWorkspace({
                               <div className="text-xs font-semibold text-white">
                                 {item.criterion}
                               </div>
-                              <div className="text-[11px] text-[#9AA0C2] mt-0.5">
+                              <div className="text-[11px] text-slate-400 mt-0.5">
                                 {item.evidence}
                               </div>
                             </div>
@@ -1277,12 +1277,12 @@ export function MilestonesWorkspace({
               )}
 
               {/* Audit & Submission History */}
-              <div className="rounded-2xl border border-[#353A5B] bg-[#24273E] p-5 space-y-3">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-3">
                 <h4 className="text-sm font-bold text-white">
                   Work Log & Verification Audit Trail ({selectedMilestone.submissions.length})
                 </h4>
                 {selectedMilestone.submissions.length === 0 ? (
-                  <p className="text-xs text-[#9AA0C2]">
+                  <p className="text-xs text-slate-400">
                     No work logs or submissions recorded yet for this milestone.
                   </p>
                 ) : (
@@ -1290,14 +1290,14 @@ export function MilestonesWorkspace({
                     {selectedMilestone.submissions.map((sub) => (
                       <div
                         key={sub.id}
-                        className="rounded-xl border border-[#323652] bg-[#181B2C] p-3.5 space-y-2"
+                        className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3.5 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[11px] font-semibold text-[#D3CEFF]">
+                            <span className="text-[11px] font-semibold text-indigo-200">
                               {ACTION_LABEL[sub.action]}
                             </span>
-                            <span className="text-[10.5px] text-[#8E93B4]">
+                            <span className="text-[10.5px] text-slate-400">
                               by {sub.authorName}
                             </span>
                             {sub.aiVerificationScore !== null && sub.aiVerdict && (
@@ -1308,15 +1308,15 @@ export function MilestonesWorkspace({
                               </span>
                             )}
                           </div>
-                          <span className="text-[10.5px] text-[#8E93B4]">
+                          <span className="text-[10.5px] text-slate-400">
                             {formatDateTime(sub.createdAt)}
                           </span>
                         </div>
 
-                        <p className="text-xs text-[#E6E8F6] leading-relaxed">{sub.summary}</p>
+                        <p className="text-xs text-slate-300 leading-relaxed">{sub.summary}</p>
 
                         {sub.evidenceNotes && (
-                          <p className="text-[11px] text-[#A2A6C3]">{sub.evidenceNotes}</p>
+                          <p className="text-[11px] text-slate-400">{sub.evidenceNotes}</p>
                         )}
 
                         {sub.deliverableLinks.length > 0 && (

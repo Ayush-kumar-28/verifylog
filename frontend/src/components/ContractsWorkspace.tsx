@@ -47,7 +47,7 @@ const CONTRACT_STATUS_BADGE: Record<
 > = {
   DRAFT: {
     label: 'AI Draft',
-    className: 'bg-[#7367F0]/20 text-[#D3CEFF] border-[#7367F0]/45',
+    className: 'bg-indigo-600/20 text-indigo-200 border-indigo-500/45',
   },
   SENT_FOR_REVIEW: {
     label: 'Sent for Review',
@@ -497,8 +497,8 @@ export function ContractsWorkspace({
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-12 flex items-center justify-center gap-3 text-xs text-[#A2A6C3]">
-        <Loader2 className="w-4 h-4 animate-spin text-[#7367F0]" />
+      <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-12 flex items-center justify-center gap-3 text-xs text-slate-400">
+        <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
         Loading AI Contracts workspace...
       </div>
     );
@@ -507,22 +507,17 @@ export function ContractsWorkspace({
   return (
     <div className="space-y-4">
       {/* Header Banner */}
-      <div className="rounded-2xl border border-[#3B4063] bg-gradient-to-r from-[#23263D] via-[#272B47] to-[#1D243C] px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-[0_10px_28px_rgba(12,14,28,0.26)]">
+      <div className="rounded-xl border border-white/[0.08] bg-[#131622] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center shadow-[0_4px_14px_rgba(115,103,240,0.4)]">
-            <FileSignature className="w-5 h-5 text-white" />
+          <div className="h-9 w-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-indigo-400">
+            <FileSignature className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-bold text-white">AI Contracts Studio</h2>
-              <span className="rounded-full bg-[#7367F0]/20 border border-[#7367F0]/45 px-2.5 py-0.5 text-[10px] font-semibold text-[#D3CEFF]">
-                AI Contract Agent
-              </span>
-            </div>
-            <p className="text-xs text-[#B6BBD6] mt-0.5">
+            <h2 className="text-base font-semibold text-white">Contracts</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
               {isClient
-                ? 'Generate milestone-backed contracts from accepted matches, refine clauses with AI, and execute dual-party signing.'
-                : 'Review AI-drafted terms with the Contract Advisor, request revisions, or approve and sign active contracts.'}
+                ? 'Draft milestone-backed agreements from accepted matches, refine clauses, and complete dual signing.'
+                : 'Review contract terms, request revisions, or approve and sign active agreements.'}
             </p>
           </div>
         </div>
@@ -531,7 +526,7 @@ export function ContractsWorkspace({
           <button
             type="button"
             onClick={() => void loadWorkspaceData()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#454B73] bg-[#1C1F33] hover:border-[#7367F0] px-3 py-2 text-xs font-semibold text-[#E6E8F6] transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3 py-2 text-xs font-semibold text-slate-300 transition cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[#00CFE8]" />
             Refresh
@@ -540,9 +535,9 @@ export function ContractsWorkspace({
             <button
               type="button"
               onClick={onOpenRelatedWorkspace}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#454B73] bg-[#1C1F33] hover:border-[#7367F0] px-3 py-2 text-xs font-semibold text-[#E6E8F6] transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3 py-2 text-xs font-semibold text-slate-300 transition cursor-pointer"
             >
-              <FolderKanban className="w-3.5 h-3.5 text-[#7367F0]" />
+              <FolderKanban className="w-3.5 h-3.5 text-indigo-400" />
               {isClient ? 'Projects & Matches' : 'Matched Jobs'}
             </button>
           )}
@@ -557,7 +552,7 @@ export function ContractsWorkspace({
 
       {/* Client: Accepted Matches Ready for AI Contract Drafting */}
       {isClient && pendingMatchesWithoutContract.length > 0 && (
-        <div className="rounded-2xl border border-[#7367F0]/40 bg-[#23263E] p-4 space-y-3 shadow-[0_10px_28px_rgba(12,14,28,0.22)]">
+        <div className="rounded-2xl border border-indigo-500/40 bg-[#131622] p-4 space-y-3 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#00CFE8]" />
@@ -570,7 +565,7 @@ export function ContractsWorkspace({
               value={customInstructions}
               onChange={(e) => setCustomInstructions(e.target.value)}
               placeholder="Optional AI note (e.g. 3 milestones, $4,500 budget, 2 revisions)"
-              className="w-full sm:w-80 rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-1.5 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+              className="w-full sm:w-80 rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
@@ -578,7 +573,7 @@ export function ContractsWorkspace({
             {pendingMatchesWithoutContract.map((match) => (
               <div
                 key={match.matchId}
-                className="rounded-xl border border-[#343958] bg-[#1A1D31] p-3.5 flex items-center justify-between gap-3"
+                className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3.5 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <FreelancerAvatar
@@ -591,7 +586,7 @@ export function ContractsWorkspace({
                     <div className="text-xs font-bold text-white truncate">
                       {match.projectTitle}
                     </div>
-                    <div className="text-[11px] text-[#A2A6C3] truncate">
+                    <div className="text-[11px] text-slate-400 truncate">
                       {match.freelancer.fullName} · {match.freelancer.headline}
                     </div>
                     <div className="text-[10px] text-[#55E392] mt-0.5">
@@ -627,10 +622,10 @@ export function ContractsWorkspace({
 
       {/* Main Workspace */}
       {contracts.length === 0 ? (
-        <div className="rounded-2xl border border-[#3B4063] bg-[#25283E] p-10 text-center space-y-3 shadow-[0_12px_32px_rgba(12,14,28,0.28)]">
-          <FileText className="w-10 h-10 text-[#7367F0] mx-auto" />
+        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 text-center space-y-3 shadow-[0_12px_32px_rgba(12,14,28,0.28)]">
+          <FileText className="w-10 h-10 text-indigo-400 mx-auto" />
           <h3 className="text-base font-bold text-white">No Contracts Created Yet</h3>
-          <p className="text-xs text-[#A2A6C3] max-w-lg mx-auto leading-relaxed">
+          <p className="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
             {isClient
               ? pendingMatchesWithoutContract.length > 0
                 ? 'Click "Draft with AI" on any accepted match above to generate a complete milestone contract.'
@@ -642,7 +637,7 @@ export function ContractsWorkspace({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
           {/* Left Column: Contract Selector List */}
           <div className="xl:col-span-3 space-y-2.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4] px-1">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">
               Contracts ({filteredContracts.length})
             </div>
             <div className="space-y-2 max-h-[720px] overflow-y-auto pr-1">
@@ -659,8 +654,8 @@ export function ContractsWorkspace({
                     onClick={() => setSelectedContractId(contract.id)}
                     className={`w-full text-left rounded-xl border p-3.5 transition space-y-2 cursor-pointer ${
                       isSelected
-                        ? 'border-[#7367F0] bg-[#2B2F4E] shadow-[0_6px_18px_rgba(115,103,240,0.22)]'
-                        : 'border-[#323652] bg-[#21243A] hover:border-[#494F7C]'
+                        ? 'border-indigo-500 bg-[#2B2F4E] shadow-[0_6px_18px_rgba(115,103,240,0.22)]'
+                        : 'border-white/[0.08] bg-[#131622] hover:border-[#494F7C]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -676,7 +671,7 @@ export function ContractsWorkspace({
                     <div className="text-xs font-bold text-white line-clamp-2">
                       {contract.project.title}
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-[#A2A6C3]">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
                       <span className="truncate">{counterpartyName}</span>
                       <span className="font-semibold text-[#55E392] shrink-0">
                         {formatCurrency(contract.totalAmount, contract.currency)}
@@ -690,9 +685,9 @@ export function ContractsWorkspace({
 
           {/* Center Column: Contract Document & Milestones */}
           {activeContract && (
-            <div className="xl:col-span-5 rounded-2xl border border-[#3B4063] bg-[#23263D] flex flex-col max-h-[760px] shadow-[0_12px_30px_rgba(12,14,28,0.28)]">
+            <div className="xl:col-span-5 rounded-2xl border border-white/[0.08] bg-[#23263D] flex flex-col max-h-[760px] shadow-sm">
               {/* Contract Header */}
-              <div className="p-4 border-b border-[#323652] space-y-3 shrink-0">
+              <div className="p-4 border-b border-white/[0.08] space-y-3 shrink-0">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -706,7 +701,7 @@ export function ContractsWorkspace({
                       >
                         {CONTRACT_STATUS_BADGE[activeContract.status].label}
                       </span>
-                      <span className="rounded-md bg-[#181B2C] border border-[#323652] px-2 py-0.5 text-[10px] text-[#A9AEE0]">
+                      <span className="rounded-md bg-[#0E1019] border border-white/[0.08] px-2 py-0.5 text-[10px] text-[#A9AEE0]">
                         {activeContract.aiProvider}
                       </span>
                       {activeContract.roleTitle && (
@@ -722,7 +717,7 @@ export function ContractsWorkspace({
                     <button
                       type="button"
                       onClick={() => void handleCopyContractSummary()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#40466D] bg-[#181B2C] hover:border-[#7367F0] px-2.5 py-1.5 text-[11px] font-medium text-[#E6E8F6] transition cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#40466D] bg-[#0E1019] hover:border-indigo-500 px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition cursor-pointer"
                     >
                       <Copy className="w-3 h-3" />
                       {copiedSummary ? 'Copied' : 'Copy'}
@@ -731,7 +726,7 @@ export function ContractsWorkspace({
                       <button
                         type="button"
                         onClick={() => onOpenChat(activeContract.conversationId)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#40466D] bg-[#181B2C] hover:border-[#00CFE8] px-2.5 py-1.5 text-[11px] font-medium text-[#E6E8F6] transition cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#40466D] bg-[#0E1019] hover:border-[#00CFE8] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition cursor-pointer"
                       >
                         <MessageSquare className="w-3 h-3 text-[#00CFE8]" />
                         Chat
@@ -753,7 +748,7 @@ export function ContractsWorkspace({
                       <button
                         type="button"
                         onClick={() => setIsEditingManual((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#7367F0]/50 bg-[#7367F0]/15 hover:bg-[#7367F0]/25 px-2.5 py-1.5 text-[11px] font-semibold text-[#D3CEFF] transition cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/50 bg-indigo-600/15 hover:bg-indigo-600/25 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-200 transition cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         {isEditingManual ? 'Cancel Edit' : 'Edit'}
@@ -798,7 +793,7 @@ export function ContractsWorkspace({
                           ? 'border-[#28C76F]/45 bg-[#28C76F]/15 text-[#55E392]'
                           : step.partial
                             ? 'border-[#00CFE8]/45 bg-[#00CFE8]/15 text-[#4CE4F7]'
-                            : 'border-[#323652] bg-[#181B2C] text-[#8E93B4]'
+                            : 'border-white/[0.08] bg-[#0E1019] text-slate-400'
                       }`}
                     >
                       {step.label}
@@ -808,8 +803,8 @@ export function ContractsWorkspace({
 
                 {/* Parties & Signatures */}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-2.5">
-                    <div className="text-[10px] text-[#8E93B4]">Client</div>
+                  <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-2.5">
+                    <div className="text-[10px] text-slate-400">Client</div>
                     <div className="font-semibold text-white truncate">
                       {activeContract.client.fullName}
                     </div>
@@ -824,8 +819,8 @@ export function ContractsWorkspace({
                       )}
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[#323652] bg-[#1A1D30] p-2.5">
-                    <div className="text-[10px] text-[#8E93B4]">Freelancer</div>
+                  <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-2.5">
+                    <div className="text-[10px] text-slate-400">Freelancer</div>
                     <div className="font-semibold text-white truncate">
                       {activeContract.freelancer.fullName}
                     </div>
@@ -859,17 +854,17 @@ export function ContractsWorkspace({
                 {isEditingManual ? (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-[11px] text-[#A2A6C3] mb-1">Contract Title</label>
+                      <label className="block text-[11px] text-slate-400 mb-1">Contract Title</label>
                       <input
                         type="text"
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[11px] text-[#A2A6C3] mb-1">
+                        <label className="block text-[11px] text-slate-400 mb-1">
                           Total Budget ({activeContract.currency})
                         </label>
                         <input
@@ -878,53 +873,53 @@ export function ContractsWorkspace({
                           max={5000000}
                           value={editTotalAmount}
                           onChange={(e) => setEditTotalAmount(e.target.value)}
-                          className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                          className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#A2A6C3] mb-1">Timeline</label>
+                        <label className="block text-[11px] text-slate-400 mb-1">Timeline</label>
                         <input
                           type="text"
                           value={editTimeline}
                           onChange={(e) => setEditTimeline(e.target.value)}
-                          className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                          className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#A2A6C3] mb-1">Scope of Work</label>
+                      <label className="block text-[11px] text-slate-400 mb-1">Scope of Work</label>
                       <textarea
                         rows={4}
                         value={editScope}
                         onChange={(e) => setEditScope(e.target.value)}
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#A2A6C3] mb-1">Revision Policy</label>
+                      <label className="block text-[11px] text-slate-400 mb-1">Revision Policy</label>
                       <textarea
                         rows={2}
                         value={editRevisionPolicy}
                         onChange={(e) => setEditRevisionPolicy(e.target.value)}
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#A2A6C3] mb-1">IP Ownership</label>
+                      <label className="block text-[11px] text-slate-400 mb-1">IP Ownership</label>
                       <textarea
                         rows={3}
                         value={editIpClause}
                         onChange={(e) => setEditIpClause(e.target.value)}
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#A2A6C3] mb-1">Termination Clause</label>
+                      <label className="block text-[11px] text-slate-400 mb-1">Termination Clause</label>
                       <textarea
                         rows={2}
                         value={editTerminationClause}
                         onChange={(e) => setEditTerminationClause(e.target.value)}
-                        className="w-full rounded-xl border border-[#3B4063] bg-[#16192B] px-3 py-2 text-xs text-white"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="flex justify-end gap-2">
@@ -942,21 +937,21 @@ export function ContractsWorkspace({
                   <>
                     {/* Summary KPIs */}
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-2.5">
-                        <div className="text-[10px] text-[#8E93B4]">Total Contract</div>
+                      <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-2.5">
+                        <div className="text-[10px] text-slate-400">Total Contract</div>
                         <div className="text-sm font-bold tabular-nums text-[#55E392] mt-0.5">
                           {formatCurrency(activeContract.totalAmount, activeContract.currency)}
                         </div>
                       </div>
-                      <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-2.5">
-                        <div className="text-[10px] text-[#8E93B4]">Timeline</div>
+                      <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-2.5">
+                        <div className="text-[10px] text-slate-400">Timeline</div>
                         <div className="text-xs font-semibold text-white mt-1 flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-[#00CFE8]" />
                           {activeContract.estimatedTimeline}
                         </div>
                       </div>
-                      <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-2.5">
-                        <div className="text-[10px] text-[#8E93B4]">Milestones</div>
+                      <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-2.5">
+                        <div className="text-[10px] text-slate-400">Milestones</div>
                         <div className="text-xs font-semibold text-white mt-1">
                           {activeContract.milestones.length} phases
                         </div>
@@ -968,7 +963,7 @@ export function ContractsWorkspace({
                         Summary & Scope of Work
                       </h4>
                       <p className="text-[#D4D8F0] leading-relaxed">{activeContract.summary}</p>
-                      <p className="text-[#B6BBD6] leading-relaxed whitespace-pre-line">
+                      <p className="text-slate-300 leading-relaxed whitespace-pre-line">
                         {activeContract.scopeOfWork}
                       </p>
                     </div>
@@ -981,7 +976,7 @@ export function ContractsWorkspace({
                       {activeContract.milestones.map((m, idx) => (
                         <div
                           key={m.id || idx}
-                          className="rounded-xl border border-[#323652] bg-[#181B2C] p-3 space-y-1.5"
+                          className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3 space-y-1.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="font-bold text-white">{m.title}</div>
@@ -989,18 +984,18 @@ export function ContractsWorkspace({
                               {formatCurrency(m.amount, activeContract.currency)}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#9AA0C2]">
+                          <div className="text-[11px] text-slate-400">
                             {m.estimatedDuration} · {m.description}
                           </div>
                           {m.deliverables.length > 0 && (
                             <div className="text-[11px] text-[#D4D8F0]">
-                              <span className="text-[#8E93B4]">Deliverables: </span>
+                              <span className="text-slate-400">Deliverables: </span>
                               {m.deliverables.join(' · ')}
                             </div>
                           )}
                           {m.acceptanceCriteria.length > 0 && (
                             <div className="text-[11px] text-[#A9AEE0]">
-                              <span className="text-[#8E93B4]">Acceptance: </span>
+                              <span className="text-slate-400">Acceptance: </span>
                               {m.acceptanceCriteria.join(' · ')}
                             </div>
                           )}
@@ -1013,7 +1008,7 @@ export function ContractsWorkspace({
                       <h4 className="text-[11px] font-bold uppercase tracking-wide text-[#A9AEE0]">
                         Terms & Protections
                       </h4>
-                      <div className="rounded-xl border border-[#323652] bg-[#181B2C] p-3 space-y-2 text-[11px] text-[#C8CCE6] leading-relaxed">
+                      <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3 space-y-2 text-[11px] text-[#C8CCE6] leading-relaxed">
                         <div>
                           <span className="font-semibold text-white">Payment Structure: </span>
                           {activeContract.paymentStructure}
@@ -1047,7 +1042,7 @@ export function ContractsWorkspace({
               </div>
 
               {/* Action Footer */}
-              <div className="p-3.5 border-t border-[#323652] bg-[#1D2034] space-y-2.5 shrink-0">
+              <div className="p-3.5 border-t border-white/[0.08] bg-[#1D2034] space-y-2.5 shrink-0">
                 {activeContract.cancellationReason && activeContract.status === 'CANCELLED' && (
                   <div className="rounded-xl border border-[#EA5455]/45 bg-[#EA5455]/10 p-3 text-xs text-[#FCA5A5]">
                     <span className="font-bold">Contract Cancelled: </span>
@@ -1083,7 +1078,7 @@ export function ContractsWorkspace({
                 )}
 
                 {showCancelBox && activeContract.permissions.canCancel && (
-                  <div className="rounded-xl border border-[#EA5455]/45 bg-[#16192B] p-3 space-y-2">
+                  <div className="rounded-xl border border-[#EA5455]/45 bg-[#0E1019] p-3 space-y-2">
                     <div className="text-[11px] font-semibold text-[#FCA5A5]">
                       Cancel contract pre-payout (held escrow, if any, will be refunded to the client)
                     </div>
@@ -1092,13 +1087,13 @@ export function ContractsWorkspace({
                       value={cancelReason}
                       onChange={(e) => setCancelReason(e.target.value)}
                       placeholder="Explain why this contract is being cancelled..."
-                      className="w-full rounded-lg border border-[#3B4063] bg-[#1E2136] px-3 py-2 text-xs text-white focus:border-[#EA5455] focus:outline-none"
+                      className="w-full rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white focus:border-[#EA5455] focus:outline-none"
                     />
                     <div className="flex justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setShowCancelBox(false)}
-                        className="rounded-lg px-3 py-1.5 text-xs text-[#A2A6C3] hover:text-white cursor-pointer"
+                        className="rounded-lg px-3 py-1.5 text-xs text-slate-400 hover:text-white cursor-pointer"
                       >
                         Keep Contract
                       </button>
@@ -1115,19 +1110,19 @@ export function ContractsWorkspace({
                 )}
 
                 {showChangeRequestBox && activeContract.permissions.canRequestChanges && (
-                  <div className="rounded-xl border border-[#FF9F43]/45 bg-[#16192B] p-3 space-y-2">
+                  <div className="rounded-xl border border-[#FF9F43]/45 bg-[#0E1019] p-3 space-y-2">
                     <textarea
                       rows={2}
                       value={changeRequestNote}
                       onChange={(e) => setChangeRequestNote(e.target.value)}
                       placeholder="Describe the milestone, budget, or clause edits you need..."
-                      className="w-full rounded-lg border border-[#3B4063] bg-[#1E2136] px-3 py-2 text-xs text-white focus:border-[#FF9F43] focus:outline-none"
+                      className="w-full rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white focus:border-[#FF9F43] focus:outline-none"
                     />
                     <div className="flex justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setShowChangeRequestBox(false)}
-                        className="rounded-lg px-3 py-1.5 text-xs text-[#A2A6C3] hover:text-white cursor-pointer"
+                        className="rounded-lg px-3 py-1.5 text-xs text-slate-400 hover:text-white cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1144,7 +1139,7 @@ export function ContractsWorkspace({
                 )}
 
                 {showSignBox && activeContract.permissions.canSign && (
-                  <div className="rounded-xl border border-[#28C76F]/45 bg-[#16192B] p-3 space-y-2">
+                  <div className="rounded-xl border border-[#28C76F]/45 bg-[#0E1019] p-3 space-y-2">
                     <div className="text-[11px] font-semibold text-[#55E392] flex items-center gap-1.5">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       Type your legal name to e-sign {activeContract.contractCode} (v
@@ -1159,12 +1154,12 @@ export function ContractsWorkspace({
                           setSignatureName(e.target.value);
                         }}
                         placeholder="Full legal name"
-                        className="flex-1 min-w-[180px] rounded-lg border border-[#3B4063] bg-[#1E2136] px-3 py-1.5 text-xs text-white focus:border-[#28C76F] focus:outline-none"
+                        className="flex-1 min-w-[180px] rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-1.5 text-xs text-white focus:border-[#28C76F] focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowSignBox(false)}
-                        className="rounded-lg px-2.5 py-1.5 text-xs text-[#A2A6C3] hover:text-white cursor-pointer"
+                        className="rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:text-white cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1190,12 +1185,12 @@ export function ContractsWorkspace({
                         onClick={() =>
                           void handleGenerateContract(activeContract.freelancerMatchId, true)
                         }
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#454B73] bg-[#252942] hover:border-[#7367F0] px-3 py-2 text-xs font-semibold text-[#E6E8F6] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#252942] hover:border-indigo-500 px-3 py-2 text-xs font-semibold text-slate-300 transition cursor-pointer"
                       >
                         {generatingMatchId === activeContract.freelancerMatchId ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
-                          <Wand2 className="w-3.5 h-3.5 text-[#7367F0]" />
+                          <Wand2 className="w-3.5 h-3.5 text-indigo-400" />
                         )}
                         Regenerate AI Draft
                       </button>
@@ -1208,7 +1203,7 @@ export function ContractsWorkspace({
                         type="button"
                         disabled={acting}
                         onClick={() => void handleSendForReview()}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
                         Send to Freelancer
@@ -1283,15 +1278,15 @@ export function ContractsWorkspace({
 
           {/* Right Column: AI Contract Agent Assistant */}
           {activeContract && (
-            <div className="xl:col-span-4 rounded-2xl border border-[#3B4063] bg-[#1E2136] flex flex-col max-h-[760px] shadow-[0_12px_30px_rgba(12,14,28,0.28)]">
-              <div className="px-4 py-3.5 border-b border-[#323652] flex items-center justify-between gap-2 shrink-0">
+            <div className="xl:col-span-4 rounded-2xl border border-white/[0.08] bg-[#0E1019] flex flex-col max-h-[760px] shadow-sm">
+              <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2.5">
-                  <div className="h-8 w-8 rounded-lg bg-[#7367F0]/20 border border-[#7367F0]/45 flex items-center justify-center">
+                  <div className="h-8 w-8 rounded-lg bg-indigo-600/20 border border-indigo-500/45 flex items-center justify-center">
                     <Bot className="w-4 h-4 text-[#00CFE8]" />
                   </div>
                   <div>
                     <div className="text-xs font-bold text-white">AI Contract Agent</div>
-                    <div className="text-[10px] text-[#9AA0C2]">
+                    <div className="text-[10px] text-slate-400">
                       {activeContract.permissions.canEdit
                         ? 'Ask to revise budget, milestones, or legal clauses'
                         : 'Ask to review fairness, payouts, or clause risks'}
@@ -1308,7 +1303,7 @@ export function ContractsWorkspace({
                     return (
                       <div
                         key={msg.id}
-                        className="rounded-xl border border-[#323652] bg-[#16192B] px-3 py-2 text-[11px] text-[#A9AEE0] text-center"
+                        className="rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-[11px] text-[#A9AEE0] text-center"
                       >
                         {msg.content}
                       </div>
@@ -1322,8 +1317,8 @@ export function ContractsWorkspace({
                       <div
                         className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
                           isUserMsg
-                            ? 'bg-[#7367F0] text-white rounded-br-sm'
-                            : 'bg-[#282C47] border border-[#383E62] text-[#E6E8F6] rounded-bl-sm'
+                            ? 'bg-indigo-600 text-white rounded-br-sm'
+                            : 'bg-[#282C47] border border-[#383E62] text-slate-300 rounded-bl-sm'
                         }`}
                       >
                         {msg.content}
@@ -1340,7 +1335,7 @@ export function ContractsWorkspace({
               </div>
 
               {/* Quick Suggestions & Composer */}
-              <div className="p-3.5 border-t border-[#323652] bg-[#181B2C] space-y-2.5 shrink-0">
+              <div className="p-3.5 border-t border-white/[0.08] bg-[#0E1019] space-y-2.5 shrink-0">
                 {latestAssistantPrompts.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {latestAssistantPrompts.slice(0, 3).map((prompt) => (
@@ -1349,7 +1344,7 @@ export function ContractsWorkspace({
                         type="button"
                         disabled={sendingAi}
                         onClick={() => void handleSendAiMessage(prompt)}
-                        className="rounded-lg border border-[#3E446B] bg-[#22263F] hover:border-[#7367F0] px-2.5 py-1 text-[10px] font-medium text-[#D3CEFF] transition cursor-pointer"
+                        className="rounded-lg border border-[#3E446B] bg-[#22263F] hover:border-indigo-500 px-2.5 py-1 text-[10px] font-medium text-indigo-200 transition cursor-pointer"
                       >
                         {prompt}
                       </button>
@@ -1368,13 +1363,13 @@ export function ContractsWorkspace({
                         ? 'e.g. "Change total budget to $5,000" or "Split Milestone 2"...'
                         : 'Ask AI to summarize payouts, risks, or IP terms...'
                     }
-                    className="flex-1 resize-none rounded-xl border border-[#3B4063] bg-[#141727] px-3 py-2 text-xs text-white placeholder:text-[#787DA0] focus:border-[#7367F0] focus:outline-none"
+                    className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#141727] px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={sendingAi || !aiInput.trim()}
                     onClick={() => void handleSendAiMessage()}
-                    className="h-10 w-10 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] disabled:opacity-45 flex items-center justify-center text-white transition cursor-pointer shrink-0"
+                    className="h-10 w-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 flex items-center justify-center text-white transition cursor-pointer shrink-0"
                   >
                     {sendingAi ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
