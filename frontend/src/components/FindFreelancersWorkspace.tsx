@@ -22,7 +22,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, toSafeHttpUrl } from '../lib/api';
 import { FreelancerAvatar } from './FreelancerAvatar';
 import { FreelancerCover } from './FreelancerCover';
 import type { AvailabilityStatus } from '../types/auth';
@@ -170,12 +170,15 @@ export function FindFreelancersWorkspace({
   const [hiddenMatchIds, setHiddenMatchIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const matchRequestSeqRef = useRef(0);
+  const allowAllRolesRef = useRef(false);
+  const appliedInitialRoleKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (initialSessionId) {
       setSelectedSessionId(initialSessionId);
       setActiveTab(initialMode);
     } else {
+      setSelectedSessionId(null);
       setActiveTab(initialMode);
     }
   }, [initialSessionId, initialMode]);
@@ -233,6 +236,7 @@ export function FindFreelancersWorkspace({
         setSelectedSession(res.session);
         setMatches(res.matches);
         if (teamRoleIdOverride || res.activeRoleId) {
+          allowAllRolesRef.current = false;
           setSelectedRoleId(teamRoleIdOverride ?? res.activeRoleId ?? null);
         }
         setHiddenMatchIds([]);
@@ -295,6 +299,8 @@ export function FindFreelancersWorkspace({
 
   useEffect(() => {
     setHiddenMatchIds([]);
+    allowAllRolesRef.current = false;
+    appliedInitialRoleKeyRef.current = null;
     setSelectedRoleId(initialRoleId ?? null);
     setTeamPlanRationale(null);
     setShowRoleEditor(false);
@@ -313,11 +319,24 @@ export function FindFreelancersWorkspace({
       })),
     );
     if (roles.length > 0) {
+      const initialKey =
+        selectedSession && initialRoleId ? `${selectedSession.id}:${initialRoleId}` : null;
+      const shouldApplyInitialRole =
+        Boolean(initialKey) &&
+        appliedInitialRoleKeyRef.current !== initialKey &&
+        roles.some((r) => r.id === initialRoleId);
+
+      if (shouldApplyInitialRole && initialRoleId && initialKey) {
+        appliedInitialRoleKeyRef.current = initialKey;
+        allowAllRolesRef.current = false;
+        setSelectedRoleId(initialRoleId);
+        return;
+      }
+
       setSelectedRoleId((curr) => {
-        if (initialRoleId && roles.some((r) => r.id === initialRoleId)) {
-          return initialRoleId;
-        }
-        return curr && roles.some((r) => r.id === curr) ? curr : roles[0].id;
+        if (curr && roles.some((r) => r.id === curr)) return curr;
+        if (allowAllRolesRef.current) return null;
+        return roles[0].id;
       });
     } else {
       setSelectedRoleId(null);
@@ -348,6 +367,7 @@ export function FindFreelancersWorkspace({
         prev.map((s) => (s.id === res.session.id ? { ...s, ...res.session } : s)),
       );
       const firstRoleId = res.session.teamRoles?.[0]?.id ?? null;
+      allowAllRolesRef.current = false;
       setSelectedRoleId(firstRoleId);
       setShowRoleEditor(res.hiringMode === 'TEAM' && (res.session.teamRoles?.length ?? 0) > 0);
     } catch (err) {
@@ -363,7 +383,7 @@ export function FindFreelancersWorkspace({
     setError(null);
     try {
       const hiringMode: HiringMode =
-        selectedSession.hiringMode === 'TEAM' || draftRoles.length > 1 ? 'TEAM' : 'SINGLE';
+        draftRoles.length > 1 || (draftRoles[0]?.headcount ?? 1) > 1 ? 'TEAM' : 'SINGLE';
       const res = await apiRequest<{
         session: ApprovedBriefSummary;
         matches?: FreelancerMatchRecord[];
@@ -422,9 +442,15 @@ export function FindFreelancersWorkspace({
       );
       setMatches((prev) => {
         const exists = prev.some((m) => m.id === res.match.id);
-        return exists
+        const nextMatches = exists
           ? prev.map((m) => (m.id === res.match.id ? res.match : m))
           : [res.match, ...prev];
+        setSessions((sessPrev) =>
+          sessPrev.map((s) =>
+            s.id === selectedSession.id ? { ...s, matchCount: nextMatches.length } : s,
+          ),
+        );
+        return nextMatches;
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to invite freelancer');
@@ -463,6 +489,7 @@ export function FindFreelancersWorkspace({
       setMatches(res.matches);
       setHiddenMatchIds([]);
       setTotalEvaluated(res.totalEvaluated);
+      allowAllRolesRef.current = true;
       setSelectedRoleId(null);
       setSessions((prev) =>
         prev.map((s) =>
@@ -797,9 +824,9 @@ export function FindFreelancersWorkspace({
           {selectedSession.recommendedSkills.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-[11px] text-slate-400 mr-1">Required skills:</span>
-              {selectedSession.recommendedSkills.map((skill) => (
+              {selectedSession.recommendedSkills.map((skill, skillIdx) => (
                 <span
-                  key={skill}
+                  key={`${skill}-${skillIdx}`}
                   className="rounded-lg bg-[#2A2F4D] border border-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300"
                 >
                   {skill}
@@ -906,7 +933,10 @@ export function FindFreelancersWorkspace({
                 {selectedSession.hiringMode === 'TEAM' && (
                   <button
                     type="button"
-                    onClick={() => setSelectedRoleId(null)}
+                    onClick={() => {
+                      allowAllRolesRef.current = true;
+                      setSelectedRoleId(null);
+                    }}
                     className={`rounded-xl border px-3 py-2 text-left text-[11px] transition cursor-pointer ${
                       selectedRoleId === null
                         ? 'border-indigo-500 bg-indigo-600/20 text-white'
@@ -924,12 +954,15 @@ export function FindFreelancersWorkspace({
                   const headcount = role.headcount ?? 1;
                   const hired = acceptedCount >= headcount;
                   const partial = acceptedCount > 0 && acceptedCount < headcount;
-                  const invited = roleMatches.some((m) => m.status === 'INVITED') || (role.invitedCount ?? 0) > 0;
+                  const invited = roleMatches.some((m) => m.status === 'INVITED');
                   return (
                     <button
                       key={role.id}
                       type="button"
-                      onClick={() => setSelectedRoleId(role.id)}
+                      onClick={() => {
+                        allowAllRolesRef.current = false;
+                        setSelectedRoleId(role.id);
+                      }}
                       className={`rounded-xl border px-3 py-2 text-left text-[11px] transition cursor-pointer ${
                         isSelected
                           ? 'border-[#00CFE8] bg-[#00CFE8]/15 text-white'
@@ -1052,12 +1085,28 @@ export function FindFreelancersWorkspace({
                           type="number"
                           min={1}
                           max={5}
-                          value={role.headcount}
-                          onChange={(e) =>
+                          value={role.headcount === 0 ? '' : role.headcount}
+                          onChange={(e) => {
+                            const val = e.target.value;
                             setDraftRoles((prev) =>
                               prev.map((r, i) =>
                                 i === idx
-                                  ? { ...r, headcount: Math.max(1, Math.min(5, Number(e.target.value) || 1)) }
+                                  ? {
+                                      ...r,
+                                      headcount:
+                                        val === ''
+                                          ? 0
+                                          : Math.max(1, Math.min(5, Math.round(Number(val)) || 1)),
+                                    }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          onBlur={() =>
+                            setDraftRoles((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, headcount: Math.max(1, Math.min(5, Number(r.headcount) || 1)) }
                                   : r,
                               ),
                             )
@@ -1320,17 +1369,17 @@ export function FindFreelancersWorkspace({
                     {/* Matched Skills & Gaps */}
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap gap-1.5">
-                        {match.matchedSkills.map((s) => (
+                        {match.matchedSkills.map((s, sIdx) => (
                           <span
-                            key={`hit-${s}`}
+                            key={`hit-${s}-${sIdx}`}
                             className="rounded-lg bg-[#28C76F]/15 border border-[#28C76F]/35 px-2.5 py-0.5 text-[11px] font-medium text-[#55E392]"
                           >
                             ✓ {s}
                           </span>
                         ))}
-                        {match.missingSkills.map((s) => (
+                        {match.missingSkills.map((s, sIdx) => (
                           <span
-                            key={`gap-${s}`}
+                            key={`gap-${s}-${sIdx}`}
                             className="rounded-lg bg-[#FF9F43]/10 border border-[#FF9F43]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#FFB976]"
                           >
                             Gap: {s}
@@ -1356,15 +1405,48 @@ export function FindFreelancersWorkspace({
                         </span>
                       )}
                     </div>
+
+                    {match.proposal &&
+                      (match.proposal.proposedRate != null ||
+                        Boolean(match.proposal.proposedTimeline) ||
+                        Boolean(match.proposal.proposalNote)) && (
+                      <div className="rounded-xl border border-indigo-500/35 bg-indigo-500/10 p-3 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 font-semibold text-indigo-200">
+                          <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
+                          <span>Freelancer Quote:</span>
+                          {match.proposal.proposedRate != null ? (
+                            <span className="text-[#55E392]">
+                              ${match.proposal.proposedRate.toLocaleString('en-US')}{' '}
+                              {match.proposal.proposalType === 'HOURLY' ? '/ hr' : '(Fixed)'}
+                            </span>
+                          ) : null}
+                          {match.proposal.proposedTimeline ? (
+                            <span className="text-slate-300">· {match.proposal.proposedTimeline}</span>
+                          ) : null}
+                        </div>
+                        {match.proposal.proposalNote && (
+                          <p className="text-[11px] text-slate-300">{match.proposal.proposalNote}</p>
+                        )}
+                      </div>
+                    )}
                     </div>
                   </div>
 
                   {/* Footer Actions */}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-white/[0.08] bg-[#202338]/60">
                     <div className="flex items-center gap-3 text-xs">
-                      {f.portfolioUrl && (
+                      <a
+                        href={`/freelancers/${encodeURIComponent(f.publicSlug || f.userId)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[#4CE4F7] hover:text-white"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Verified Profile
+                      </a>
+                      {toSafeHttpUrl(f.portfolioUrl) && (
                         <a
-                          href={f.portfolioUrl}
+                          href={toSafeHttpUrl(f.portfolioUrl)!}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
@@ -1373,9 +1455,9 @@ export function FindFreelancersWorkspace({
                           Portfolio
                         </a>
                       )}
-                      {f.githubUrl && (
+                      {toSafeHttpUrl(f.githubUrl) && (
                         <a
-                          href={f.githubUrl}
+                          href={toSafeHttpUrl(f.githubUrl)!}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
@@ -1651,9 +1733,9 @@ export function FindFreelancersWorkspace({
                         )}
 
                         <div className="flex flex-wrap gap-1.5">
-                          {f.skills.slice(0, 8).map((skill) => (
+                          {f.skills.slice(0, 8).map((skill, sIdx) => (
                             <span
-                              key={skill}
+                              key={`${skill}-${sIdx}`}
                               className="rounded-lg bg-[#1D2034] border border-[#383E63] px-2.5 py-0.5 text-[11px] font-medium text-[#E2DFFF]"
                             >
                               {skill}
@@ -1683,6 +1765,15 @@ export function FindFreelancersWorkspace({
                         </span>
 
                         <div className="flex items-center gap-3">
+                          <a
+                            href={`/freelancers/${encodeURIComponent(f.publicSlug || f.userId)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[#4CE4F7] hover:text-white"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Verified Profile
+                          </a>
                           {selectedSession && (!linkedMatch || (linkedMatch.status !== 'INVITED' && linkedMatch.status !== 'ACCEPTED')) && (
                             <button
                               type="button"
@@ -1700,9 +1791,9 @@ export function FindFreelancersWorkspace({
                                     : 'Invite'}
                             </button>
                           )}
-                          {f.portfolioUrl && (
+                          {toSafeHttpUrl(f.portfolioUrl) && (
                             <a
-                              href={f.portfolioUrl}
+                              href={toSafeHttpUrl(f.portfolioUrl)!}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
@@ -1711,9 +1802,9 @@ export function FindFreelancersWorkspace({
                               Portfolio
                             </a>
                           )}
-                          {f.githubUrl && (
+                          {toSafeHttpUrl(f.githubUrl) && (
                             <a
-                              href={f.githubUrl}
+                              href={toSafeHttpUrl(f.githubUrl)!}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"

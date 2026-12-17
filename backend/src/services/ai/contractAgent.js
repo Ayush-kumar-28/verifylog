@@ -368,6 +368,7 @@ function buildDeterministicContractDraft({
   freelancerProfile,
   chatMessages = [],
   customInstructions = '',
+  proposal = null,
 }) {
   const brief = ideaSession.approvedBrief ?? ideaSession.structuredBrief ?? {};
   const projectTitle = brief.projectTitle || ideaSession.title;
@@ -383,7 +384,11 @@ function buildDeterministicContractDraft({
     'Testing, verification & deployment handover',
   ]);
   const estimatedTimeline =
-    teamRole?.estimatedDuration || brief.estimatedTimeline || ideaSession.timelineHint || '4 - 6 weeks';
+    proposal?.proposedTimeline ||
+    teamRole?.estimatedDuration ||
+    brief.estimatedTimeline ||
+    ideaSession.timelineHint ||
+    '4 - 6 weeks';
 
   let budgetInfo = estimateInitialBudget({
     brief,
@@ -392,9 +397,21 @@ function buildDeterministicContractDraft({
     customInstructions,
   });
   if (typeof teamRole?.allocatedBudget === 'number' && teamRole.allocatedBudget >= 100 && !customInstructions) {
+    const seats = Math.max(1, teamRole.headcount ?? 1);
     budgetInfo = {
       ...budgetInfo,
-      amount: teamRole.allocatedBudget,
+      amount: Math.max(100, Math.round(teamRole.allocatedBudget / seats)),
+    };
+  }
+  if (
+    !customInstructions &&
+    proposal?.proposalType === 'FIXED' &&
+    typeof proposal?.proposedRate === 'number' &&
+    proposal.proposedRate >= 100
+  ) {
+    budgetInfo = {
+      ...budgetInfo,
+      amount: Math.round(proposal.proposedRate),
     };
   }
 
@@ -569,6 +586,7 @@ export async function generateInitialContractDraft({
   freelancerProfile,
   chatMessages = [],
   customInstructions = '',
+  proposal = null,
 }) {
   const fallback = buildDeterministicContractDraft({
     ideaSession,
@@ -578,6 +596,7 @@ export async function generateInitialContractDraft({
     freelancerProfile,
     chatMessages,
     customInstructions,
+    proposal,
   });
 
   const payload = {
@@ -622,6 +641,7 @@ export async function generateInitialContractDraft({
       content: m.content,
     })),
     customInstructions: customInstructions || null,
+    freelancerProposal: proposal ?? null,
     deterministicBaseline: fallback,
   };
 

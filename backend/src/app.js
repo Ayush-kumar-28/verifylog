@@ -13,6 +13,7 @@ import financialsRoutes from './routes/financials.routes.js';
 import milestonesRoutes from './routes/milestones.routes.js';
 import reviewsRoutes from './routes/reviews.routes.js';
 import disputesRoutes from './routes/disputes.routes.js';
+import uploadsRoutes from './routes/uploads.routes.js';
 
 export function createApp() {
   const app = express();
@@ -45,12 +46,17 @@ export function createApp() {
   app.use('/api/financials', financialsRoutes);
   app.use('/api/reviews', reviewsRoutes);
   app.use('/api/disputes', disputesRoutes);
+  app.use('/api/uploads', uploadsRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route not found' });
   });
 
-  app.use((err, _req, res, _next) => {
+  app.use((err, _req, res, next) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
     const status =
       typeof err?.status === 'number'
         ? err.status

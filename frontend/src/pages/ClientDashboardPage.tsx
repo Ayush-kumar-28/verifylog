@@ -65,8 +65,13 @@ export function ClientDashboardPage() {
   const [data, setData] = useState<ClientDashboardData | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [buildingTeam, setBuildingTeam] = useState(false);
 
   function handleSelectNav(navId: string) {
+    if (navId === 'communication') {
+      setSelectedConversationId(null);
+      setSelectedTeamSessionId(null);
+    }
     if (navId === 'projects') {
       setSelectedMatchSessionId(null);
       setSelectedMatchRoleId(null);
@@ -93,6 +98,9 @@ export function ClientDashboardPage() {
   }
 
   async function handleBuildTeamForBrief(sessionId: string) {
+    if (buildingTeam) return;
+    setBuildingTeam(true);
+    setError(null);
     try {
       const existing = await apiRequest<{
         session: { hiringMode?: 'SINGLE' | 'TEAM'; teamRoles?: Array<{ id: string }> };
@@ -106,13 +114,15 @@ export function ClientDashboardPage() {
           body: JSON.stringify({ mode: 'TEAM' }),
         });
       }
-    } catch {
-      // Fall through to team workspace even if planning request fails
+      setSelectedMatchSessionId(sessionId);
+      setSelectedMatchRoleId(null);
+      setFindFreelancersMode('ai-match');
+      setActiveNav('projects');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to build project team');
+    } finally {
+      setBuildingTeam(false);
     }
-    setSelectedMatchSessionId(sessionId);
-    setSelectedMatchRoleId(null);
-    setFindFreelancersMode('ai-match');
-    setActiveNav('projects');
   }
 
   function handleOpenChat(conversationId?: string | null) {
@@ -514,7 +524,7 @@ export function ClientDashboardPage() {
           searchQuery={searchQuery}
           onSessionChanged={loadDashboard}
           onFindFreelancers={(sessionId) => handleOpenFindFreelancersForBrief(sessionId)}
-          onBuildTeam={(sessionId) => void handleBuildTeamForBrief(sessionId)}
+          onBuildTeam={handleBuildTeamForBrief}
         />
       ) : activeNav === 'client-projects' ? (
         <ClientProjectsWorkspace

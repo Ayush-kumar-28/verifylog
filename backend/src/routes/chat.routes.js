@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { HiringMode, MatchStatus, RoleType } from '@prisma/client';
+import { MatchStatus, RoleType } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { buildDefaultFreelancerAvatarUrl } from '../lib/avatar.js';
 import {
@@ -10,6 +10,8 @@ import {
   formatChatMessage,
   formatTeamMessage,
   getProjectTeamChannelContext,
+  getTotalTeamUnreadCount,
+  isTeamChannelSessionEligible,
   markConversationMessagesRead,
   markTeamMessagesRead,
 } from '../lib/chatService.js';
@@ -17,13 +19,14 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-const sendMessageSchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(1, 'Message cannot be empty')
-    .max(4000, 'Message cannot exceed 4000 characters'),
-});
+const sendMessageSchema = z
+  .object({
+    content: z.string().trim().max(4000, 'Message cannot exceed 4000 characters').optional().default(''),
+    attachmentIds: z.array(z.string().min(1)).max(5).optional().default([]),
+  })
+  .refine((d) => d.content.length > 0 || d.attachmentIds.length > 0, {
+    message: 'Message or attachment is required',
+  });
 
 export function formatConversationSummary(conv, currentUserId, unreadCount = 0) {
   const brief = conv.ideaSession.approvedBrief ?? conv.ideaSession.structuredBrief ?? {};
@@ -85,6 +88,7 @@ export function formatConversationSummary(conv, currentUserId, unreadCount = 0) 
           conversationId: lastMsg.conversationId,
           senderUserId: lastMsg.senderUserId,
           content: lastMsg.content,
+          attachments: Array.isArray(lastMsg.attachments) ? lastMsg.attachments : [],
           readAt: lastMsg.readAt,
           createdAt: lastMsg.createdAt,
         }
@@ -144,50 +148,17 @@ router.get('/conversations', requireAuth, async (req, res, next) => {
         : [];
 
     const unreadMap = new Map(unreadGrouped.map((row) => [row.conversationId, row._count.id]));
-    const formatted = conversations.map((conv) =>
-      formatConversationSummary(conv, userId, unreadMap.get(conv.id) ?? 0),
-    );
+    const formatted = conversations
+      .map((conv) => formatConversationSummary(conv, userId, unreadMap.get(conv.id) ?? 0))
+      .sort((a, b) => {
+        const aTime = new Date(a.lastMessageAt ?? a.updatedAt).getTime();
+        const bTime = new Date(b.lastMessageAt ?? b.updatedAt).getTime();
+        return bTime - aTime;
+      });
     const totalDirectUnread = formatted.reduce((sum, c) => sum + c.unreadCount, 0);
 
     // Also compute unread count across any project team channels so sidebar badges stay accurate
-    const teamSessions = await prisma.ideaSession.findMany({
-      where: {
-        hiringMode: HiringMode.TEAM,
-        OR: [
-          { clientUserId: userId },
-          {
-            freelancerMatches: {
-              some: { freelancerUserId: userId, status: MatchStatus.ACCEPTED },
-            },
-          },
-        ],
-      },
-      select: {
-        id: true,
-        teamReadStates: {
-          where: { userId },
-          select: { lastReadAt: true },
-        },
-      },
-    });
-
-    let totalTeamUnread = 0;
-    if (teamSessions.length > 0) {
-      const counts = await Promise.all(
-        teamSessions.map((ts) =>
-          prisma.teamMessage.count({
-            where: {
-              ideaSessionId: ts.id,
-              senderUserId: { not: userId },
-              ...(ts.teamReadStates[0]?.lastReadAt
-                ? { createdAt: { gt: ts.teamReadStates[0].lastReadAt } }
-                : {}),
-            },
-          }),
-        ),
-      );
-      totalTeamUnread = counts.reduce((sum, n) => sum + n, 0);
-    }
+    const totalTeamUnread = await getTotalTeamUnreadCount(userId);
 
     res.json({
       conversations: formatted,
@@ -226,6 +197,10 @@ router.get('/conversations/:conversationId/messages', requireAuth, async (req, r
             freelancerProfile: { select: { headline: true, avatarUrl: true } },
           },
         },
+        messages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
 
@@ -235,6 +210,10 @@ router.get('/conversations/:conversationId/messages', requireAuth, async (req, r
     }
     if (conversation.clientUserId !== userId && conversation.freelancerUserId !== userId) {
       res.status(403).json({ error: 'You do not have access to this conversation' });
+      return;
+    }
+    if (conversation.freelancerMatch?.status !== MatchStatus.ACCEPTED) {
+      res.status(403).json({ error: 'Chat unlocks after the freelancer accepts the invitation' });
       return;
     }
 
@@ -277,6 +256,7 @@ router.post('/conversations/:conversationId/messages', requireAuth, async (req, 
       conversationId: req.params.conversationId,
       senderUserId: req.user.id,
       content: parsed.data.content,
+      attachmentIds: parsed.data.attachmentIds,
     });
 
     res.status(201).json({ message });
@@ -344,9 +324,8 @@ function formatTeamChannelSummary(session, members, lastMessage, unreadCount = 0
 router.get('/team-channels', requireAuth, async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const sessions = await prisma.ideaSession.findMany({
+    const candidateSessions = await prisma.ideaSession.findMany({
       where: {
-        hiringMode: HiringMode.TEAM,
         OR: [
           { clientUserId: userId },
           {
@@ -387,6 +366,10 @@ router.get('/team-channels', requireAuth, async (req, res, next) => {
         },
       },
     });
+
+    const sessions = candidateSessions.filter((s) =>
+      isTeamChannelSessionEligible(s, s.freelancerMatches.length),
+    );
 
     const unreadCounts = await Promise.all(
       sessions.map((session) =>
@@ -476,6 +459,7 @@ router.post('/team-channels/:sessionId/messages', requireAuth, async (req, res, 
       ideaSessionId: req.params.sessionId,
       senderUserId: req.user.id,
       content: parsed.data.content,
+      attachmentIds: parsed.data.attachmentIds,
     });
 
     res.status(201).json({ message });

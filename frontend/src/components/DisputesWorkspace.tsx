@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Gavel,
   Loader2,
+  Paperclip,
   Plus,
   Scale,
   ShieldAlert,
@@ -13,7 +14,13 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import {
+  apiRequest,
+  uploadContextFiles,
+  validateUploadSelection,
+  type UploadedAttachment,
+} from '../lib/api';
+import { AttachmentList, PendingFilesStrip } from './AttachmentList';
 import { createChatWebSocket } from '../lib/chatSocket';
 import type { RoleType } from '../types/auth';
 import type { ContractRecord } from '../types/contract';
@@ -106,13 +113,17 @@ export function DisputesWorkspace({
   const [notice, setNotice] = useState<string | null>(null);
 
   // New dispute form
-  const [showCreateForm, setShowCreateForm] = useState(Boolean(initialContractId));
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [formContractId, setFormContractId] = useState<string>(initialContractId ?? '');
   const [formMilestoneId, setFormMilestoneId] = useState<string>('');
   const [formReason, setFormReason] = useState<DisputeReason>('MUTUAL_CANCELLATION');
   const [formTitle, setFormTitle] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formEvidenceNotes, setFormEvidenceNotes] = useState('');
+  const [formEvidenceFiles, setFormEvidenceFiles] = useState<File[]>([]);
+  const uploadedCreateCacheRef = useRef<Map<string, UploadedAttachment[]>>(new Map());
+  const createEvidenceInputRef = useRef<HTMLInputElement>(null);
+  const appendEvidenceInputRef = useRef<HTMLInputElement>(null);
 
   // Proposal form
   const [proposalOutcome, setProposalOutcome] = useState<DisputeProposalAction>('FULL_REFUND');
@@ -143,11 +154,18 @@ export function DisputesWorkspace({
   }, [loadData]);
 
   useEffect(() => {
-    if (initialContractId) {
+    if (!initialContractId || loading) return;
+    const existingDispute = disputes.find(
+      (d) => d.contract.id === initialContractId && isActiveDisputeStatus(d.status),
+    );
+    if (existingDispute) {
+      setSelectedId(existingDispute.id);
+      setShowCreateForm(false);
+    } else {
       setFormContractId(initialContractId);
       setShowCreateForm(true);
     }
-  }, [initialContractId]);
+  }, [initialContractId, disputes, loading]);
 
   useEffect(() => {
     const ws = createChatWebSocket({
@@ -239,10 +257,29 @@ export function DisputesWorkspace({
       setError('Select an active contract to file a dispute.');
       return;
     }
+    if (formTitle.trim().length < 4) {
+      setError('Please enter a dispute title of at least 4 characters.');
+      return;
+    }
+    if (formDescription.trim().length < 12) {
+      setError('Please describe the dispute issue in at least 12 characters.');
+      return;
+    }
     setActing(true);
     setError(null);
     setNotice(null);
     try {
+      let uploaded: UploadedAttachment[] = [];
+      if (formEvidenceFiles.length > 0) {
+        const cacheKey = `${formContractId}:${formEvidenceFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`).join('|')}`;
+        const cached = uploadedCreateCacheRef.current.get(cacheKey);
+        if (cached) {
+          uploaded = cached;
+        } else {
+          uploaded = await uploadContextFiles('DISPUTE', formContractId, formEvidenceFiles);
+          uploadedCreateCacheRef.current.set(cacheKey, uploaded);
+        }
+      }
       const res = await apiRequest<{ dispute: ContractDisputeRecord }>('/disputes', {
         method: 'POST',
         body: JSON.stringify({
@@ -252,6 +289,7 @@ export function DisputesWorkspace({
           title: formTitle.trim(),
           description: formDescription.trim(),
           evidenceNotes: formEvidenceNotes.trim() || null,
+          attachmentIds: uploaded.map((u) => u.fileId),
         }),
       });
       setSelectedId(res.dispute.id);
@@ -259,14 +297,46 @@ export function DisputesWorkspace({
       setFormTitle('');
       setFormDescription('');
       setFormEvidenceNotes('');
+      setFormEvidenceFiles([]);
+      uploadedCreateCacheRef.current.clear();
       setFormMilestoneId('');
-      setNotice(
-        `Dispute opened on ${res.dispute.contract.contractCode}. AI mediation summary generated.`,
-      );
+      setNotice('Dispute opened and AI mediation assessment generated.');
       await loadData(true);
       onDashboardRefresh?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to open dispute');
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function handleAppendDisputeEvidence(e: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!activeDispute || picked.length === 0) return;
+
+    const check = validateUploadSelection(picked);
+    if (check.error) {
+      setError(check.error);
+      return;
+    }
+
+    setActing(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const uploaded = await uploadContextFiles('DISPUTE', activeDispute.id, check.files);
+      const res = await apiRequest<{ dispute: ContractDisputeRecord }>(
+        `/disputes/${activeDispute.id}/evidence`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ attachmentIds: uploaded.map((u) => u.fileId) }),
+        },
+      );
+      setDisputes((prev) => prev.map((d) => (d.id === res.dispute.id ? res.dispute : d)));
+      setNotice(`${uploaded.length} evidence file(s) attached to dispute.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to upload dispute evidence');
     } finally {
       setActing(false);
     }
@@ -524,6 +594,45 @@ export function DisputesWorkspace({
                 />
               </label>
 
+              <div className="md:col-span-2 space-y-2">
+                <span className="block text-[11px] font-semibold text-slate-300">
+                  Evidence Files (Screenshots, PDFs, Logs · max 5 files)
+                </span>
+                <input
+                  ref={createEvidenceInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xlsx,.pptx"
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    if (picked.length === 0) return;
+                    const check = validateUploadSelection([...formEvidenceFiles, ...picked]);
+                    if (check.error) {
+                      setError(check.error);
+                      return;
+                    }
+                    setError(null);
+                    setFormEvidenceFiles(check.files);
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => createEvidenceInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#141728] hover:border-indigo-500 px-3 py-2 text-xs font-semibold text-indigo-200 cursor-pointer"
+                >
+                  <Paperclip className="w-3.5 h-3.5" />
+                  Attach Evidence Files
+                </button>
+                <PendingFilesStrip
+                  files={formEvidenceFiles}
+                  onRemove={(idx) =>
+                    setFormEvidenceFiles((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                />
+              </div>
+
               <div className="md:col-span-2 flex justify-end gap-2 pt-1">
                 <button
                   type="button"
@@ -717,6 +826,28 @@ export function DisputesWorkspace({
                         ? ` · AI score ${activeDispute.milestone.latestAiScore}%`
                         : ''}
                       )
+                    </div>
+                  )}
+                  <AttachmentList attachments={activeDispute.attachments} />
+                  {isActiveDisputeStatus(activeDispute.status) && (
+                    <div className="pt-1">
+                      <input
+                        ref={appendEvidenceInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xlsx,.pptx"
+                        onChange={(e) => void handleAppendDisputeEvidence(e)}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={acting}
+                        onClick={() => appendEvidenceInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141728] hover:border-indigo-400 disabled:opacity-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-200 cursor-pointer"
+                      >
+                        <Paperclip className="w-3 h-3" />
+                        Add Evidence File
+                      </button>
                     </div>
                   )}
                 </div>

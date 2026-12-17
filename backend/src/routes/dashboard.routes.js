@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { buildDefaultFreelancerAvatarUrl, buildDefaultFreelancerCoverUrl } from '../lib/avatar.js';
+import { getTotalTeamUnreadCount } from '../lib/chatService.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
@@ -188,7 +189,8 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       ideaSessions,
       clientMatches,
       clientContracts,
-      unreadMessagesCount,
+      unreadDirectMessagesCount,
+      unreadTeamMessagesCount,
       openDisputesCount,
     ] = await Promise.all([
       prisma.clientProfile.findUnique({ where: { userId } }),
@@ -223,7 +225,10 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       }),
       prisma.freelancerMatch.findMany({
         where: {
-          ideaSession: { clientUserId: userId },
+          ideaSession: {
+            clientUserId: userId,
+            status: { not: IdeaStatus.ARCHIVED },
+          },
           status: { not: MatchStatus.DISMISSED },
         },
         select: {
@@ -274,6 +279,7 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
           },
         },
       }),
+      getTotalTeamUnreadCount(userId),
       prisma.contractDispute.count({
         where: {
           status: {
@@ -287,6 +293,8 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
         },
       }),
     ]);
+
+    const unreadMessagesCount = unreadDirectMessagesCount + unreadTeamMessagesCount;
 
     const activeProjectsCount = clientContracts.filter(
       (c) => c.status === ContractStatus.SIGNED_ACTIVE,
@@ -452,7 +460,8 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       recentAuditLogs,
       freelancerMatches,
       freelancerContracts,
-      unreadMessagesCount,
+      unreadDirectMessagesCount,
+      unreadTeamMessagesCount,
       openDisputesCount,
       releasedPayouts,
       receivedReviews,
@@ -521,6 +530,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
           },
         },
       }),
+      getTotalTeamUnreadCount(userId),
       prisma.contractDispute.count({
         where: {
           status: {
@@ -570,6 +580,8 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
         _count: { id: true },
       }),
     ]);
+
+    const unreadMessagesCount = unreadDirectMessagesCount + unreadTeamMessagesCount;
 
     const activeContracts = freelancerContracts.filter(
       (c) => c.status === ContractStatus.SIGNED_ACTIVE,

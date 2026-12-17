@@ -1,4 +1,5 @@
 import type { RoleType } from './auth';
+import type { UploadedAttachment } from '../lib/api';
 import type { ContractMilestoneStatus, ContractStatus } from './contract';
 
 export type VerificationVerdict = 'PASS' | 'NEEDS_REVISION' | 'INCOMPLETE';
@@ -34,6 +35,7 @@ export interface MilestoneSubmissionRecord {
   action: SubmissionAction;
   summary: string;
   deliverableLinks: string[];
+  attachments?: UploadedAttachment[];
   evidenceNotes: string;
   checklistMatched: VerificationChecklistItem[];
   aiVerificationScore: number | null;

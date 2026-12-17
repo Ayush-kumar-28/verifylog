@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
+import { buildIdeaBriefPdfBuffer } from '../lib/pdfGenerator.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { orchestrateIdeaTurn } from '../services/ai/orchestrator.js';
 
@@ -27,7 +28,7 @@ const sendMessageSchema = z.object({
 
 const updateIdeaSchema = z.object({
   title: z.string().trim().min(3).max(140).optional(),
-  status: z.nativeEnum(IdeaStatus).optional(),
+  status: z.enum([IdeaStatus.ARCHIVED]).optional(),
   budgetHint: z.string().trim().max(80).optional().nullable(),
   timelineHint: z.string().trim().max(80).optional().nullable(),
 });
@@ -205,6 +206,38 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
+router.get('/:id/pdf', async (req, res, next) => {
+  try {
+    const session = await prisma.ideaSession.findUnique({
+      where: { id: req.params.id },
+      include: {
+        client: { select: { id: true, fullName: true } },
+      },
+    });
+    if (!session) {
+      res.status(404).json({ error: 'Idea session not found' });
+      return;
+    }
+    if (session.clientUserId !== req.user.id) {
+      res.status(403).json({ error: 'You do not have access to this idea session' });
+      return;
+    }
+
+    const pdfBuffer = await buildIdeaBriefPdfBuffer(session);
+    const safeTitle = (session.title || 'project-brief')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'project-brief';
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="verifylog-brief-${safeTitle}.pdf"`);
+    res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/:id/messages', async (req, res, next) => {
   try {
     const parsed = sendMessageSchema.safeParse(req.body);
@@ -233,6 +266,10 @@ router.post('/:id/messages', async (req, res, next) => {
     }
     if (existing.clientUserId !== clientUserId) {
       res.status(403).json({ error: 'You do not have access to this idea session' });
+      return;
+    }
+    if (existing.status === IdeaStatus.ARCHIVED) {
+      res.status(409).json({ error: 'Cannot send messages to an archived idea session' });
       return;
     }
 
@@ -275,24 +312,43 @@ router.post('/:id/messages', async (req, res, next) => {
       JSON.stringify(existing.structuredBrief ?? null) ===
       JSON.stringify(turnResult.structuredBrief ?? null);
 
+    const isPostApprovalStatus =
+      existing.status === IdeaStatus.APPROVED ||
+      existing.status === IdeaStatus.READY_FOR_MATCHING;
+
     const preserveApproved =
-      existing.status === IdeaStatus.APPROVED &&
+      isPostApprovalStatus &&
       turnResult.responseType === 'PROJECT_BRIEF' &&
       scopeUnchanged &&
       briefUnchanged;
 
     const nextStatus = preserveApproved
-      ? IdeaStatus.APPROVED
+      ? existing.status
       : turnResult.responseType === 'PROJECT_BRIEF'
         ? IdeaStatus.BRIEF_READY
         : IdeaStatus.IN_DISCOVERY;
 
     const approvalResetData =
-      existing.status === IdeaStatus.APPROVED && !preserveApproved
+      isPostApprovalStatus && !preserveApproved
         ? { approvedBrief: Prisma.DbNull, approvedAt: null }
         : {};
 
     const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${existing.id} FOR UPDATE`;
+      const freshSession = await tx.ideaSession.findUnique({
+        where: { id: existing.id },
+        select: { updatedAt: true, status: true },
+      });
+      if (!freshSession || freshSession.status === IdeaStatus.ARCHIVED) {
+        throw Object.assign(new Error('Idea session is no longer active'), { statusCode: 409 });
+      }
+      if (freshSession.updatedAt.getTime() !== existing.updatedAt.getTime()) {
+        throw Object.assign(
+          new Error('Another message was processed concurrently; please retry.'),
+          { statusCode: 409 },
+        );
+      }
+
       const userMessage = await tx.ideaMessage.create({
         data: {
           sessionId: existing.id,
@@ -371,6 +427,10 @@ router.post('/:id/approve', async (req, res, next) => {
     }
     if (!existing.structuredBrief) {
       res.status(400).json({ error: 'No structured brief available to approve yet' });
+      return;
+    }
+    if (existing.status === IdeaStatus.ARCHIVED) {
+      res.status(409).json({ error: 'Cannot approve an archived idea session' });
       return;
     }
 

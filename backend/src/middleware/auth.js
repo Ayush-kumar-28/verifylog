@@ -16,8 +16,20 @@ export async function requireAuth(req, res, next) {
   }
 
   const token = header.slice('Bearer '.length).trim();
+  let decoded;
   try {
-    const decoded = jwt.verify(token, env.jwtSecret);
+    decoded = jwt.verify(token, env.jwtSecret);
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired session token' });
+    return;
+  }
+
+  if (typeof decoded?.sub !== 'string' || !decoded.sub.trim()) {
+    res.status(401).json({ error: 'Invalid session token subject' });
+    return;
+  }
+
+  try {
     const user = await prisma.user.findUnique({
       where: { id: decoded.sub },
       include: { roles: true },
@@ -25,6 +37,20 @@ export async function requireAuth(req, res, next) {
 
     if (!user || !user.isActive) {
       res.status(401).json({ error: 'Invalid or inactive account' });
+      return;
+    }
+
+    const requestPath = (req.originalUrl || req.path || '').split('?')[0];
+    const allowedUnverifiedPaths = ['/api/auth/me', '/api/auth/resend-verification'];
+    if (
+      env.requireEmailVerification &&
+      !user.emailVerified &&
+      !allowedUnverifiedPaths.includes(requestPath)
+    ) {
+      res.status(403).json({
+        error: 'Please verify your email address before accessing your workspace.',
+        code: 'EMAIL_NOT_VERIFIED',
+      });
       return;
     }
 
@@ -36,8 +62,8 @@ export async function requireAuth(req, res, next) {
       roles: user.roles.map((r) => r.role),
     };
     next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired session token' });
+  } catch (err) {
+    next(err);
   }
 }
 

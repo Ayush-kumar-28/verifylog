@@ -8,10 +8,12 @@ import {
   EscrowTransactionType,
   RoleType,
   SubmissionAction,
+  UploadContextType,
   VerificationVerdict,
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
+import { resolveUploadedAttachments } from '../lib/attachments.js';
 import { publishToUsers } from '../lib/chatEvents.js';
 import { createAndBroadcastMessage } from '../lib/chatService.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -39,18 +41,21 @@ const httpUrlSchema = z
 const workLogSchema = z.object({
   summary: z.string().trim().min(5, 'Work log summary must be at least 5 characters.').max(4000),
   deliverableLinks: z.array(httpUrlSchema).max(10).optional().default([]),
+  attachmentIds: z.array(z.string().min(1)).max(5).optional().default([]),
   evidenceNotes: z.string().trim().max(6000).optional().default(''),
 });
 
 const submitMilestoneSchema = z.object({
   summary: z.string().trim().min(10, 'Submission summary must be at least 10 characters.').max(4000),
   deliverableLinks: z.array(httpUrlSchema).max(10).optional().default([]),
+  attachmentIds: z.array(z.string().min(1)).max(5).optional().default([]),
   evidenceNotes: z.string().trim().max(6000).optional().default(''),
 });
 
 const verifyPreviewSchema = z.object({
   summary: z.string().trim().max(4000).optional().default(''),
   deliverableLinks: z.array(httpUrlSchema).max(10).optional().default([]),
+  attachmentIds: z.array(z.string().min(1)).max(5).optional().default([]),
   evidenceNotes: z.string().trim().max(6000).optional().default(''),
 });
 
@@ -113,6 +118,46 @@ const MILESTONE_INCLUDE = {
   },
 };
 
+async function lockAndAssertActiveContractTx(tx, contractId) {
+  await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId} FOR UPDATE`;
+  const freshContract = await tx.contract.findUnique({
+    where: { id: contractId },
+    select: {
+      id: true,
+      status: true,
+      currency: true,
+      clientUserId: true,
+      freelancerUserId: true,
+      disputes: {
+        where: {
+          status: {
+            in: [
+              DisputeStatus.OPEN,
+              DisputeStatus.UNDER_REVIEW,
+              DisputeStatus.PROPOSAL_PENDING,
+            ],
+          },
+        },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  });
+
+  if (!freshContract || freshContract.status !== ContractStatus.SIGNED_ACTIVE) {
+    throw Object.assign(new Error('Contract is no longer active and dual-signed.'), {
+      status: 409,
+    });
+  }
+  if (freshContract.disputes.length > 0) {
+    throw Object.assign(
+      new Error('Milestone actions are paused while a contract dispute is active.'),
+      { status: 409 },
+    );
+  }
+  return freshContract;
+}
+
 function formatSubmission(sub) {
   return {
     id: sub.id,
@@ -123,6 +168,7 @@ function formatSubmission(sub) {
     action: sub.action,
     summary: sub.summary,
     deliverableLinks: sub.deliverableLinks ?? [],
+    attachments: Array.isArray(sub.attachments) ? sub.attachments : [],
     evidenceNotes: sub.evidenceNotes ?? '',
     checklistMatched: Array.isArray(sub.checklistMatched) ? sub.checklistMatched : [],
     aiVerificationScore: sub.aiVerificationScore ?? null,
@@ -340,6 +386,8 @@ router.post(
       }
 
       await prisma.$transaction(async (tx) => {
+        await lockAndAssertActiveContractTx(tx, ms.contractId);
+
         const updated = await tx.contractMilestone.updateMany({
           where: { id: ms.id, status: ContractMilestoneStatus.PENDING },
           data: {
@@ -442,9 +490,17 @@ router.post(
         return;
       }
 
-      const { summary, deliverableLinks, evidenceNotes } = parsed.data;
+      const { summary, deliverableLinks, attachmentIds, evidenceNotes } = parsed.data;
+      const attachments = await resolveUploadedAttachments({
+        attachmentIds,
+        contextType: UploadContextType.MILESTONE,
+        contextId: ms.id,
+        uploaderUserId: req.user.id,
+      });
 
       await prisma.$transaction(async (tx) => {
+        await lockAndAssertActiveContractTx(tx, ms.contractId);
+
         const activeUpdate = await tx.contractMilestone.updateMany({
           where: {
             id: ms.id,
@@ -471,6 +527,7 @@ router.post(
             action: SubmissionAction.WORK_LOG,
             summary,
             deliverableLinks,
+            attachments: attachments.length > 0 ? attachments : undefined,
             evidenceNotes: evidenceNotes || null,
           },
         });
@@ -502,8 +559,8 @@ router.post(
 
       res.status(201).json({ milestone: formatMilestone(refreshed, req.user.primaryRole) });
     } catch (err) {
-      if (err?.status === 409) {
-        res.status(409).json({ error: err.message });
+      if (err?.status === 400 || err?.status === 409) {
+        res.status(err.status).json({ error: err.message });
         return;
       }
       console.error('[Milestones] POST /:milestoneId/logs failed:', err);
@@ -541,10 +598,18 @@ router.post('/:milestoneId/verify-preview', requireAuth, async (req, res) => {
       (s) => s.action === SubmissionAction.SUBMISSION,
     );
 
+    const attachments = await resolveUploadedAttachments({
+      attachmentIds: parsed.data.attachmentIds,
+      contextType: UploadContextType.MILESTONE,
+      contextId: ms.id,
+      uploaderUserId: req.user.id,
+    });
+
     let submissionInput = {
       summary: parsed.data.summary,
       deliverableLinks: parsed.data.deliverableLinks,
       evidenceNotes: parsed.data.evidenceNotes,
+      attachments,
     };
 
     if (!submissionInput.summary) {
@@ -559,6 +624,11 @@ router.post('/:milestoneId/verify-preview', requireAuth, async (req, res) => {
         summary: source.summary,
         deliverableLinks: source.deliverableLinks ?? [],
         evidenceNotes: source.evidenceNotes ?? '',
+        attachments: attachments.length > 0
+          ? attachments
+          : Array.isArray(source.attachments)
+            ? source.attachments
+            : [],
       };
     }
 
@@ -571,6 +641,10 @@ router.post('/:milestoneId/verify-preview', requireAuth, async (req, res) => {
 
     res.json({ verification });
   } catch (err) {
+    if (err?.statusCode) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
     console.error('[Milestones] POST /:milestoneId/verify-preview failed:', err);
     res.status(500).json({ error: 'Failed to run AI verification check' });
   }
@@ -623,13 +697,19 @@ router.post(
       const priorLogs = (ms.submissions ?? []).filter(
         (s) => s.action === SubmissionAction.WORK_LOG,
       );
-      const { summary, deliverableLinks, evidenceNotes } = parsed.data;
+      const { summary, deliverableLinks, attachmentIds, evidenceNotes } = parsed.data;
+      const attachments = await resolveUploadedAttachments({
+        attachmentIds,
+        contextType: UploadContextType.MILESTONE,
+        contextId: ms.id,
+        uploaderUserId: req.user.id,
+      });
 
       // Run AI Verification Agent before opening the DB write transaction.
       const verification = await verifyMilestoneWork({
         contract: ms.contract,
         milestone: ms,
-        submission: { summary, deliverableLinks, evidenceNotes },
+        submission: { summary, deliverableLinks, evidenceNotes, attachments },
         priorLogs,
       });
 
@@ -637,6 +717,8 @@ router.post(
         VerificationVerdict[verification.verdict] ?? VerificationVerdict.NEEDS_REVISION;
 
       await prisma.$transaction(async (tx) => {
+        await lockAndAssertActiveContractTx(tx, ms.contractId);
+
         const updated = await tx.contractMilestone.updateMany({
           where: {
             id: ms.id,
@@ -667,6 +749,7 @@ router.post(
             action: SubmissionAction.SUBMISSION,
             summary,
             deliverableLinks,
+            attachments: attachments.length > 0 ? attachments : undefined,
             evidenceNotes: evidenceNotes || null,
             checklistMatched: verification.checklist,
             aiVerificationScore: verification.score,
@@ -720,8 +803,8 @@ router.post(
         verification,
       });
     } catch (err) {
-      if (err?.status === 409) {
-        res.status(409).json({ error: err.message });
+      if (err?.status === 400 || err?.status === 409) {
+        res.status(err.status).json({ error: err.message });
         return;
       }
       console.error('[Milestones] POST /:milestoneId/submit failed:', err);
@@ -775,6 +858,8 @@ router.post(
       let contractCompleted = false;
 
       await prisma.$transaction(async (tx) => {
+        await lockAndAssertActiveContractTx(tx, ms.contractId);
+
         if (action === 'APPROVE') {
           const updated = await tx.contractMilestone.updateMany({
             where: { id: ms.id, status: ContractMilestoneStatus.SUBMITTED },

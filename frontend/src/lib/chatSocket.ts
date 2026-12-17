@@ -121,12 +121,14 @@ export function createChatWebSocket({
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (socket === ws) {
         socket = null;
       }
-      onStatusChange?.(false);
       if (disposed) return;
+      onStatusChange?.(false);
+      // 4001 indicates missing/invalid/expired auth token; don't spin in a reconnect storm.
+      if (event.code === 4001) return;
       const delay = Math.min(5000, 1500 + attempt * 1000);
       attempt += 1;
       clearReconnect();
@@ -134,7 +136,9 @@ export function createChatWebSocket({
     };
 
     ws.onerror = () => {
-      onStatusChange?.(false);
+      if (!disposed) {
+        onStatusChange?.(false);
+      }
     };
   }
 

@@ -10,9 +10,13 @@ export interface UserSummary {
   id: string;
   email: string;
   fullName: string;
+  avatarUrl?: string | null;
   primaryRole: RoleType | null;
   roles: RoleType[];
   isProfileCompleted: boolean;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string | null;
+  hasPassword?: boolean;
   createdAt: string;
 }
 
@@ -51,6 +55,7 @@ export interface FreelancerProfile {
   completedProjectsCount?: number;
   ratingAvg?: number | null;
   reviewCount?: number;
+  publicSlug?: string | null;
   isCompleted: boolean;
 }
 

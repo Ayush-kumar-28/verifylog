@@ -128,6 +128,7 @@ export function DashboardSubViews({
     String(freelancerProfile?.weeklyHours ?? 30),
   );
   const [location, setLocation] = useState(freelancerProfile?.location ?? '');
+  const [publicSlug, setPublicSlug] = useState(freelancerProfile?.publicSlug ?? '');
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -166,6 +167,7 @@ export function DashboardSubViews({
       setAvailabilityStatus(freelancerProfile.availabilityStatus ?? 'AVAILABLE');
       setWeeklyHours(String(freelancerProfile.weeklyHours ?? 30));
       setLocation(freelancerProfile.location ?? '');
+      setPublicSlug(freelancerProfile.publicSlug ?? '');
     }
   }, [section, isClient, clientProfile, freelancerProfile]);
 
@@ -212,6 +214,7 @@ export function DashboardSubViews({
             avatarUrl: freelancerProfile?.avatarUrl ?? '',
             backgroundImageUrl: freelancerProfile?.backgroundImageUrl ?? '',
             location,
+            publicSlug: publicSlug.trim().toLowerCase(),
           }),
         });
       }
@@ -875,6 +878,18 @@ export function DashboardSubViews({
                   required
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
+                  className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Public Profile Handle (Optional · e.g. jane-doe)
+                </label>
+                <input
+                  value={publicSlug}
+                  onChange={(e) => setPublicSlug(e.target.value)}
+                  placeholder="your-handle (shares at /freelancers/your-handle)"
                   className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-xs text-white"
                 />
               </div>

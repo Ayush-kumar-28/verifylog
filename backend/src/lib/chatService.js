@@ -1,5 +1,7 @@
-import { HiringMode, MatchStatus, RoleType } from '@prisma/client';
+import crypto from 'node:crypto';
+import { HiringMode, MatchStatus, RoleType, UploadContextType } from '@prisma/client';
 import { prisma } from './prisma.js';
+import { resolveUploadedAttachments } from './attachments.js';
 import { buildDefaultFreelancerAvatarUrl } from './avatar.js';
 import { publishToUsers } from './chatEvents.js';
 
@@ -10,15 +12,22 @@ export function formatChatMessage(msg) {
     senderUserId: msg.senderUserId,
     senderName: msg.sender?.fullName ?? null,
     content: msg.content,
+    attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
     readAt: msg.readAt,
     createdAt: msg.createdAt,
   };
 }
 
-export async function createAndBroadcastMessage({ conversationId, senderUserId, content }) {
+export async function createAndBroadcastMessage({
+  conversationId,
+  senderUserId,
+  content,
+  attachmentIds = [],
+}) {
   const trimmed = typeof content === 'string' ? content.trim() : '';
-  if (!trimmed) {
-    const err = new Error('Message cannot be empty');
+  const hasAttachmentIds = Array.isArray(attachmentIds) && attachmentIds.length > 0;
+  if (!trimmed && !hasAttachmentIds) {
+    const err = new Error('Message or attachment is required');
     err.statusCode = 400;
     throw err;
   }
@@ -51,6 +60,13 @@ export async function createAndBroadcastMessage({ conversationId, senderUserId, 
     throw err;
   }
 
+  const attachments = await resolveUploadedAttachments({
+    attachmentIds,
+    contextType: UploadContextType.CHAT_DIRECT,
+    contextId: conversation.id,
+    uploaderUserId: senderUserId,
+  });
+
   const now = new Date();
   const created = await prisma.$transaction(async (tx) => {
     const msg = await tx.chatMessage.create({
@@ -58,6 +74,7 @@ export async function createAndBroadcastMessage({ conversationId, senderUserId, 
         conversationId: conversation.id,
         senderUserId,
         content: trimmed,
+        attachments: attachments.length > 0 ? attachments : undefined,
       },
       include: {
         sender: { select: { id: true, fullName: true } },
@@ -86,7 +103,12 @@ export async function createAndBroadcastMessage({ conversationId, senderUserId, 
 export async function markConversationMessagesRead({ conversationId, readerUserId }) {
   const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
-    select: { id: true, clientUserId: true, freelancerUserId: true },
+    select: {
+      id: true,
+      clientUserId: true,
+      freelancerUserId: true,
+      freelancerMatch: { select: { status: true } },
+    },
   });
 
   if (!conversation) {
@@ -96,6 +118,11 @@ export async function markConversationMessagesRead({ conversationId, readerUserI
   }
   if (conversation.clientUserId !== readerUserId && conversation.freelancerUserId !== readerUserId) {
     const err = new Error('You do not have access to this conversation');
+    err.statusCode = 403;
+    throw err;
+  }
+  if (conversation.freelancerMatch?.status !== MatchStatus.ACCEPTED) {
+    const err = new Error('Chat unlocks after the freelancer accepts the invitation');
     err.statusCode = 403;
     throw err;
   }
@@ -168,6 +195,7 @@ export function formatTeamMessage(msg, memberByUserId = new Map()) {
     senderRoleTitle: member?.teamRoleTitle ?? null,
     senderAvatarUrl: member?.avatarUrl ?? null,
     content: msg.content,
+    attachments: Array.isArray(msg.attachments) ? msg.attachments : [],
     createdAt: msg.createdAt,
   };
 }
@@ -221,10 +249,16 @@ export async function getProjectTeamChannelContext(ideaSessionId, userId) {
   return { session, members, participantIds, memberByUserId };
 }
 
-export async function createAndBroadcastTeamMessage({ ideaSessionId, senderUserId, content }) {
+export async function createAndBroadcastTeamMessage({
+  ideaSessionId,
+  senderUserId,
+  content,
+  attachmentIds = [],
+}) {
   const trimmed = typeof content === 'string' ? content.trim() : '';
-  if (!trimmed) {
-    const err = new Error('Message cannot be empty');
+  const hasAttachmentIds = Array.isArray(attachmentIds) && attachmentIds.length > 0;
+  if (!trimmed && !hasAttachmentIds) {
+    const err = new Error('Message or attachment is required');
     err.statusCode = 400;
     throw err;
   }
@@ -239,6 +273,13 @@ export async function createAndBroadcastTeamMessage({ ideaSessionId, senderUserI
     senderUserId,
   );
 
+  const attachments = await resolveUploadedAttachments({
+    attachmentIds,
+    contextType: UploadContextType.CHAT_TEAM,
+    contextId: ideaSessionId,
+    uploaderUserId: senderUserId,
+  });
+
   const now = new Date();
   const created = await prisma.$transaction(async (tx) => {
     const msg = await tx.teamMessage.create({
@@ -246,24 +287,18 @@ export async function createAndBroadcastTeamMessage({ ideaSessionId, senderUserI
         ideaSessionId,
         senderUserId,
         content: trimmed,
+        attachments: attachments.length > 0 ? attachments : undefined,
       },
       include: {
         sender: { select: { id: true, fullName: true } },
       },
     });
-    await tx.teamChatReadState.upsert({
-      where: {
-        ideaSessionId_userId: { ideaSessionId, userId: senderUserId },
-      },
-      create: {
-        ideaSessionId,
-        userId: senderUserId,
-        lastReadAt: now,
-      },
-      update: {
-        lastReadAt: now,
-      },
-    });
+    await tx.$executeRaw`
+      INSERT INTO "TeamChatReadState" ("id", "ideaSessionId", "userId", "lastReadAt")
+      VALUES (${crypto.randomUUID()}, ${ideaSessionId}, ${senderUserId}, ${now})
+      ON CONFLICT ("ideaSessionId", "userId")
+      DO UPDATE SET "lastReadAt" = EXCLUDED."lastReadAt"
+    `;
     return msg;
   });
 
@@ -280,19 +315,12 @@ export async function markTeamMessagesRead({ ideaSessionId, readerUserId }) {
   const { participantIds } = await getProjectTeamChannelContext(ideaSessionId, readerUserId);
   const now = new Date();
 
-  await prisma.teamChatReadState.upsert({
-    where: {
-      ideaSessionId_userId: { ideaSessionId, userId: readerUserId },
-    },
-    create: {
-      ideaSessionId,
-      userId: readerUserId,
-      lastReadAt: now,
-    },
-    update: {
-      lastReadAt: now,
-    },
-  });
+  await prisma.$executeRaw`
+    INSERT INTO "TeamChatReadState" ("id", "ideaSessionId", "userId", "lastReadAt")
+    VALUES (${crypto.randomUUID()}, ${ideaSessionId}, ${readerUserId}, ${now})
+    ON CONFLICT ("ideaSessionId", "userId")
+    DO UPDATE SET "lastReadAt" = EXCLUDED."lastReadAt"
+  `;
 
   const otherIds = participantIds.filter((id) => id !== readerUserId);
   if (otherIds.length > 0) {
@@ -304,4 +332,58 @@ export async function markTeamMessagesRead({ ideaSessionId, readerUserId }) {
   }
 
   return now;
+}
+
+export function isTeamChannelSessionEligible(session, acceptedCount) {
+  return session.hiringMode === HiringMode.TEAM || acceptedCount >= 2;
+}
+
+export async function getTotalTeamUnreadCount(userId) {
+  const candidateSessions = await prisma.ideaSession.findMany({
+    where: {
+      OR: [
+        { clientUserId: userId },
+        {
+          freelancerMatches: {
+            some: { freelancerUserId: userId, status: MatchStatus.ACCEPTED },
+          },
+        },
+      ],
+    },
+    select: {
+      id: true,
+      hiringMode: true,
+      _count: {
+        select: {
+          freelancerMatches: {
+            where: { status: MatchStatus.ACCEPTED },
+          },
+        },
+      },
+      teamReadStates: {
+        where: { userId },
+        select: { lastReadAt: true },
+      },
+    },
+  });
+
+  const eligible = candidateSessions.filter((s) =>
+    isTeamChannelSessionEligible(s, s._count.freelancerMatches),
+  );
+  if (eligible.length === 0) return 0;
+
+  const counts = await Promise.all(
+    eligible.map((ts) =>
+      prisma.teamMessage.count({
+        where: {
+          ideaSessionId: ts.id,
+          senderUserId: { not: userId },
+          ...(ts.teamReadStates[0]?.lastReadAt
+            ? { createdAt: { gt: ts.teamReadStates[0].lastReadAt } }
+            : {}),
+        },
+      }),
+    ),
+  );
+  return counts.reduce((sum, n) => sum + n, 0);
 }

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   Edit3,
   FileCheck2,
   FileSignature,
@@ -21,7 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, downloadProtectedFile } from '../lib/api';
 import { createChatWebSocket } from '../lib/chatSocket';
 import type {
   ContractRecord,
@@ -252,6 +253,7 @@ export function ContractsWorkspace({
     setIsEditingManual(false);
     setShowSignBox(false);
     setShowChangeRequestBox(false);
+    setChangeRequestNote('');
     setShowCancelBox(false);
     setCancelReason('');
   }, [activeContract?.id, activeContract?.version, activeContract?.status]);
@@ -813,6 +815,21 @@ export function ContractsWorkspace({
                           Track &amp; Verify
                         </button>
                       )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadProtectedFile(
+                          `/contracts/${activeContract.id}/pdf`,
+                          `verifylog-contract-${activeContract.contractCode}.pdf`,
+                        ).catch((err) =>
+                          setError(err instanceof Error ? err.message : 'Failed to download contract PDF'),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0E1019] hover:border-indigo-400 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
+                    >
+                      <Download className="w-3 h-3 text-indigo-300" />
+                      PDF
+                    </button>
                     {activeContract.permissions.canEdit && (
                       <button
                         type="button"
@@ -1247,6 +1264,21 @@ export function ContractsWorkspace({
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadProtectedFile(
+                          `/contracts/${activeContract.id}/pdf`,
+                          `verifylog-contract-${activeContract.contractCode}.pdf`,
+                        ).catch((err) =>
+                          setError(err instanceof Error ? err.message : 'Failed to download contract PDF'),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#0E1019] hover:border-indigo-400 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
+                    >
+                      <Download className="w-3 h-3 text-indigo-300" />
+                      PDF
+                    </button>
                     {activeContract.permissions.canEdit && (
                       <button
                         type="button"
@@ -1270,7 +1302,7 @@ export function ContractsWorkspace({
                     {activeContract.permissions.canSend && (
                       <button
                         type="button"
-                        disabled={acting}
+                        disabled={acting || generatingMatchId === activeContract.freelancerMatchId}
                         onClick={() => void handleSendForReview()}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
                       >
@@ -1282,11 +1314,12 @@ export function ContractsWorkspace({
                     {activeContract.permissions.canRequestChanges && (
                       <button
                         type="button"
+                        disabled={acting || generatingMatchId === activeContract.freelancerMatchId}
                         onClick={() => {
                           setShowSignBox(false);
                           setShowChangeRequestBox((v) => !v);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FF9F43]/50 bg-[#FF9F43]/15 hover:bg-[#FF9F43]/25 px-3.5 py-2 text-xs font-semibold text-[#FFB976] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FF9F43]/50 bg-[#FF9F43]/15 hover:bg-[#FF9F43]/25 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-[#FFB976] transition cursor-pointer"
                       >
                         <AlertTriangle className="w-3.5 h-3.5" />
                         Request Changes
@@ -1296,11 +1329,12 @@ export function ContractsWorkspace({
                     {activeContract.permissions.canSign && (
                       <button
                         type="button"
+                        disabled={acting || generatingMatchId === activeContract.freelancerMatchId}
                         onClick={() => {
                           setShowChangeRequestBox(false);
                           setShowSignBox((v) => !v);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#28C76F] hover:bg-[#22B362] px-4 py-2 text-xs font-bold text-[#0B1E13] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-50 px-4 py-2 text-xs font-bold text-[#0B1E13] transition cursor-pointer"
                       >
                         <FileSignature className="w-3.5 h-3.5" />
                         {isClient ? 'Sign Contract' : 'Approve & Sign Contract'}
@@ -1317,12 +1351,13 @@ export function ContractsWorkspace({
                     {activeContract.permissions.canCancel && (
                       <button
                         type="button"
+                        disabled={acting || generatingMatchId === activeContract.freelancerMatchId}
                         onClick={() => {
                           setShowSignBox(false);
                           setShowChangeRequestBox(false);
                           setShowCancelBox((v) => !v);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EA5455]/45 bg-[#EA5455]/10 hover:bg-[#EA5455]/20 px-3 py-2 text-xs font-semibold text-[#FCA5A5] transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EA5455]/45 bg-[#EA5455]/10 hover:bg-[#EA5455]/20 disabled:opacity-50 px-3 py-2 text-xs font-semibold text-[#FCA5A5] transition cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         Cancel Contract

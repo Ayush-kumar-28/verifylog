@@ -12,6 +12,7 @@ import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
 import { publishToUsers } from '../lib/chatEvents.js';
 import { createAndBroadcastMessage } from '../lib/chatService.js';
+import { buildEscrowReceiptPdfBuffer } from '../lib/pdfGenerator.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { computeRemainingHeldEscrow } from '../services/ai/disputeAgent.js';
 
@@ -266,6 +267,28 @@ router.post(
       }
 
       const transaction = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contract.id} FOR UPDATE`;
+
+        const activeDisputeInTx = await tx.contractDispute.findFirst({
+          where: {
+            contractId: contract.id,
+            status: {
+              in: [
+                DisputeStatus.OPEN,
+                DisputeStatus.UNDER_REVIEW,
+                DisputeStatus.PROPOSAL_PENDING,
+              ],
+            },
+          },
+          select: { id: true },
+        });
+        if (activeDisputeInTx) {
+          throw Object.assign(
+            new Error('Escrow cannot be funded while an active dispute is open on this contract.'),
+            { status: 409 },
+          );
+        }
+
         const updated = await tx.contract.updateMany({
           where: {
             id: contract.id,
@@ -342,5 +365,47 @@ router.post(
     }
   },
 );
+
+router.get('/contracts/:contractId/receipt.pdf', requireAuth, async (req, res, next) => {
+  try {
+    const contract = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: {
+        client: { select: { id: true, fullName: true } },
+        freelancer: { select: { id: true, fullName: true } },
+      },
+    });
+    if (!contract) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+
+    const isClient = contract.clientUserId === req.user.id;
+    const isFreelancer = contract.freelancerUserId === req.user.id;
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({ error: 'You do not have access to this escrow receipt' });
+      return;
+    }
+    if (isFreelancer && contract.status === ContractStatus.DRAFT) {
+      res.status(403).json({ error: 'Contract draft has not been sent yet' });
+      return;
+    }
+
+    const transactions = await prisma.escrowTransaction.findMany({
+      where: { contractId: contract.id },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const pdfBuffer = await buildEscrowReceiptPdfBuffer({ contract, transactions });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="verifylog-escrow-receipt-${contract.contractCode}.pdf"`,
+    );
+    res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

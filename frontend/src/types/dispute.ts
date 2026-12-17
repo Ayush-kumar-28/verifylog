@@ -1,4 +1,5 @@
 import type { RoleType } from './auth';
+import type { UploadedAttachment } from '../lib/api';
 import type { ContractMilestoneStatus, ContractStatus } from './contract';
 import type { VerificationVerdict } from './milestone';
 
@@ -36,6 +37,7 @@ export interface ContractDisputeRecord {
   title: string;
   description: string;
   evidenceNotes: string | null;
+  attachments?: UploadedAttachment[];
   status: DisputeStatus;
   proposedOutcome: DisputeProposalAction | null;
   proposedRefundAmount: number | null;

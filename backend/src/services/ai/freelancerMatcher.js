@@ -75,23 +75,37 @@ function expandSkillKeywords(skill) {
   return Array.from(keywords).filter((k) => k.length >= 2);
 }
 
-function parseNumberToken(raw, hasK) {
+function parseNumberToken(raw, unit = '') {
   const numeric = Number(String(raw).replace(/,/g, ''));
   if (!Number.isFinite(numeric) || numeric <= 0) return null;
-  return hasK ? numeric * 1000 : numeric;
+  const normalizedUnit = String(unit || '').trim().toLowerCase();
+  if (normalizedUnit === 'k') return numeric * 1000;
+  if (normalizedUnit.startsWith('lakh') || normalizedUnit.startsWith('lac')) {
+    return numeric * 100000;
+  }
+  if (normalizedUnit === 'cr' || normalizedUnit.startsWith('crore')) {
+    return numeric * 10000000;
+  }
+  return numeric;
 }
 
 /**
- * Extracts a numeric min/max budget from text like "$5,000 - $12,000" or "5k-10k".
+ * Extracts a numeric min/max budget from text like "$5,000 - $12,000", "5k-10k", or "2 lakhs".
  */
 export function parseBudgetRange(budgetText) {
   if (!budgetText || typeof budgetText !== 'string') return null;
-  const text = budgetText.trim();
+  const text = budgetText
+    .trim()
+    .replace(
+      /(?:[$₹€£]\s*)?\d[\d,]*(?:\.\d+)?\s*(?:\/\s*(?:hr|hrs|hour|hours|wk|week|mo|month)|per\s+(?:hour|hr|week|month))\b/gi,
+      ' ',
+    )
+    .trim();
   if (!text || /not\s+specified|not\s+decided|flexible|tbd/i.test(text)) {
     return null;
   }
 
-  const currency = /₹|inr|rs\.?/i.test(text)
+  const currency = /₹|inr|rs\.?|lakh|lakhs|lac|lacs|crore|crores|\bcr\b/i.test(text)
     ? 'INR'
     : /€|eur/i.test(text)
       ? 'EUR'
@@ -100,14 +114,17 @@ export function parseBudgetRange(budgetText) {
         : 'USD';
 
   const values = [];
-  const moneyRegex =
-    /(?:(?:[$₹€£]|\b(?:rs\.?|inr|usd|eur|gbp))\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?(?:\s*(?:-|–|to)\s*(?:[$₹€£]|\b(?:rs\.?|inr|usd|eur|gbp))?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?)?|\b(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:usd|inr|eur|gbp|rs\.?|rupees?|dollars?)\b|\b(\d[\d,]*(?:\.\d+)?)\s*(k)\b)/gi;
+  const unitGroup = '(k|lakhs?|lacs?|crores?|cr)';
+  const moneyRegex = new RegExp(
+    `(?:(?:[$₹€£]|\\b(?:rs\\.?|inr|usd|eur|gbp))\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${unitGroup}?(?:\\s*(?:-|–|to)\\s*(?:[$₹€£]|\\b(?:rs\\.?|inr|usd|eur|gbp))?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*${unitGroup}?)?|\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*${unitGroup}?\\s*(?:usd|inr|eur|gbp|rs\\.?|rupees?|dollars?)\\b|\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*${unitGroup}\\b)`,
+    'gi',
+  );
 
   for (const m of text.matchAll(moneyRegex)) {
-    const v1 = parseNumberToken(m[1] ?? m[5] ?? m[7], Boolean(m[2] ?? m[6] ?? m[8]));
+    const v1 = parseNumberToken(m[1] ?? m[5] ?? m[7], m[2] ?? m[6] ?? m[8]);
     if (v1 !== null) values.push(v1);
     if (m[3]) {
-      const v2 = parseNumberToken(m[3], Boolean(m[4]));
+      const v2 = parseNumberToken(m[3], m[4]);
       if (v2 !== null) values.push(v2);
     }
   }
@@ -117,8 +134,8 @@ export function parseBudgetRange(budgetText) {
       /\b\d[\d,]*(?:\.\d+)?\s*(?:weeks?|months?|days?|years?|hours?|hrs?|milestones?|phases?|revisions?|rounds?|items?|features?)\b/gi,
       ' ',
     );
-    for (const m of sanitized.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k)?/gi)) {
-      const v = parseNumberToken(m[1], Boolean(m[2]));
+    for (const m of sanitized.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|crores?|cr)?/gi)) {
+      const v = parseNumberToken(m[1], m[2]);
       if (v !== null) values.push(v);
     }
   }
@@ -237,6 +254,9 @@ function computeRateFit(profile, targetBudget, timelineWeeks) {
 
   if (maxRate <= affordableMax && minRate >= Math.round(affordableMin * 0.5)) {
     rateFitScore = 95;
+  } else if (maxRate <= affordableMax) {
+    rateFitScore = 90;
+    rateFitSummary = `${minRate}–${maxRate} ${currency}/hr is comfortably within implied hourly band (~${affordableMin}–${affordableMax} ${currency}/hr)`;
   } else if (minRate <= affordableMax * 1.15) {
     rateFitScore = 76;
     rateFitSummary = `${minRate}–${maxRate} ${currency}/hr is slightly above implied hourly band (~${affordableMin}–${affordableMax} ${currency}/hr)`;
@@ -439,13 +459,22 @@ export async function matchFreelancersForBrief({ session, candidates, teamRole =
       ? teamRole.requiredSkills
       : collectRequiredSkills(brief, memory);
 
+  const rawProjectBudgetText =
+    brief.clientTargetBudget ?? memory?.confirmedFacts?.budget ?? session.budgetHint ?? null;
+  const detectedCurrency = parseBudgetRange(rawProjectBudgetText)?.currency ?? 'USD';
+  const currencyPrefix =
+    detectedCurrency === 'INR'
+      ? 'INR '
+      : detectedCurrency === 'EUR'
+        ? 'EUR '
+        : detectedCurrency === 'GBP'
+          ? 'GBP '
+          : '$';
+
   const clientTargetBudgetText =
     typeof teamRole?.allocatedBudget === 'number' && teamRole.allocatedBudget > 0
-      ? `$${teamRole.allocatedBudget}`
-      : brief.clientTargetBudget ??
-        memory?.confirmedFacts?.budget ??
-        session.budgetHint ??
-        null;
+      ? `${currencyPrefix}${teamRole.allocatedBudget}`
+      : rawProjectBudgetText;
   const timelineText = teamRole?.estimatedDuration ?? brief.estimatedTimeline ?? session.timelineHint ?? null;
   const targetBudget = parseBudgetRange(clientTargetBudgetText);
   const timelineWeeks = parseTimelineWeeks(timelineText);

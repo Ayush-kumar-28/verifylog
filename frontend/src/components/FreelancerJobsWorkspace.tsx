@@ -20,13 +20,24 @@ import {
 } from 'lucide-react';
 import type { FreelancerMatchedJob, MatchStatus } from '../types/matching';
 
+export interface InvitationProposalPayload {
+  proposedRate?: number | null;
+  proposalType?: 'FIXED' | 'HOURLY';
+  proposedTimeline?: string;
+  proposalNote?: string;
+}
+
 interface FreelancerJobsWorkspaceProps {
   mode: 'jobs' | 'projects';
   jobs: FreelancerMatchedJob[];
   loading: boolean;
   respondingMatchId: string | null;
   searchQuery?: string;
-  onRespondToInvitation: (matchId: string, action: 'ACCEPT' | 'DECLINE') => void | Promise<void>;
+  onRespondToInvitation: (
+    matchId: string,
+    action: 'ACCEPT' | 'DECLINE',
+    proposal?: InvitationProposalPayload,
+  ) => void | Promise<void>;
   onOpenChat: (conversationId?: string | null) => void;
   onOpenTeamChat?: (sessionId: string) => void;
   onSwitchMode?: (mode: 'jobs' | 'projects') => void;
@@ -77,6 +88,25 @@ export function FreelancerJobsWorkspace({
   const [filter, setFilter] = useState<JobFilter>('ALL');
   // Track explicit user toggles; INVITED cards default to expanded so freelancers see full scope before accepting.
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
+  const [proposalOpenByMatch, setProposalOpenByMatch] = useState<Record<string, boolean>>({});
+  const [proposalErrorByMatch, setProposalErrorByMatch] = useState<Record<string, string | null>>({});
+  const [proposalDrafts, setProposalDrafts] = useState<
+    Record<string, { rate: string; type: 'FIXED' | 'HOURLY'; timeline: string; note: string }>
+  >({});
+
+  function getProposalDraft(matchId: string) {
+    return proposalDrafts[matchId] ?? { rate: '', type: 'FIXED' as const, timeline: '', note: '' };
+  }
+
+  function updateProposalDraft(
+    matchId: string,
+    patch: Partial<{ rate: string; type: 'FIXED' | 'HOURLY'; timeline: string; note: string }>,
+  ) {
+    setProposalDrafts((prev) => ({
+      ...prev,
+      [matchId]: { ...getProposalDraft(matchId), ...patch },
+    }));
+  }
 
   const isCardExpanded = (job: FreelancerMatchedJob): boolean => {
     if (typeof expandedOverrides[job.matchId] === 'boolean') {
@@ -702,6 +732,116 @@ export function FreelancerJobsWorkspace({
                     </div>
                   )}
 
+                  {/* Submitted Proposal Summary (when present) */}
+                  {job.proposal &&
+                    (job.proposal.proposedRate != null ||
+                      Boolean(job.proposal.proposedTimeline) ||
+                      Boolean(job.proposal.proposalNote)) && (
+                    <div className="rounded-xl border border-indigo-500/35 bg-indigo-500/10 p-3 text-xs space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 font-semibold text-indigo-200">
+                        <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
+                        <span>Your Submitted Quote:</span>
+                        {job.proposal.proposedRate != null ? (
+                          <span className="text-[#55E392]">
+                            ${job.proposal.proposedRate.toLocaleString('en-US')}{' '}
+                            {job.proposal.proposalType === 'HOURLY' ? '/ hr' : '(Fixed)'}
+                          </span>
+                        ) : null}
+                        {job.proposal.proposedTimeline ? (
+                          <span className="text-slate-300">· {job.proposal.proposedTimeline}</span>
+                        ) : null}
+                      </div>
+                      {job.proposal.proposalNote && (
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          {job.proposal.proposalNote}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Optional Rate Quote & Proposal Composer on INVITED cards */}
+                  {job.status === 'INVITED' && (
+                    <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-300">
+                          Optional Rate Quote &amp; Proposal
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProposalOpenByMatch((prev) => ({
+                              ...prev,
+                              [job.matchId]: !prev[job.matchId],
+                            }))
+                          }
+                          className="text-[11px] font-semibold text-[#4CE4F7] hover:underline cursor-pointer"
+                        >
+                          {proposalOpenByMatch[job.matchId]
+                            ? 'Hide Quote Form'
+                            : '+ Attach Rate Quote / Proposal'}
+                        </button>
+                      </div>
+
+                      {proposalOpenByMatch[job.matchId] && (
+                        <div className="space-y-2 pt-1">
+                          <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                            <div className="flex gap-1.5">
+                              <input
+                                type="number"
+                                min={1}
+                                value={getProposalDraft(job.matchId).rate}
+                                onChange={(e) => {
+                                  setProposalErrorByMatch((prev) => ({
+                                    ...prev,
+                                    [job.matchId]: null,
+                                  }));
+                                  updateProposalDraft(job.matchId, { rate: e.target.value });
+                                }}
+                                placeholder="Quote ($)"
+                                className="w-full rounded-lg border border-white/[0.08] bg-[#131622] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                              />
+                              <select
+                                value={getProposalDraft(job.matchId).type}
+                                onChange={(e) =>
+                                  updateProposalDraft(job.matchId, {
+                                    type: e.target.value as 'FIXED' | 'HOURLY',
+                                  })
+                                }
+                                className="rounded-lg border border-white/[0.08] bg-[#131622] px-2 py-1.5 text-[11px] text-white"
+                              >
+                                <option value="FIXED">Fixed</option>
+                                <option value="HOURLY">/ hr</option>
+                              </select>
+                            </div>
+                            <input
+                              type="text"
+                              value={getProposalDraft(job.matchId).timeline}
+                              onChange={(e) =>
+                                updateProposalDraft(job.matchId, { timeline: e.target.value })
+                              }
+                              placeholder="Proposed timeline (e.g. 3 weeks)"
+                              className="rounded-lg border border-white/[0.08] bg-[#131622] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={getProposalDraft(job.matchId).note}
+                              onChange={(e) =>
+                                updateProposalDraft(job.matchId, { note: e.target.value })
+                              }
+                              placeholder="Brief approach / cover note"
+                              className="rounded-lg border border-white/[0.08] bg-[#131622] px-2.5 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+                            />
+                          </div>
+                          {proposalErrorByMatch[job.matchId] && (
+                            <div className="text-[11px] text-rose-300">
+                              {proposalErrorByMatch[job.matchId]}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Invitation / Chat Footer Actions */}
                   {(job.status === 'INVITED' || job.status === 'ACCEPTED') && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#2E3350]">
@@ -736,7 +876,44 @@ export function FreelancerJobsWorkspace({
                             <button
                               type="button"
                               disabled={respondingMatchId === job.matchId}
-                              onClick={() => void onRespondToInvitation(job.matchId, 'ACCEPT')}
+                              onClick={() => {
+                                const draft = getProposalDraft(job.matchId);
+                                const rawRate = draft.rate.trim();
+                                const parsedRate = rawRate ? Number(rawRate) : NaN;
+                                if (rawRate && (!Number.isFinite(parsedRate) || Math.round(parsedRate) < 1)) {
+                                  setProposalOpenByMatch((prev) => ({
+                                    ...prev,
+                                    [job.matchId]: true,
+                                  }));
+                                  setProposalErrorByMatch((prev) => ({
+                                    ...prev,
+                                    [job.matchId]: 'Enter a whole-dollar quote of at least $1, or leave the rate blank.',
+                                  }));
+                                  return;
+                                }
+                                setProposalErrorByMatch((prev) => ({
+                                  ...prev,
+                                  [job.matchId]: null,
+                                }));
+                                const roundedRate =
+                                  rawRate && Number.isFinite(parsedRate) ? Math.round(parsedRate) : null;
+                                const hasQuote =
+                                  roundedRate !== null ||
+                                  draft.timeline.trim().length > 0 ||
+                                  draft.note.trim().length > 0;
+                                void onRespondToInvitation(
+                                  job.matchId,
+                                  'ACCEPT',
+                                  hasQuote
+                                    ? {
+                                        proposedRate: roundedRate,
+                                        proposalType: draft.type,
+                                        proposedTimeline: draft.timeline.trim() || undefined,
+                                        proposalNote: draft.note.trim() || undefined,
+                                      }
+                                    : undefined,
+                                );
+                              }}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-50 px-3.5 py-1.5 text-xs font-bold text-[#0B1E13] transition cursor-pointer"
                             >
                               {respondingMatchId === job.matchId ? (

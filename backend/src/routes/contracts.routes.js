@@ -17,6 +17,7 @@ import { buildDefaultFreelancerAvatarUrl } from '../lib/avatar.js';
 import { publishToUsers } from '../lib/chatEvents.js';
 import { createAndBroadcastMessage } from '../lib/chatService.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { buildContractPdfBuffer } from '../lib/pdfGenerator.js';
 import {
   generateInitialContractDraft,
   rebalanceMilestones,
@@ -482,10 +483,60 @@ router.get('/:contractId', async (req, res, next) => {
   }
 });
 
+router.get('/:contractId/pdf', async (req, res, next) => {
+  try {
+    const contract = await prisma.contract.findUnique({
+      where: { id: req.params.contractId },
+      include: CONTRACT_INCLUDE,
+    });
+    if (!contract) {
+      res.status(404).json({ error: 'Contract not found' });
+      return;
+    }
+
+    const isClient = contract.clientUserId === req.user.id;
+    const isFreelancer = contract.freelancerUserId === req.user.id;
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({ error: 'You do not have access to this contract' });
+      return;
+    }
+    if (isFreelancer && contract.status === ContractStatus.DRAFT) {
+      res.status(403).json({ error: 'This contract draft has not been sent by the client yet' });
+      return;
+    }
+
+    const pdfBuffer = await buildContractPdfBuffer(contract);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="verifylog-contract-${contract.contractCode}.pdf"`,
+    );
+    res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
 /**
  * Shared helper: drafts or regenerates a milestone-backed contract from an accepted FreelancerMatch.
  */
-async function upsertContractFromMatch({ match, clientUserId, customInstructions = '', req }) {
+async function upsertContractFromMatch({
+  match,
+  clientUserId,
+  customInstructions = '',
+  allowRegenerate = false,
+  req,
+}) {
+  const proposal =
+    match.proposedRate != null || match.proposedTimeline || match.proposalNote
+      ? {
+          proposedRate: match.proposedRate ?? null,
+          proposalType: match.proposalType ?? 'FIXED',
+          proposedTimeline: match.proposedTimeline ?? null,
+          proposalNote: match.proposalNote ?? null,
+        }
+      : null;
+
   const aiResult = await generateInitialContractDraft({
     ideaSession: match.ideaSession,
     match,
@@ -494,15 +545,50 @@ async function upsertContractFromMatch({ match, clientUserId, customInstructions
     freelancerProfile: match.freelancerProfile,
     chatMessages: match.conversation?.messages ?? [],
     customInstructions,
+    proposal,
   });
 
   const { draft, assistantReply, suggestedPrompts, aiProvider } = aiResult;
 
-  const saved = await prisma.$transaction(async (tx) => {
-    if (match.contract) {
-      await tx.contractMilestone.deleteMany({ where: { contractId: match.contract.id } });
-      return tx.contract.update({
-        where: { id: match.contract.id },
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "FreelancerMatch" WHERE id = ${match.id} FOR UPDATE`;
+
+    const freshMatch = await tx.freelancerMatch.findUnique({
+      where: { id: match.id },
+      select: {
+        id: true,
+        status: true,
+        freelancerUserId: true,
+        contract: {
+          include: CONTRACT_INCLUDE,
+        },
+      },
+    });
+
+    if (!freshMatch || freshMatch.status !== MatchStatus.ACCEPTED) {
+      throw Object.assign(
+        new Error('Contracts can only be generated after the freelancer accepts the invitation'),
+        { statusCode: 400 },
+      );
+    }
+
+    if (freshMatch.contract) {
+      if (!allowRegenerate) {
+        return { saved: freshMatch.contract, wasRegenerated: false, alreadyExists: true };
+      }
+      if (
+        freshMatch.contract.status !== ContractStatus.DRAFT &&
+        freshMatch.contract.status !== ContractStatus.CHANGES_REQUESTED
+      ) {
+        throw Object.assign(
+          new Error('Cannot regenerate a contract that is already sent or signed'),
+          { statusCode: 409 },
+        );
+      }
+
+      await tx.contractMilestone.deleteMany({ where: { contractId: freshMatch.contract.id } });
+      const saved = await tx.contract.update({
+        where: { id: freshMatch.contract.id },
         data: {
           title: draft.title,
           summary: draft.summary,
@@ -539,7 +625,7 @@ async function upsertContractFromMatch({ match, clientUserId, customInstructions
               role: ContractMessageRole.ASSISTANT,
               content: assistantReply,
               contractSnapshot: {
-                version: match.contract.version + 1,
+                version: freshMatch.contract.version + 1,
                 suggestedPrompts,
               },
             },
@@ -547,9 +633,10 @@ async function upsertContractFromMatch({ match, clientUserId, customInstructions
         },
         include: CONTRACT_INCLUDE,
       });
+      return { saved, wasRegenerated: true, alreadyExists: false };
     }
 
-    return tx.contract.create({
+    const saved = await tx.contract.create({
       data: {
         contractCode: generateContractCode(),
         ideaSessionId: match.ideaSession.id,
@@ -595,23 +682,26 @@ async function upsertContractFromMatch({ match, clientUserId, customInstructions
       },
       include: CONTRACT_INCLUDE,
     });
+    return { saved, wasRegenerated: false, alreadyExists: false };
   });
 
-  await recordAuditLog({
-    actorUserId: clientUserId,
-    action: match.contract ? 'CONTRACT_AI_REGENERATED' : 'CONTRACT_AI_GENERATED',
-    entityType: 'Contract',
-    entityId: saved.id,
-    metadata: {
-      contractCode: saved.contractCode,
-      totalAmount: saved.totalAmount,
-      milestoneCount: saved.milestones.length,
-      aiProvider,
-    },
-    req,
-  });
+  if (!outcome.alreadyExists) {
+    await recordAuditLog({
+      actorUserId: clientUserId,
+      action: outcome.wasRegenerated ? 'CONTRACT_AI_REGENERATED' : 'CONTRACT_AI_GENERATED',
+      entityType: 'Contract',
+      entityId: outcome.saved.id,
+      metadata: {
+        contractCode: outcome.saved.contractCode,
+        totalAmount: outcome.saved.totalAmount,
+        milestoneCount: outcome.saved.milestones.length,
+        aiProvider,
+      },
+      req,
+    });
+  }
 
-  return saved;
+  return outcome;
 }
 
 /**
@@ -691,16 +781,17 @@ router.post('/generate', requireRole(RoleType.CLIENT), async (req, res, next) =>
       return;
     }
 
-    const saved = await upsertContractFromMatch({
+    const { saved, wasRegenerated, alreadyExists } = await upsertContractFromMatch({
       match,
       clientUserId: req.user.id,
       customInstructions: customInstructions ?? '',
+      allowRegenerate: Boolean(regenerate),
       req,
     });
 
-    res.status(match.contract ? 200 : 201).json({
+    res.status(alreadyExists || wasRegenerated ? 200 : 201).json({
       contract: formatContract(saved, req.user.id),
-      alreadyExists: false,
+      alreadyExists,
     });
   } catch (err) {
     next(err);
@@ -770,20 +861,47 @@ router.post('/generate-team', requireRole(RoleType.CLIENT), async (req, res, nex
       return;
     }
 
+    const settled = await Promise.allSettled(
+      acceptedMatches.map((match) =>
+        upsertContractFromMatch({
+          match,
+          clientUserId: req.user.id,
+          customInstructions: customInstructions ?? '',
+          allowRegenerate: false,
+          req,
+        }),
+      ),
+    );
+
     const created = [];
-    for (const match of acceptedMatches) {
-      const saved = await upsertContractFromMatch({
-        match,
-        clientUserId: req.user.id,
-        customInstructions: customInstructions ?? '',
-        req,
+    const errors = [];
+    settled.forEach((outcome, index) => {
+      const m = acceptedMatches[index];
+      if (outcome.status === 'fulfilled') {
+        if (!outcome.value.alreadyExists) {
+          created.push(formatContract(outcome.value.saved, req.user.id));
+        }
+      } else {
+        errors.push({
+          matchId: m.id,
+          freelancerName: m.freelancerUser?.fullName ?? 'Freelancer',
+          error: outcome.reason?.message ?? 'Failed to draft contract',
+        });
+      }
+    });
+
+    if (created.length === 0 && errors.length > 0) {
+      res.status(502).json({
+        error: errors[0].error || 'Failed to generate team contracts',
+        errors,
       });
-      created.push(formatContract(saved, req.user.id));
+      return;
     }
 
     res.status(201).json({
       createdCount: created.length,
       contracts: created,
+      ...(errors.length > 0 ? { partialErrors: errors } : {}),
     });
   } catch (err) {
     next(err);
@@ -840,17 +958,37 @@ router.post('/:contractId/ai-message', async (req, res, next) => {
     });
 
     const updated = await prisma.$transaction(async (tx) => {
-      await tx.contractMessage.create({
-        data: {
-          contractId: contract.id,
-          senderUserId: req.user.id,
-          senderRole: userRole,
-          role: ContractMessageRole.USER,
-          content: parsed.data.message,
-        },
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contract.id} FOR UPDATE`;
+      const freshContract = await tx.contract.findUnique({
+        where: { id: contract.id },
+        select: { id: true, status: true, version: true },
       });
+      if (!freshContract) {
+        throw Object.assign(new Error('Contract not found'), { statusCode: 404 });
+      }
 
       if (aiResult.shouldUpdateContract && aiResult.updatedContract) {
+        const stillCanMutate =
+          isClient &&
+          (freshContract.status === ContractStatus.DRAFT ||
+            freshContract.status === ContractStatus.CHANGES_REQUESTED);
+        if (!stillCanMutate) {
+          throw Object.assign(
+            new Error('Contract status changed while AI revision was running; please refresh and retry.'),
+            { statusCode: 409 },
+          );
+        }
+
+        await tx.contractMessage.create({
+          data: {
+            contractId: contract.id,
+            senderUserId: req.user.id,
+            senderRole: userRole,
+            role: ContractMessageRole.USER,
+            content: parsed.data.message,
+          },
+        });
+
         const nextDraft = aiResult.updatedContract;
         await tx.contractMilestone.deleteMany({ where: { contractId: contract.id } });
         return tx.contract.update({
@@ -891,7 +1029,7 @@ router.post('/:contractId/ai-message', async (req, res, next) => {
                 role: ContractMessageRole.ASSISTANT,
                 content: aiResult.assistantReply,
                 contractSnapshot: {
-                  version: contract.version + 1,
+                  version: freshContract.version + 1,
                   suggestedPrompts: aiResult.suggestedPrompts,
                 },
               },
@@ -904,10 +1042,20 @@ router.post('/:contractId/ai-message', async (req, res, next) => {
       await tx.contractMessage.create({
         data: {
           contractId: contract.id,
+          senderUserId: req.user.id,
+          senderRole: userRole,
+          role: ContractMessageRole.USER,
+          content: parsed.data.message,
+        },
+      });
+
+      await tx.contractMessage.create({
+        data: {
+          contractId: contract.id,
           role: ContractMessageRole.ASSISTANT,
           content: aiResult.assistantReply,
           contractSnapshot: {
-            version: contract.version,
+            version: freshContract.version,
             suggestedPrompts: aiResult.suggestedPrompts,
             suggestedChangeRequestNote: aiResult.suggestedChangeRequestNote ?? null,
           },
@@ -963,45 +1111,48 @@ router.patch('/:contractId', requireRole(RoleType.CLIENT), async (req, res, next
       return;
     }
 
-    const existing = await prisma.contract.findUnique({
-      where: { id: req.params.contractId },
-      include: CONTRACT_INCLUDE,
-    });
-
-    if (!existing) {
-      res.status(404).json({ error: 'Contract not found' });
-      return;
-    }
-    if (existing.clientUserId !== req.user.id) {
-      res.status(403).json({ error: 'Only the client owner can edit this contract' });
-      return;
-    }
-    if (
-      existing.status !== ContractStatus.DRAFT &&
-      existing.status !== ContractStatus.CHANGES_REQUESTED
-    ) {
-      res.status(400).json({
-        error: 'Only draft or change-requested contracts can be edited',
-      });
-      return;
-    }
-
+    const contractId = req.params.contractId;
     const data = parsed.data;
-    const nextTotal = data.totalAmount ?? existing.totalAmount;
-    const sourceMilestones = data.milestones ?? existing.milestones;
-    const normalizedMilestones = rebalanceMilestones(sourceMilestones, nextTotal);
-
-    const validated = validateAndNormalizeContractDraft(
-      {
-        ...existing,
-        ...data,
-        totalAmount: nextTotal,
-        milestones: normalizedMilestones,
-      },
-      existing,
-    );
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId} FOR UPDATE`;
+      const existing = await tx.contract.findUnique({
+        where: { id: contractId },
+        include: CONTRACT_INCLUDE,
+      });
+
+      if (!existing) {
+        throw Object.assign(new Error('Contract not found'), { statusCode: 404 });
+      }
+      if (existing.clientUserId !== req.user.id) {
+        throw Object.assign(new Error('Only the client owner can edit this contract'), {
+          statusCode: 403,
+        });
+      }
+      if (
+        existing.status !== ContractStatus.DRAFT &&
+        existing.status !== ContractStatus.CHANGES_REQUESTED
+      ) {
+        throw Object.assign(
+          new Error('Only draft or change-requested contracts can be edited'),
+          { statusCode: 409 },
+        );
+      }
+
+      const nextTotal = data.totalAmount ?? existing.totalAmount;
+      const sourceMilestones = data.milestones ?? existing.milestones;
+      const normalizedMilestones = rebalanceMilestones(sourceMilestones, nextTotal);
+
+      const validated = validateAndNormalizeContractDraft(
+        {
+          ...existing,
+          ...data,
+          totalAmount: nextTotal,
+          milestones: normalizedMilestones,
+        },
+        existing,
+      );
+
       await tx.contractMilestone.deleteMany({ where: { contractId: existing.id } });
       return tx.contract.update({
         where: { id: existing.id },
@@ -1069,41 +1220,46 @@ router.patch('/:contractId', requireRole(RoleType.CLIENT), async (req, res, next
  */
 router.post('/:contractId/send', requireRole(RoleType.CLIENT), async (req, res, next) => {
   try {
-    const existing = await prisma.contract.findUnique({
-      where: { id: req.params.contractId },
-      include: CONTRACT_INCLUDE,
-    });
+    const contractId = req.params.contractId;
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId} FOR UPDATE`;
+      const existing = await tx.contract.findUnique({
+        where: { id: contractId },
+        include: CONTRACT_INCLUDE,
+      });
 
-    if (!existing) {
-      res.status(404).json({ error: 'Contract not found' });
-      return;
-    }
-    if (existing.clientUserId !== req.user.id) {
-      res.status(403).json({ error: 'Only the client owner can send this contract' });
-      return;
-    }
-    if (
-      existing.status !== ContractStatus.DRAFT &&
-      existing.status !== ContractStatus.CHANGES_REQUESTED
-    ) {
-      res.status(400).json({ error: 'Contract has already been sent or finalized' });
-      return;
-    }
+      if (!existing) {
+        throw Object.assign(new Error('Contract not found'), { statusCode: 404 });
+      }
+      if (existing.clientUserId !== req.user.id) {
+        throw Object.assign(new Error('Only the client owner can send this contract'), {
+          statusCode: 403,
+        });
+      }
+      if (
+        existing.status !== ContractStatus.DRAFT &&
+        existing.status !== ContractStatus.CHANGES_REQUESTED
+      ) {
+        throw Object.assign(new Error('Contract has already been sent or finalized'), {
+          statusCode: 400,
+        });
+      }
 
-    const updated = await prisma.contract.update({
-      where: { id: existing.id },
-      data: {
-        status: ContractStatus.SENT_FOR_REVIEW,
-        sentAt: new Date(),
-        changeRequestNote: null,
-        messages: {
-          create: {
-            role: ContractMessageRole.SYSTEM,
-            content: `${existing.client.fullName} sent contract v${existing.version} (${existing.contractCode}) to ${existing.freelancer.fullName} for review and signature.`,
+      return tx.contract.update({
+        where: { id: existing.id },
+        data: {
+          status: ContractStatus.SENT_FOR_REVIEW,
+          sentAt: new Date(),
+          changeRequestNote: null,
+          messages: {
+            create: {
+              role: ContractMessageRole.SYSTEM,
+              content: `${existing.client.fullName} sent contract v${existing.version} (${existing.contractCode}) to ${existing.freelancer.fullName} for review and signature.`,
+            },
           },
         },
-      },
-      include: CONTRACT_INCLUDE,
+        include: CONTRACT_INCLUDE,
+      });
     });
 
     await recordAuditLog({
@@ -1152,43 +1308,47 @@ router.post(
         return;
       }
 
-      const existing = await prisma.contract.findUnique({
-        where: { id: req.params.contractId },
-        include: CONTRACT_INCLUDE,
-      });
-
-      if (!existing) {
-        res.status(404).json({ error: 'Contract not found' });
-        return;
-      }
-      if (existing.freelancerUserId !== req.user.id) {
-        res.status(403).json({ error: 'You do not have access to this contract' });
-        return;
-      }
-      if (existing.status !== ContractStatus.SENT_FOR_REVIEW) {
-        res.status(400).json({
-          error: 'Changes can only be requested while a contract is awaiting review',
+      const contractId = req.params.contractId;
+      const updated = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId} FOR UPDATE`;
+        const existing = await tx.contract.findUnique({
+          where: { id: contractId },
+          include: CONTRACT_INCLUDE,
         });
-        return;
-      }
 
-      const updated = await prisma.contract.update({
-        where: { id: existing.id },
-        data: {
-          status: ContractStatus.CHANGES_REQUESTED,
-          changeRequestNote: parsed.data.note,
-          clientSignedAt: null,
-          clientSignatureName: null,
-          freelancerSignedAt: null,
-          freelancerSignatureName: null,
-          messages: {
-            create: {
-              role: ContractMessageRole.SYSTEM,
-              content: `${existing.freelancer.fullName} requested contract changes: "${parsed.data.note}"`,
+        if (!existing) {
+          throw Object.assign(new Error('Contract not found'), { statusCode: 404 });
+        }
+        if (existing.freelancerUserId !== req.user.id) {
+          throw Object.assign(new Error('You do not have access to this contract'), {
+            statusCode: 403,
+          });
+        }
+        if (existing.status !== ContractStatus.SENT_FOR_REVIEW) {
+          throw Object.assign(
+            new Error('Changes can only be requested while a contract is awaiting review'),
+            { statusCode: 400 },
+          );
+        }
+
+        return tx.contract.update({
+          where: { id: existing.id },
+          data: {
+            status: ContractStatus.CHANGES_REQUESTED,
+            changeRequestNote: parsed.data.note,
+            clientSignedAt: null,
+            clientSignatureName: null,
+            freelancerSignedAt: null,
+            freelancerSignatureName: null,
+            messages: {
+              create: {
+                role: ContractMessageRole.SYSTEM,
+                content: `${existing.freelancer.fullName} requested contract changes: "${parsed.data.note}"`,
+              },
             },
           },
-        },
-        include: CONTRACT_INCLUDE,
+          include: CONTRACT_INCLUDE,
+        });
       });
 
       await recordAuditLog({
@@ -1389,108 +1549,130 @@ router.post('/:contractId/cancel', async (req, res, next) => {
       return;
     }
 
-    const contract = await prisma.contract.findUnique({
-      where: { id: req.params.contractId },
-      include: CONTRACT_INCLUDE,
-    });
-    if (!contract) {
-      res.status(404).json({ error: 'Contract not found' });
-      return;
-    }
-    const isClient = contract.clientUserId === req.user.id;
-    const isFreelancer = contract.freelancerUserId === req.user.id;
-    if (!isClient && !isFreelancer) {
-      res.status(403).json({ error: 'You do not have access to this contract' });
-      return;
-    }
-
-    if (contract.status === ContractStatus.COMPLETED || contract.status === ContractStatus.CANCELLED) {
-      res.status(409).json({ error: `Contract is already ${contract.status.toLowerCase()}.` });
-      return;
-    }
-    if (contract.status === ContractStatus.DRAFT && !isClient) {
-      res.status(403).json({ error: 'Only the client can cancel a draft contract.' });
-      return;
-    }
-
-    const hasOpenDispute = (contract.disputes ?? []).some((d) =>
-      [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW, DisputeStatus.PROPOSAL_PENDING].includes(
-        d.status,
-      ),
-    );
-    if (hasOpenDispute) {
-      res.status(409).json({
-        error: 'An active dispute exists on this contract. Resolve or propose mutual cancellation in Disputes.',
-      });
-      return;
-    }
-
-    const hasApprovedMilestone = (contract.milestones ?? []).some(
-      (m) => m.status === ContractMilestoneStatus.APPROVED,
-    );
-    if ((contract.escrowReleasedAmount ?? 0) > 0 || hasApprovedMilestone) {
-      res.status(409).json({
-        error:
-          'Payouts or approved milestones already exist on this contract. Open a Dispute to negotiate a partial split or mutual settlement.',
-      });
-      return;
-    }
-
-    const wasDraft = contract.status === ContractStatus.DRAFT;
-    const refundAmount = Math.max(
-      0,
-      (contract.escrowFundedAmount ?? 0) -
-        (contract.escrowReleasedAmount ?? 0) -
-        (contract.escrowRefundedAmount ?? 0),
-    );
+    const contractId = req.params.contractId;
     const now = new Date();
-    const actorRole = isClient ? RoleType.CLIENT : RoleType.FREELANCER;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      if (refundAmount > 0) {
-        await tx.escrowTransaction.create({
+    const { updated, previousStatus, wasDraft, refundAmount } = await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contractId} FOR UPDATE`;
+
+        const contract = await tx.contract.findUnique({
+          where: { id: contractId },
+          include: CONTRACT_INCLUDE,
+        });
+        if (!contract) {
+          throw Object.assign(new Error('Contract not found'), { statusCode: 404 });
+        }
+        const isClient = contract.clientUserId === req.user.id;
+        const isFreelancer = contract.freelancerUserId === req.user.id;
+        if (!isClient && !isFreelancer) {
+          throw Object.assign(new Error('You do not have access to this contract'), {
+            statusCode: 403,
+          });
+        }
+
+        if (
+          contract.status === ContractStatus.COMPLETED ||
+          contract.status === ContractStatus.CANCELLED
+        ) {
+          throw Object.assign(
+            new Error(`Contract is already ${contract.status.toLowerCase()}.`),
+            { statusCode: 409 },
+          );
+        }
+        if (contract.status === ContractStatus.DRAFT && !isClient) {
+          throw Object.assign(new Error('Only the client can cancel a draft contract.'), {
+            statusCode: 403,
+          });
+        }
+
+        const hasOpenDispute = (contract.disputes ?? []).some((d) =>
+          [
+            DisputeStatus.OPEN,
+            DisputeStatus.UNDER_REVIEW,
+            DisputeStatus.PROPOSAL_PENDING,
+          ].includes(d.status),
+        );
+        if (hasOpenDispute) {
+          throw Object.assign(
+            new Error(
+              'An active dispute exists on this contract. Resolve or propose mutual cancellation in Disputes.',
+            ),
+            { statusCode: 409 },
+          );
+        }
+
+        const hasApprovedMilestone = (contract.milestones ?? []).some(
+          (m) => m.status === ContractMilestoneStatus.APPROVED,
+        );
+        if ((contract.escrowReleasedAmount ?? 0) > 0 || hasApprovedMilestone) {
+          throw Object.assign(
+            new Error(
+              'Payouts or approved milestones already exist on this contract. Open a Dispute to negotiate a partial split or mutual settlement.',
+            ),
+            { statusCode: 409 },
+          );
+        }
+
+        const draftFlag = contract.status === ContractStatus.DRAFT;
+        const computedRefund = Math.max(
+          0,
+          (contract.escrowFundedAmount ?? 0) -
+            (contract.escrowReleasedAmount ?? 0) -
+            (contract.escrowRefundedAmount ?? 0),
+        );
+        const actorRole = isClient ? RoleType.CLIENT : RoleType.FREELANCER;
+
+        if (computedRefund > 0) {
+          await tx.escrowTransaction.create({
+            data: {
+              referenceCode: generateEscrowRefCode(),
+              contractId: contract.id,
+              clientUserId: contract.clientUserId,
+              freelancerUserId: contract.freelancerUserId,
+              type: EscrowTransactionType.REFUND,
+              status: EscrowTransactionStatus.REFUNDED,
+              amount: computedRefund,
+              currency: contract.currency,
+              note: `Pre-payout contract cancellation refund: ${parsed.data.reason}`,
+            },
+          });
+        }
+
+        const nextContract = await tx.contract.update({
+          where: { id: contract.id },
           data: {
-            referenceCode: generateEscrowRefCode(),
+            status: ContractStatus.CANCELLED,
+            cancelledAt: now,
+            cancellationReason: parsed.data.reason,
+            ...(computedRefund > 0
+              ? { escrowRefundedAmount: { increment: computedRefund } }
+              : {}),
+          },
+          include: CONTRACT_INCLUDE,
+        });
+
+        await tx.contractMessage.create({
+          data: {
             contractId: contract.id,
-            clientUserId: contract.clientUserId,
-            freelancerUserId: contract.freelancerUserId,
-            type: EscrowTransactionType.REFUND,
-            status: EscrowTransactionStatus.REFUNDED,
-            amount: refundAmount,
-            currency: contract.currency,
-            note: `Pre-payout contract cancellation refund: ${parsed.data.reason}`,
+            senderUserId: req.user.id,
+            senderRole: actorRole,
+            role: ContractMessageRole.SYSTEM,
+            content:
+              computedRefund > 0
+                ? `Contract cancelled (${actorRole}): ${parsed.data.reason}. Held escrow of ${contract.currency} ${computedRefund} refunded to client.`
+                : `Contract cancelled (${actorRole}): ${parsed.data.reason}.`,
           },
         });
-      }
 
-      const nextContract = await tx.contract.update({
-        where: { id: contract.id },
-        data: {
-          status: ContractStatus.CANCELLED,
-          cancelledAt: now,
-          cancellationReason: parsed.data.reason,
-          ...(refundAmount > 0
-            ? { escrowRefundedAmount: { increment: refundAmount } }
-            : {}),
-        },
-        include: CONTRACT_INCLUDE,
-      });
-
-      await tx.contractMessage.create({
-        data: {
-          contractId: contract.id,
-          senderUserId: req.user.id,
-          senderRole: actorRole,
-          role: ContractMessageRole.SYSTEM,
-          content:
-            refundAmount > 0
-              ? `Contract cancelled (${actorRole}): ${parsed.data.reason}. Held escrow of ${contract.currency} ${refundAmount} refunded to client.`
-              : `Contract cancelled (${actorRole}): ${parsed.data.reason}.`,
-        },
-      });
-
-      return nextContract;
-    });
+        return {
+          updated: nextContract,
+          previousStatus: contract.status,
+          wasDraft: draftFlag,
+          refundAmount: computedRefund,
+        };
+      },
+    );
 
     await recordAuditLog({
       actorUserId: req.user.id,
@@ -1498,7 +1680,7 @@ router.post('/:contractId/cancel', async (req, res, next) => {
       entityType: 'Contract',
       entityId: updated.id,
       metadata: {
-        previousStatus: contract.status,
+        previousStatus,
         reason: parsed.data.reason,
         refundAmount,
       },

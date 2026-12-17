@@ -9,9 +9,11 @@ import {
   EscrowTransactionStatus,
   EscrowTransactionType,
   RoleType,
+  UploadContextType,
 } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { recordAuditLog } from '../lib/audit.js';
+import { resolveUploadedAttachments } from '../lib/attachments.js';
 import { publishToUsers } from '../lib/chatEvents.js';
 import { createAndBroadcastMessage } from '../lib/chatService.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -40,6 +42,12 @@ const openDisputeSchema = z.object({
     .min(12, 'Please describe the issue in at least 12 characters')
     .max(3000),
   evidenceNotes: z.string().trim().max(2000).optional().nullable(),
+  attachmentIds: z.array(z.string().min(1)).max(5).optional().default([]),
+});
+
+const attachDisputeEvidenceSchema = z.object({
+  attachmentIds: z.array(z.string().min(1)).min(1, 'Select at least one evidence file').max(5),
+  note: z.string().trim().max(600).optional().nullable(),
 });
 
 const proposeResolutionSchema = z.object({
@@ -167,6 +175,7 @@ function formatDispute(dispute, viewerUserId) {
     title: dispute.title,
     description: dispute.description,
     evidenceNotes: dispute.evidenceNotes,
+    attachments: Array.isArray(dispute.attachments) ? dispute.attachments : [],
     status: dispute.status,
     proposedOutcome: dispute.proposedOutcome,
     proposedRefundAmount: dispute.proposedRefundAmount,
@@ -305,7 +314,8 @@ router.post('/', async (req, res, next) => {
       return;
     }
 
-    const { contractId, milestoneId, reason, title, description, evidenceNotes } = parsed.data;
+    const { contractId, milestoneId, reason, title, description, evidenceNotes, attachmentIds } =
+      parsed.data;
 
     const contract = await prisma.contract.findUnique({
       where: { id: contractId },
@@ -354,6 +364,13 @@ router.post('/', async (req, res, next) => {
     const openedByRole =
       contract.clientUserId === req.user.id ? RoleType.CLIENT : RoleType.FREELANCER;
 
+    const attachments = await resolveUploadedAttachments({
+      attachmentIds,
+      contextType: UploadContextType.DISPUTE,
+      contextId: contract.id,
+      uploaderUserId: req.user.id,
+    });
+
     const mediation = await mediateContractDispute({
       contract,
       milestone: targetMilestone,
@@ -365,6 +382,31 @@ router.post('/', async (req, res, next) => {
     });
 
     const created = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${contract.id} FOR UPDATE`;
+
+      const freshContract = await tx.contract.findUnique({
+        where: { id: contract.id },
+        select: { status: true },
+      });
+      if (!freshContract || freshContract.status !== ContractStatus.SIGNED_ACTIVE) {
+        throw Object.assign(new Error('Disputes can only be opened on signed active contracts.'), {
+          statusCode: 409,
+        });
+      }
+
+      const activeInTx = await tx.contractDispute.findFirst({
+        where: {
+          contractId: contract.id,
+          status: { in: ACTIVE_DISPUTE_STATUSES },
+        },
+        select: { id: true },
+      });
+      if (activeInTx) {
+        throw Object.assign(new Error('An active dispute is already open on this contract.'), {
+          statusCode: 409,
+        });
+      }
+
       const dispute = await tx.contractDispute.create({
         data: {
           contractId: contract.id,
@@ -375,6 +417,7 @@ router.post('/', async (req, res, next) => {
           title,
           description,
           evidenceNotes: evidenceNotes || null,
+          attachments: attachments.length > 0 ? attachments : undefined,
           status: DisputeStatus.OPEN,
           aiMediationSummary: mediation.aiMediationSummary,
           aiRecommendedOutcome: mediation.aiRecommendedOutcome,
@@ -429,6 +472,90 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+router.post('/:disputeId/evidence', async (req, res, next) => {
+  try {
+    const parsed = attachDisputeEvidenceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid evidence payload' });
+      return;
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "ContractDispute" WHERE id = ${req.params.disputeId} FOR UPDATE`;
+      const dispute = await tx.contractDispute.findUnique({
+        where: { id: req.params.disputeId },
+        include: DISPUTE_INCLUDE,
+      });
+      if (!dispute) {
+        const err = new Error('Dispute not found');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (
+        dispute.contract.clientUserId !== req.user.id &&
+        dispute.contract.freelancerUserId !== req.user.id
+      ) {
+        const err = new Error('Only contract participants can upload dispute evidence');
+        err.statusCode = 403;
+        throw err;
+      }
+      if (!ACTIVE_DISPUTE_STATUSES.includes(dispute.status)) {
+        const err = new Error('Cannot add evidence to a closed dispute.');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const newAttachments = await resolveUploadedAttachments({
+        attachmentIds: parsed.data.attachmentIds,
+        contextType: UploadContextType.DISPUTE,
+        contextIds: [dispute.id, dispute.contractId],
+        uploaderUserId: req.user.id,
+        db: tx,
+      });
+
+      const existingAttachments = Array.isArray(dispute.attachments) ? dispute.attachments : [];
+      const seenIds = new Set(existingAttachments.map((a) => a?.fileId));
+      const merged = [
+        ...existingAttachments,
+        ...newAttachments.filter((a) => !seenIds.has(a.fileId)),
+      ].slice(0, 15);
+
+      return tx.contractDispute.update({
+        where: { id: dispute.id },
+        data: {
+          attachments: merged,
+          ...(parsed.data.note
+            ? {
+                evidenceNotes: dispute.evidenceNotes
+                  ? `${dispute.evidenceNotes}\n\n[${req.user.fullName}]: ${parsed.data.note}`
+                  : `[${req.user.fullName}]: ${parsed.data.note}`,
+              }
+            : {}),
+        },
+        include: DISPUTE_INCLUDE,
+      });
+    });
+
+    publishToUsers(
+      [updated.contract.clientUserId, updated.contract.freelancerUserId],
+      'dispute_updated',
+      {
+        disputeId: updated.id,
+        contractId: updated.contractId,
+        status: updated.status,
+      },
+    );
+
+    res.json({ dispute: formatDispute(updated, req.user.id) });
+  } catch (err) {
+    if (err?.statusCode) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    next(err);
+  }
+});
+
 router.post('/:disputeId/propose', async (req, res, next) => {
   try {
     const parsed = proposeResolutionSchema.safeParse(req.body);
@@ -457,20 +584,34 @@ router.post('/:disputeId/propose', async (req, res, next) => {
       return;
     }
 
-    const remainingHeld = computeRemainingHeldEscrow(dispute.contract);
     const { outcome, refundAmount, note } = parsed.data;
-    const validation = validateProposalAmounts(outcome, remainingHeld, refundAmount);
-    if (!validation.valid) {
-      res.status(400).json({ error: validation.error });
-      return;
-    }
-
     const proposerRole =
       dispute.contract.clientUserId === req.user.id ? RoleType.CLIENT : RoleType.FREELANCER;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const nextDispute = await tx.contractDispute.update({
+    const { updated, appliedValidation } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${dispute.contractId} FOR UPDATE`;
+
+      const freshDispute = await tx.contractDispute.findUnique({
         where: { id: dispute.id },
+        include: DISPUTE_INCLUDE,
+      });
+      if (!freshDispute || !ACTIVE_DISPUTE_STATUSES.includes(freshDispute.status)) {
+        throw Object.assign(new Error('This dispute is already resolved or withdrawn.'), {
+          statusCode: 409,
+        });
+      }
+      if (freshDispute.contract.status !== ContractStatus.SIGNED_ACTIVE) {
+        throw Object.assign(new Error('Contract is no longer active.'), { statusCode: 409 });
+      }
+
+      const remainingHeld = computeRemainingHeldEscrow(freshDispute.contract);
+      const validation = validateProposalAmounts(outcome, remainingHeld, refundAmount);
+      if (!validation.valid) {
+        throw Object.assign(new Error(validation.error), { statusCode: 400 });
+      }
+
+      const nextDispute = await tx.contractDispute.update({
+        where: { id: freshDispute.id },
         data: {
           status: DisputeStatus.PROPOSAL_PENDING,
           proposedOutcome: outcome,
@@ -484,15 +625,15 @@ router.post('/:disputeId/propose', async (req, res, next) => {
 
       await tx.contractMessage.create({
         data: {
-          contractId: dispute.contractId,
+          contractId: freshDispute.contractId,
           senderUserId: req.user.id,
           senderRole: proposerRole,
           role: ContractMessageRole.SYSTEM,
-          content: `Settlement proposed (${outcome}): Refund ${dispute.contract.currency} ${validation.refundAmount}, Release ${dispute.contract.currency} ${validation.releaseAmount}.`,
+          content: `Settlement proposed (${outcome}): Refund ${freshDispute.contract.currency} ${validation.refundAmount}, Release ${freshDispute.contract.currency} ${validation.releaseAmount}.`,
         },
       });
 
-      return nextDispute;
+      return { updated: nextDispute, appliedValidation: validation };
     });
 
     await recordAuditLog({
@@ -503,8 +644,8 @@ router.post('/:disputeId/propose', async (req, res, next) => {
       metadata: {
         contractId: dispute.contractId,
         outcome,
-        refundAmount: validation.refundAmount,
-        releaseAmount: validation.releaseAmount,
+        refundAmount: appliedValidation.refundAmount,
+        releaseAmount: appliedValidation.releaseAmount,
       },
       req,
     });
@@ -512,7 +653,7 @@ router.post('/:disputeId/propose', async (req, res, next) => {
     await notifyProjectChatSafely(
       dispute.contract.conversationId,
       req.user.id,
-      `Settlement proposed on "${dispute.contract.title}": ${outcome} (Refund ${dispute.contract.currency} ${validation.refundAmount.toLocaleString()}, Release ${dispute.contract.currency} ${validation.releaseAmount.toLocaleString()}).`,
+      `Settlement proposed on "${dispute.contract.title}": ${outcome} (Refund ${dispute.contract.currency} ${appliedValidation.refundAmount.toLocaleString()}, Release ${dispute.contract.currency} ${appliedValidation.releaseAmount.toLocaleString()}).`,
     );
 
     publishToUsers(
@@ -569,8 +710,30 @@ router.post('/:disputeId/respond', async (req, res, next) => {
 
     if (decision === 'REJECT') {
       const updated = await prisma.$transaction(async (tx) => {
-        const nextDispute = await tx.contractDispute.update({
+        await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${dispute.contractId} FOR UPDATE`;
+        const freshDispute = await tx.contractDispute.findUnique({
           where: { id: dispute.id },
+          include: DISPUTE_INCLUDE,
+        });
+        if (
+          !freshDispute ||
+          freshDispute.status !== DisputeStatus.PROPOSAL_PENDING ||
+          !freshDispute.proposedOutcome
+        ) {
+          throw Object.assign(
+            new Error('No pending settlement proposal exists for this dispute.'),
+            { statusCode: 409 },
+          );
+        }
+        if (freshDispute.proposedByUserId === req.user.id) {
+          throw Object.assign(
+            new Error('The counterparty must accept or reject your proposal.'),
+            { statusCode: 403 },
+          );
+        }
+
+        const nextDispute = await tx.contractDispute.update({
+          where: { id: freshDispute.id },
           data: {
             status: DisputeStatus.UNDER_REVIEW,
             proposedOutcome: null,
@@ -584,7 +747,7 @@ router.post('/:disputeId/respond', async (req, res, next) => {
 
         await tx.contractMessage.create({
           data: {
-            contractId: dispute.contractId,
+            contractId: freshDispute.contractId,
             senderUserId: req.user.id,
             senderRole: responderRole,
             role: ContractMessageRole.SYSTEM,
@@ -618,20 +781,47 @@ router.post('/:disputeId/respond', async (req, res, next) => {
       return;
     }
 
-    // ACCEPT: execute settlement atomically
+    // ACCEPT: execute settlement atomically from locked dispute & contract state
     const now = new Date();
-    const outcome = dispute.proposedOutcome;
-    const refundAmount = dispute.proposedRefundAmount ?? 0;
-    const releaseAmount = dispute.proposedReleaseAmount ?? 0;
-    const outcomeToDisputeStatus =
-      outcome === DisputeProposalAction.RESUME_WORK
-        ? DisputeStatus.RESOLVED_RESUME
-        : outcome === DisputeProposalAction.PARTIAL_SPLIT
-          ? DisputeStatus.RESOLVED_SPLIT
-          : DisputeStatus.RESOLVED_REFUND;
-    const cancelsContract = outcome !== DisputeProposalAction.RESUME_WORK;
+    const {
+      resolvedDispute: result,
+      outcome,
+      refundAmount,
+      releaseAmount,
+      outcomeToDisputeStatus,
+      cancelsContract,
+    } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${dispute.contractId} FOR UPDATE`;
 
-    const result = await prisma.$transaction(async (tx) => {
+      const freshDispute = await tx.contractDispute.findUnique({
+        where: { id: dispute.id },
+        select: {
+          id: true,
+          status: true,
+          title: true,
+          proposedOutcome: true,
+          proposedRefundAmount: true,
+          proposedReleaseAmount: true,
+          proposedByUserId: true,
+        },
+      });
+      if (
+        !freshDispute ||
+        freshDispute.status !== DisputeStatus.PROPOSAL_PENDING ||
+        !freshDispute.proposedOutcome
+      ) {
+        throw Object.assign(
+          new Error('No pending settlement proposal exists for this dispute.'),
+          { statusCode: 409 },
+        );
+      }
+      if (freshDispute.proposedByUserId === req.user.id) {
+        throw Object.assign(
+          new Error('The counterparty must accept or reject your proposal.'),
+          { statusCode: 403 },
+        );
+      }
+
       const freshContract = await tx.contract.findUnique({
         where: { id: dispute.contractId },
         select: {
@@ -648,15 +838,27 @@ router.post('/:disputeId/respond', async (req, res, next) => {
       if (!freshContract || freshContract.status !== ContractStatus.SIGNED_ACTIVE) {
         throw Object.assign(new Error('Contract is no longer active.'), { statusCode: 409 });
       }
+
+      const appliedOutcome = freshDispute.proposedOutcome;
+      const appliedRefund = freshDispute.proposedRefundAmount ?? 0;
+      const appliedRelease = freshDispute.proposedReleaseAmount ?? 0;
+      const nextDisputeStatus =
+        appliedOutcome === DisputeProposalAction.RESUME_WORK
+          ? DisputeStatus.RESOLVED_RESUME
+          : appliedOutcome === DisputeProposalAction.PARTIAL_SPLIT
+            ? DisputeStatus.RESOLVED_SPLIT
+            : DisputeStatus.RESOLVED_REFUND;
+      const shouldCancelContract = appliedOutcome !== DisputeProposalAction.RESUME_WORK;
+
       const remainingHeld = computeRemainingHeldEscrow(freshContract);
-      if (refundAmount + releaseAmount > remainingHeld) {
+      if (appliedRefund + appliedRelease > remainingHeld) {
         throw Object.assign(
           new Error('Settlement exceeds remaining held escrow balance.'),
           { statusCode: 409 },
         );
       }
 
-      if (refundAmount > 0) {
+      if (appliedRefund > 0) {
         await tx.escrowTransaction.create({
           data: {
             referenceCode: generateEscrowRefCode(),
@@ -665,14 +867,14 @@ router.post('/:disputeId/respond', async (req, res, next) => {
             freelancerUserId: freshContract.freelancerUserId,
             type: EscrowTransactionType.REFUND,
             status: EscrowTransactionStatus.REFUNDED,
-            amount: refundAmount,
+            amount: appliedRefund,
             currency: freshContract.currency,
-            note: `Dispute settlement refund (${outcome}): ${dispute.title}`,
+            note: `Dispute settlement refund (${appliedOutcome}): ${freshDispute.title}`,
           },
         });
       }
 
-      if (releaseAmount > 0) {
+      if (appliedRelease > 0) {
         await tx.escrowTransaction.create({
           data: {
             referenceCode: generateEscrowRefCode(),
@@ -681,35 +883,36 @@ router.post('/:disputeId/respond', async (req, res, next) => {
             freelancerUserId: freshContract.freelancerUserId,
             type: EscrowTransactionType.MILESTONE_RELEASED,
             status: EscrowTransactionStatus.RELEASED,
-            amount: releaseAmount,
+            amount: appliedRelease,
             currency: freshContract.currency,
-            note: `Dispute partial settlement release: ${dispute.title}`,
+            note: `Dispute partial settlement release: ${freshDispute.title}`,
           },
         });
       }
 
-      if (cancelsContract) {
+      if (shouldCancelContract) {
         await tx.contract.update({
           where: { id: freshContract.id },
           data: {
             status: ContractStatus.CANCELLED,
             cancelledAt: now,
-            cancellationReason: note || `Resolved via dispute (${outcome}): ${dispute.title}`,
-            ...(refundAmount > 0
-              ? { escrowRefundedAmount: { increment: refundAmount } }
+            cancellationReason:
+              note || `Resolved via dispute (${appliedOutcome}): ${freshDispute.title}`,
+            ...(appliedRefund > 0
+              ? { escrowRefundedAmount: { increment: appliedRefund } }
               : {}),
-            ...(releaseAmount > 0
-              ? { escrowReleasedAmount: { increment: releaseAmount } }
+            ...(appliedRelease > 0
+              ? { escrowReleasedAmount: { increment: appliedRelease } }
               : {}),
           },
         });
       }
 
       const resolvedDispute = await tx.contractDispute.update({
-        where: { id: dispute.id },
+        where: { id: freshDispute.id },
         data: {
-          status: outcomeToDisputeStatus,
-          resolutionNote: note || `Agreed to ${outcome}`,
+          status: nextDisputeStatus,
+          resolutionNote: note || `Agreed to ${appliedOutcome}`,
           resolvedAt: now,
         },
         include: DISPUTE_INCLUDE,
@@ -721,13 +924,20 @@ router.post('/:disputeId/respond', async (req, res, next) => {
           senderUserId: req.user.id,
           senderRole: responderRole,
           role: ContractMessageRole.SYSTEM,
-          content: cancelsContract
-            ? `Dispute resolved (${outcome}): Contract cancelled. Refunded ${freshContract.currency} ${refundAmount}, released ${freshContract.currency} ${releaseAmount}.`
-            : `Dispute resolved (${outcome}): Contract work resumed with escrow intact.`,
+          content: shouldCancelContract
+            ? `Dispute resolved (${appliedOutcome}): Contract cancelled. Refunded ${freshContract.currency} ${appliedRefund}, released ${freshContract.currency} ${appliedRelease}.`
+            : `Dispute resolved (${appliedOutcome}): Contract work resumed with escrow intact.`,
         },
       });
 
-      return resolvedDispute;
+      return {
+        resolvedDispute,
+        outcome: appliedOutcome,
+        refundAmount: appliedRefund,
+        releaseAmount: appliedRelease,
+        outcomeToDisputeStatus: nextDisputeStatus,
+        cancelsContract: shouldCancelContract,
+      };
     });
 
     await recordAuditLog({
@@ -813,6 +1023,16 @@ router.post('/:disputeId/withdraw', async (req, res, next) => {
       dispute.contract.clientUserId === req.user.id ? RoleType.CLIENT : RoleType.FREELANCER;
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Contract" WHERE id = ${dispute.contractId} FOR UPDATE`;
+
+      const freshDispute = await tx.contractDispute.findUnique({
+        where: { id: dispute.id },
+        select: { id: true, status: true },
+      });
+      if (!freshDispute || !ACTIVE_DISPUTE_STATUSES.includes(freshDispute.status)) {
+        throw Object.assign(new Error('This dispute is already closed.'), { statusCode: 409 });
+      }
+
       const nextDispute = await tx.contractDispute.update({
         where: { id: dispute.id },
         data: {

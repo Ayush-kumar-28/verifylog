@@ -247,6 +247,8 @@ router.post('/', requireAuth, async (req, res) => {
       });
 
       if (isClientReviewer) {
+        await tx.$queryRaw`SELECT id FROM "FreelancerProfile" WHERE "userId" = ${contract.freelancerUserId} FOR UPDATE`;
+
         const [agg, completedCount] = await Promise.all([
           tx.projectReview.aggregate({
             where: { revieweeUserId: contract.freelancerUserId },

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Star,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, downloadProtectedFile } from '../lib/api';
 import { createChatWebSocket } from '../lib/chatSocket';
 import type { RoleType } from '../types/auth';
 import type {
@@ -341,7 +341,7 @@ export function FinancialsLedgerWorkspace({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   const summary = ledger?.summary;
@@ -577,6 +577,24 @@ export function FinancialsLedgerWorkspace({
                                 Milestones
                               </button>
                             )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void downloadProtectedFile(
+                                `/financials/contracts/${c.id}/receipt.pdf`,
+                                `verifylog-escrow-receipt-${c.contractCode}.pdf`,
+                              ).catch((err) =>
+                                setError(
+                                  err instanceof Error ? err.message : 'Failed to download receipt PDF',
+                                ),
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#131622] hover:border-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-indigo-200 cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            Receipt PDF
+                          </button>
 
                           <button
                             type="button"

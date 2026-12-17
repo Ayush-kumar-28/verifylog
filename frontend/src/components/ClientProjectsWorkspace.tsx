@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Briefcase,
@@ -28,7 +28,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, toSafeHttpUrl } from '../lib/api';
 import type {
   ApprovedBriefSummary,
   FreelancerMatchRecord,
@@ -134,6 +134,7 @@ export function ClientProjectsWorkspace({
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [updatingMatchId, setUpdatingMatchId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const detailRequestSeqRef = useRef(0);
 
   const loadProjects = useCallback(async () => {
     setLoadingProjects(true);
@@ -156,6 +157,7 @@ export function ClientProjectsWorkspace({
   }, [loadProjects]);
 
   const loadSelectedProjectDetails = useCallback(async (projectId: string) => {
+    const reqId = ++detailRequestSeqRef.current;
     setLoadingDetails(true);
     setError(null);
     try {
@@ -166,6 +168,7 @@ export function ClientProjectsWorkspace({
         }>(`/matching/sessions/${projectId}`),
         apiRequest<ProjectTeamDetailResponse>(`/matching/sessions/${projectId}/team`),
       ]);
+      if (detailRequestSeqRef.current !== reqId) return;
       setSelectedProject(sessionRes.session);
       setMatches(sessionRes.matches);
       setTeamDetail(teamRes);
@@ -180,9 +183,12 @@ export function ClientProjectsWorkspace({
         })),
       );
     } catch (err) {
+      if (detailRequestSeqRef.current !== reqId) return;
       setError(err instanceof Error ? err.message : 'Failed to load project details');
     } finally {
-      setLoadingDetails(false);
+      if (detailRequestSeqRef.current === reqId) {
+        setLoadingDetails(false);
+      }
     }
   }, []);
 
@@ -196,6 +202,8 @@ export function ClientProjectsWorkspace({
     setTeamDetail(null);
 
     if (!selectedProjectId) {
+      detailRequestSeqRef.current += 1;
+      setLoadingDetails(false);
       setSelectedProject(null);
       return;
     }
@@ -292,7 +300,7 @@ export function ClientProjectsWorkspace({
     setError(null);
     try {
       const hiringMode: HiringMode =
-        selectedProject.hiringMode === 'TEAM' || draftRoles.length > 1 ? 'TEAM' : 'SINGLE';
+        draftRoles.length > 1 || (draftRoles[0]?.headcount ?? 1) > 1 ? 'TEAM' : 'SINGLE';
       const res = await apiRequest<{
         session: ApprovedBriefSummary;
         matches?: FreelancerMatchRecord[];
@@ -706,9 +714,9 @@ export function ClientProjectsWorkspace({
 
                         {project.recommendedSkills.length > 0 && (
                           <div className="flex flex-wrap gap-1">
-                            {project.recommendedSkills.slice(0, 4).map((skill) => (
+                            {project.recommendedSkills.slice(0, 4).map((skill, sIdx) => (
                               <span
-                                key={skill}
+                                key={`${skill}-${sIdx}`}
                                 className="rounded-md bg-[#131622] border border-[#383E63] px-2 py-0.5 text-[10.5px] text-slate-300"
                               >
                                 {skill}
@@ -811,9 +819,9 @@ export function ClientProjectsWorkspace({
                 {selectedProject.recommendedSkills.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-slate-400 mr-1">Required skills:</span>
-                    {selectedProject.recommendedSkills.map((skill) => (
+                    {selectedProject.recommendedSkills.map((skill, sIdx) => (
                       <span
-                        key={skill}
+                        key={`${skill}-${sIdx}`}
                         className="rounded-lg bg-[#2A2F4D] border border-white/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-slate-300"
                       >
                         {skill}
@@ -1061,12 +1069,28 @@ export function ClientProjectsWorkspace({
                           type="number"
                           min={1}
                           max={5}
-                          value={role.headcount}
-                          onChange={(e) =>
+                          value={role.headcount === 0 ? '' : role.headcount}
+                          onChange={(e) => {
+                            const val = e.target.value;
                             setDraftRoles((prev) =>
                               prev.map((r, i) =>
                                 i === idx
-                                  ? { ...r, headcount: Math.max(1, Math.min(5, Number(e.target.value) || 1)) }
+                                  ? {
+                                      ...r,
+                                      headcount:
+                                        val === ''
+                                          ? 0
+                                          : Math.max(1, Math.min(5, Math.round(Number(val)) || 1)),
+                                    }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          onBlur={() =>
+                            setDraftRoles((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, headcount: Math.max(1, Math.min(5, Number(r.headcount) || 1)) }
                                   : r,
                               ),
                             )
@@ -1479,9 +1503,9 @@ export function ClientProjectsWorkspace({
 
                           {match.matchedSkills.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
-                              {match.matchedSkills.slice(0, 6).map((s) => (
+                              {match.matchedSkills.slice(0, 6).map((s, sIdx) => (
                                 <span
-                                  key={s}
+                                  key={`${s}-${sIdx}`}
                                   className="rounded-lg bg-[#28C76F]/15 border border-[#28C76F]/35 px-2 py-0.5 text-[10.5px] font-medium text-[#55E392]"
                                 >
                                   ✓ {s}
@@ -1506,14 +1530,51 @@ export function ClientProjectsWorkspace({
                               </span>
                             )}
                           </div>
+
+                          {match.proposal &&
+                            (match.proposal.proposedRate != null ||
+                              Boolean(match.proposal.proposedTimeline) ||
+                              Boolean(match.proposal.proposalNote)) && (
+                            <div className="rounded-xl border border-indigo-500/35 bg-indigo-500/10 p-3 text-xs space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 font-semibold text-indigo-200">
+                                <DollarSign className="w-3.5 h-3.5 text-[#55E392]" />
+                                <span>Freelancer Quote:</span>
+                                {match.proposal.proposedRate != null ? (
+                                  <span className="text-[#55E392]">
+                                    ${match.proposal.proposedRate.toLocaleString('en-US')}{' '}
+                                    {match.proposal.proposalType === 'HOURLY' ? '/ hr' : '(Fixed)'}
+                                  </span>
+                                ) : null}
+                                {match.proposal.proposedTimeline ? (
+                                  <span className="text-slate-300">
+                                    · {match.proposal.proposedTimeline}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {match.proposal.proposalNote && (
+                                <p className="text-[11px] text-slate-300">
+                                  {match.proposal.proposalNote}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-white/[0.08] bg-[#0E1019]">
                         <div className="flex items-center gap-3 text-xs">
-                          {f.portfolioUrl && (
+                          <a
+                            href={`/freelancers/${encodeURIComponent(f.publicSlug || f.userId)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[#4CE4F7] hover:text-white"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Verified Profile
+                          </a>
+                          {toSafeHttpUrl(f.portfolioUrl) && (
                             <a
-                              href={f.portfolioUrl}
+                              href={toSafeHttpUrl(f.portfolioUrl)!}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"
@@ -1522,9 +1583,9 @@ export function ClientProjectsWorkspace({
                               Portfolio
                             </a>
                           )}
-                          {f.githubUrl && (
+                          {toSafeHttpUrl(f.githubUrl) && (
                             <a
-                              href={f.githubUrl}
+                              href={toSafeHttpUrl(f.githubUrl)!}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 text-[#A9AEE0] hover:text-white"

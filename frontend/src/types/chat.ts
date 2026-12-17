@@ -1,4 +1,5 @@
 import type { RoleType } from './auth';
+import type { UploadedAttachment } from '../lib/api';
 
 export interface ChatProjectContext {
   id: string;
@@ -24,6 +25,7 @@ export interface ChatMessageItem {
   senderUserId: string;
   senderName?: string | null;
   content: string;
+  attachments?: UploadedAttachment[];
   readAt: string | null;
   createdAt: string;
 }
@@ -61,6 +63,7 @@ export interface TeamMessageItem {
   senderRoleTitle: string | null;
   senderAvatarUrl: string | null;
   content: string;
+  attachments?: UploadedAttachment[];
   createdAt: string;
 }
 

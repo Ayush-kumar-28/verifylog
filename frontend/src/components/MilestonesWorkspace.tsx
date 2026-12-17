@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -11,6 +11,7 @@ import {
   Link2,
   Loader2,
   MessageSquare,
+  Paperclip,
   Play,
   Plus,
   RotateCcw,
@@ -19,7 +20,13 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import {
+  apiRequest,
+  uploadContextFiles,
+  validateUploadSelection,
+  type UploadedAttachment,
+} from '../lib/api';
+import { AttachmentList, PendingFilesStrip } from './AttachmentList';
 import { createChatWebSocket } from '../lib/chatSocket';
 import type { RoleType } from '../types/auth';
 import type { ContractMilestoneStatus } from '../types/contract';
@@ -119,6 +126,8 @@ export function MilestonesWorkspace({
   const [evidenceNotes, setEvidenceNotes] = useState('');
   const [deliverableLinkInput, setDeliverableLinkInput] = useState('');
   const [deliverableLinks, setDeliverableLinks] = useState<string[]>([]);
+  const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
+  const evidenceFileInputRef = useRef<HTMLInputElement>(null);
 
   // Verification & Client review state
   const [previewVerification, setPreviewVerification] = useState<VerificationReport | null>(null);
@@ -228,6 +237,7 @@ export function MilestonesWorkspace({
     setEvidenceNotes('');
     setDeliverableLinkInput('');
     setDeliverableLinks([]);
+    setEvidenceFiles([]);
     setPreviewVerification(null);
     setRevisionNoteInput('');
     setApprovalNoteInput('');
@@ -308,6 +318,35 @@ export function MilestonesWorkspace({
     setError(null);
   }
 
+  const uploadedFilesCacheRef = useRef<Map<string, UploadedAttachment[]>>(new Map());
+
+  function getFilesCacheKey(milestoneId: string, files: File[]) {
+    return `${milestoneId}:${files.map((f) => `${f.name}:${f.size}:${f.lastModified}`).join('|')}`;
+  }
+
+  async function ensureMilestoneFilesUploaded(milestoneId: string): Promise<UploadedAttachment[]> {
+    if (evidenceFiles.length === 0) return [];
+    const key = getFilesCacheKey(milestoneId, evidenceFiles);
+    const cached = uploadedFilesCacheRef.current.get(key);
+    if (cached) return cached;
+    const uploaded = await uploadContextFiles('MILESTONE', milestoneId, evidenceFiles);
+    uploadedFilesCacheRef.current.set(key, uploaded);
+    return uploaded;
+  }
+
+  function handleSelectEvidenceFiles(e: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (picked.length === 0) return;
+    const check = validateUploadSelection([...evidenceFiles, ...picked]);
+    if (check.error) {
+      setError(check.error);
+      return;
+    }
+    setError(null);
+    setEvidenceFiles(check.files);
+  }
+
   async function handleStartMilestone(ms: ExecutionMilestoneRecord) {
     setBusyAction('start');
     setError(null);
@@ -338,6 +377,7 @@ export function MilestonesWorkspace({
     setError(null);
     setNotice(null);
     try {
+      const uploaded = await ensureMilestoneFilesUploaded(ms.id);
       const res = await apiRequest<{ milestone: ExecutionMilestoneRecord }>(
         `/milestones/${ms.id}/logs`,
         {
@@ -345,6 +385,7 @@ export function MilestonesWorkspace({
           body: JSON.stringify({
             summary: workSummary.trim(),
             deliverableLinks: linksToSend,
+            attachmentIds: uploaded.map((u) => u.fileId),
             evidenceNotes: evidenceNotes.trim(),
           }),
         },
@@ -353,6 +394,8 @@ export function MilestonesWorkspace({
       setWorkSummary('');
       setEvidenceNotes('');
       setDeliverableLinks([]);
+      setEvidenceFiles([]);
+      uploadedFilesCacheRef.current.clear();
       setPreviewVerification(null);
       setNotice('Progress work log recorded and shared on the audit timeline.');
     } catch (err) {
@@ -370,11 +413,13 @@ export function MilestonesWorkspace({
     setError(null);
     setNotice(null);
     try {
+      const uploaded = !useSavedSubmission ? await ensureMilestoneFilesUploaded(ms.id) : [];
       const body = useSavedSubmission
         ? {}
         : {
             summary: workSummary.trim(),
             deliverableLinks: linksToSend ?? [],
+            attachmentIds: uploaded.map((u) => u.fileId),
             evidenceNotes: evidenceNotes.trim(),
           };
       const res = await apiRequest<{ verification: VerificationReport }>(
@@ -407,6 +452,7 @@ export function MilestonesWorkspace({
     setError(null);
     setNotice(null);
     try {
+      const uploaded = await ensureMilestoneFilesUploaded(ms.id);
       const res = await apiRequest<{
         milestone: ExecutionMilestoneRecord;
         verification: VerificationReport;
@@ -415,6 +461,7 @@ export function MilestonesWorkspace({
         body: JSON.stringify({
           summary: workSummary.trim(),
           deliverableLinks: linksToSend,
+          attachmentIds: uploaded.map((u) => u.fileId),
           evidenceNotes: evidenceNotes.trim(),
         }),
       });
@@ -423,6 +470,8 @@ export function MilestonesWorkspace({
       setWorkSummary('');
       setEvidenceNotes('');
       setDeliverableLinks([]);
+      setEvidenceFiles([]);
+      uploadedFilesCacheRef.current.clear();
       setNotice(
         `Milestone submitted for client approval — AI verification scored ${res.verification.score}%.`,
       );
@@ -990,6 +1039,41 @@ export function MilestonesWorkspace({
 
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                        Deliverable Files &amp; Screenshots (Optional, up to 5 files · 10MB each)
+                      </label>
+                      <input
+                        ref={evidenceFileInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xlsx,.pptx"
+                        onChange={handleSelectEvidenceFiles}
+                        className="hidden"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => evidenceFileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#1F233A] hover:border-indigo-500 px-3 py-2 text-xs font-semibold text-indigo-200 cursor-pointer"
+                        >
+                          <Paperclip className="w-3.5 h-3.5" />
+                          Attach Evidence Files
+                        </button>
+                        <span className="text-[11px] text-slate-400">
+                          Screenshots, PDFs, test reports, or ZIP archives
+                        </span>
+                      </div>
+                      <div className="mt-2">
+                        <PendingFilesStrip
+                          files={evidenceFiles}
+                          onRemove={(idx) =>
+                            setEvidenceFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                         Test Results & Technical Evidence (Optional)
                       </label>
                       <textarea
@@ -1098,6 +1182,7 @@ export function MilestonesWorkspace({
                         ))}
                       </div>
                     )}
+                    <AttachmentList attachments={latestSubmission.attachments} />
                   </div>
 
                   <div className="space-y-3">
@@ -1335,6 +1420,8 @@ export function MilestonesWorkspace({
                             ))}
                           </div>
                         )}
+
+                        <AttachmentList attachments={sub.attachments} />
                       </div>
                     ))}
                   </div>

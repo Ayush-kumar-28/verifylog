@@ -4,6 +4,7 @@ import {
   ChevronRight,
   LayoutGrid,
   LogOut,
+  MailCheck,
   Menu,
   Search,
   ShieldCheck,
@@ -11,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../lib/api';
 import type { FreelancerProfile } from '../types/auth';
 import { FreelancerAvatar } from './FreelancerAvatar';
 
@@ -72,6 +74,32 @@ export function DashboardShell({
   const notifContainerRef = useRef<HTMLDivElement>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [dismissVerifyBanner, setDismissVerifyBanner] = useState(false);
+  const [resendingVerify, setResendingVerify] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [verifyPreviewUrl, setVerifyPreviewUrl] = useState<string | null>(null);
+
+  async function handleResendVerification() {
+    setResendingVerify(true);
+    setVerifyNotice(null);
+    setVerifyPreviewUrl(null);
+    try {
+      const res = await apiRequest<{ sent: boolean; alreadyVerified?: boolean; previewUrl?: string }>(
+        '/auth/resend-verification',
+        { method: 'POST' },
+      );
+      if (res.alreadyVerified) {
+        setVerifyNotice('Your email is already verified.');
+      } else {
+        setVerifyNotice('Verification email sent! Check your inbox.');
+        if (res.previewUrl) setVerifyPreviewUrl(res.previewUrl);
+      }
+    } catch (err) {
+      setVerifyNotice(err instanceof Error ? err.message : 'Could not send verification email');
+    } finally {
+      setResendingVerify(false);
+    }
+  }
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -428,6 +456,45 @@ export function DashboardShell({
             </div>
           </div>
         </header>
+
+        {/* Email verification notice */}
+        {user && user.emailVerified === false && !dismissVerifyBanner && (
+          <div className="px-4 sm:px-6 lg:px-7 py-2 border-b border-amber-500/25 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200">
+            <div className="flex flex-wrap items-center gap-2">
+              <MailCheck className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>
+                Verify your email address (<strong>{user.email}</strong>) for account recovery and verified trust badges.
+              </span>
+              {verifyNotice && <span className="text-emerald-300 font-medium">{verifyNotice}</span>}
+              {verifyPreviewUrl && (
+                <a
+                  href={verifyPreviewUrl}
+                  className="font-semibold text-indigo-300 underline"
+                >
+                  Open Dev Verify Link
+                </a>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={resendingVerify}
+                onClick={() => void handleResendVerification()}
+                className="rounded-lg border border-amber-400/40 bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 px-2.5 py-1 text-[11px] font-semibold text-amber-100 cursor-pointer"
+              >
+                {resendingVerify ? 'Sending...' : 'Resend Link'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissVerifyBanner(true)}
+                className="text-amber-300/80 hover:text-white cursor-pointer"
+                aria-label="Dismiss verification banner"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Scrollable Dashboard Workspace */}
         <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">

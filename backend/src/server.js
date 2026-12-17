@@ -15,7 +15,30 @@ const server = app.listen(env.port, () => {
 
 const chatWss = attachChatWebSocketServer(server);
 
+server.on('error', async (err) => {
+  console.error('[Server] HTTP server error:', err?.message ?? err);
+  try {
+    for (const client of chatWss.clients) {
+      client.terminate();
+    }
+    chatWss.close();
+  } catch {
+    // Ignore WebSocket shutdown errors
+  }
+  try {
+    await prisma.$disconnect();
+  } catch {
+    // Ignore Prisma disconnect errors
+  }
+  process.exit(1);
+});
+
+let isShuttingDown = false;
+
 async function shutdown() {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
   for (const client of chatWss.clients) {
     try {
       client.close(1001, 'Server restarting');
@@ -23,9 +46,33 @@ async function shutdown() {
       // Ignore already-closing sockets
     }
   }
+  const wsTerminateTimer = setTimeout(() => {
+    for (const client of chatWss.clients) {
+      try {
+        client.terminate();
+      } catch {
+        // Ignore terminate errors
+      }
+    }
+  }, 150);
+  wsTerminateTimer.unref();
+
   chatWss.close();
+  server.closeIdleConnections?.();
+
+  const forceTimer = setTimeout(() => {
+    server.closeAllConnections?.();
+    prisma.$disconnect().catch(() => {}).finally(() => process.exit(0));
+  }, 800);
+  forceTimer.unref();
+
   server.close(async () => {
-    await prisma.$disconnect();
+    clearTimeout(forceTimer);
+    try {
+      await prisma.$disconnect();
+    } catch (err) {
+      console.error('[Server] Error disconnecting Prisma during shutdown:', err);
+    }
     process.exit(0);
   });
 }

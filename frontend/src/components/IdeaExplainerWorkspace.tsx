@@ -17,6 +17,7 @@ import {
   Clock,
   Copy,
   DollarSign,
+  Download,
   FolderOpen,
   Layers,
   Lightbulb,
@@ -32,7 +33,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, ApiError, downloadProtectedFile } from '../lib/api';
 import type {
   IdeaSessionDetail,
   IdeaSessionSummary,
@@ -44,7 +45,15 @@ interface IdeaExplainerWorkspaceProps {
   searchQuery: string;
   onSessionChanged?: () => void;
   onFindFreelancers?: (sessionId: string) => void;
-  onBuildTeam?: (sessionId: string) => void;
+  onBuildTeam?: (sessionId: string) => void | Promise<void>;
+}
+
+function extractApiErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const firstDetail = err.details ? Object.values(err.details).flat()[0] : null;
+    return firstDetail || err.message || fallback;
+  }
+  return err instanceof Error ? err.message : fallback;
 }
 
 type InspectorTab = 'blueprint' | 'milestones' | 'memory';
@@ -195,6 +204,7 @@ export function IdeaExplainerWorkspace({
   const [submittingNew, setSubmittingNew] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
   const [approvingBrief, setApprovingBrief] = useState(false);
+  const [buildingTeam, setBuildingTeam] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedBrief, setCopiedBrief] = useState(false);
 
@@ -213,6 +223,13 @@ export function IdeaExplainerWorkspace({
   // Chat composer
   const [chatInput, setChatInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const sessionLoadSeqRef = useRef(0);
+  const chatReqSeqRef = useRef(0);
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSession?.id ?? null;
+  }, [activeSession?.id]);
 
   const loadSessions = useCallback(async (selectId?: string) => {
     setLoadingList(true);
@@ -251,21 +268,35 @@ export function IdeaExplainerWorkspace({
   }, [sessions, searchQuery]);
 
   async function handleSelectSession(id: string) {
+    const reqId = ++sessionLoadSeqRef.current;
+    chatReqSeqRef.current += 1;
+    activeSessionIdRef.current = id;
+    setSendingMessage(false);
     setLoadingSession(true);
     setShowHistoryDrawer(false);
     setError(null);
     try {
       const res = await apiRequest<{ session: IdeaSessionDetail }>(`/ideas/${id}`);
+      if (sessionLoadSeqRef.current !== reqId) return;
+      activeSessionIdRef.current = res.session.id;
       setActiveSession(res.session);
       setExpandedMilestoneIdx(0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to open idea session');
+      if (sessionLoadSeqRef.current !== reqId) return;
+      setError(extractApiErrorMessage(err, 'Unable to open idea session'));
     } finally {
-      setLoadingSession(false);
+      if (sessionLoadSeqRef.current === reqId) {
+        setLoadingSession(false);
+      }
     }
   }
 
   function handleStartNewMode() {
+    sessionLoadSeqRef.current += 1;
+    chatReqSeqRef.current += 1;
+    activeSessionIdRef.current = null;
+    setSendingMessage(false);
+    setLoadingSession(false);
     setActiveSession(null);
     setShowHistoryDrawer(false);
     setError(null);
@@ -300,6 +331,8 @@ export function IdeaExplainerWorkspace({
           timelineHint: timelineHint.trim() || undefined,
         }),
       });
+      sessionLoadSeqRef.current += 1;
+      activeSessionIdRef.current = res.session.id;
       setActiveSession(res.session);
       setActiveTab('blueprint');
       setExpandedMilestoneIdx(0);
@@ -310,7 +343,7 @@ export function IdeaExplainerWorkspace({
       await loadSessions();
       onSessionChanged?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to analyze idea');
+      setError(extractApiErrorMessage(err, 'Failed to analyze idea'));
     } finally {
       setSubmittingNew(false);
     }
@@ -321,6 +354,7 @@ export function IdeaExplainerWorkspace({
     const trimmed = content.trim();
     if (trimmed.length < 2 || sendingMessage) return;
 
+    const msgSeq = ++chatReqSeqRef.current;
     const sessionId = activeSession.id;
     const optimisticId = `optimistic-${Date.now()}`;
     const optimisticMsg = {
@@ -348,7 +382,9 @@ export function IdeaExplainerWorkspace({
           body: JSON.stringify({ content: trimmed }),
         },
       );
-      setActiveSession(res.session);
+      if (activeSessionIdRef.current === sessionId) {
+        setActiveSession(res.session);
+      }
       setSessions((prev) =>
         prev.map((item) =>
           item.id === res.session.id
@@ -368,15 +404,19 @@ export function IdeaExplainerWorkspace({
       );
       onSessionChanged?.();
     } catch (err) {
-      setActiveSession((prev) =>
-        prev && prev.id === sessionId
-          ? { ...prev, messages: prev.messages.filter((m) => m.id !== optimisticId) }
-          : prev,
-      );
-      setError(err instanceof Error ? err.message : 'Failed to send message');
-      setChatInput(trimmed);
+      if (activeSessionIdRef.current === sessionId) {
+        setActiveSession((prev) =>
+          prev && prev.id === sessionId
+            ? { ...prev, messages: prev.messages.filter((m) => m.id !== optimisticId) }
+            : prev,
+        );
+        setError(extractApiErrorMessage(err, 'Failed to send message'));
+        setChatInput(trimmed);
+      }
     } finally {
-      setSendingMessage(false);
+      if (chatReqSeqRef.current === msgSeq) {
+        setSendingMessage(false);
+      }
     }
   }
 
@@ -389,14 +429,17 @@ export function IdeaExplainerWorkspace({
 
   async function handleApproveBrief() {
     if (!activeSession || approvingBrief) return;
+    const sessionId = activeSession.id;
     setApprovingBrief(true);
     setError(null);
     try {
       const res = await apiRequest<{ session: IdeaSessionDetail }>(
-        `/ideas/${activeSession.id}/approve`,
+        `/ideas/${sessionId}/approve`,
         { method: 'POST' },
       );
-      setActiveSession(res.session);
+      if (activeSessionIdRef.current === sessionId) {
+        setActiveSession(res.session);
+      }
       setSessions((prev) =>
         prev.map((s) =>
           s.id === res.session.id
@@ -799,7 +842,9 @@ export function IdeaExplainerWorkspace({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {activeSession.status === 'APPROVED' && onFindFreelancers && (
+                  {(activeSession.status === 'APPROVED' ||
+                    activeSession.status === 'READY_FOR_MATCHING') &&
+                    onFindFreelancers && (
                     <button
                       type="button"
                       onClick={() => onFindFreelancers(activeSession.id)}
@@ -809,13 +854,27 @@ export function IdeaExplainerWorkspace({
                       Find Freelancers
                     </button>
                   )}
-                  {activeSession.status === 'APPROVED' && onBuildTeam && (
+                  {(activeSession.status === 'APPROVED' ||
+                    activeSession.status === 'READY_FOR_MATCHING') &&
+                    onBuildTeam && (
                     <button
                       type="button"
-                      onClick={() => onBuildTeam(activeSession.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 px-3.5 py-2 text-xs font-semibold text-[#4CE4F7] transition cursor-pointer"
+                      disabled={buildingTeam}
+                      onClick={async () => {
+                        setBuildingTeam(true);
+                        try {
+                          await Promise.resolve(onBuildTeam(activeSession.id));
+                        } finally {
+                          setBuildingTeam(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-[#4CE4F7] transition cursor-pointer"
                     >
-                      <Layers className="w-3.5 h-3.5" />
+                      {buildingTeam ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Layers className="w-3.5 h-3.5" />
+                      )}
                       Make a Team
                     </button>
                   )}
@@ -823,9 +882,14 @@ export function IdeaExplainerWorkspace({
                   <button
                     type="button"
                     onClick={handleApproveBrief}
-                    disabled={approvingBrief || activeSession.status === 'APPROVED'}
+                    disabled={
+                      approvingBrief ||
+                      activeSession.status === 'APPROVED' ||
+                      activeSession.status === 'READY_FOR_MATCHING'
+                    }
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
-                      activeSession.status === 'APPROVED'
+                      activeSession.status === 'APPROVED' ||
+                      activeSession.status === 'READY_FOR_MATCHING'
                         ? 'bg-[#28C76F]/20 text-[#55E392] border border-[#28C76F]/50 cursor-default'
                         : 'bg-[#28C76F] hover:bg-[#22B362] text-[#0D1F15] shadow-[0_4px_14px_rgba(40,199,111,0.3)]'
                     }`}
@@ -835,7 +899,10 @@ export function IdeaExplainerWorkspace({
                     ) : (
                       <CheckCircle2 className="w-3.5 h-3.5" />
                     )}
-                    {activeSession.status === 'APPROVED' ? 'Brief Approved' : 'Approve Brief'}
+                    {activeSession.status === 'APPROVED' ||
+                    activeSession.status === 'READY_FOR_MATCHING'
+                      ? 'Brief Approved'
+                      : 'Approve Brief'}
                   </button>
                 </div>
               </div>
@@ -974,23 +1041,42 @@ export function IdeaExplainerWorkspace({
               <h3 className="text-[15px] font-bold text-white">Live Blueprint</h3>
             </div>
             {brief && (
-              <button
-                type="button"
-                onClick={handleCopyBrief}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#191C2E] hover:border-indigo-500 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer"
-              >
-                {copiedBrief ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-[#55E392]" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    Copy Brief
-                  </>
+              <div className="flex items-center gap-2">
+                {activeSession && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadProtectedFile(
+                        `/ideas/${activeSession.id}/pdf`,
+                        `verifylog-brief-${activeSession.id.slice(-6)}.pdf`,
+                      ).catch((err) =>
+                        setError(err instanceof Error ? err.message : 'Failed to export brief PDF'),
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 hover:bg-indigo-500/25 px-3 py-1.5 text-xs font-medium text-indigo-200 hover:text-white transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Export PDF
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={handleCopyBrief}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#191C2E] hover:border-indigo-500 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer"
+                >
+                  {copiedBrief ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#55E392]" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy Brief
+                    </>
+                  )}
+                </button>
+              </div>
             )}
           </div>
 

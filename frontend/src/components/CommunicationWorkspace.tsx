@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import {
   Check,
   CheckCheck,
@@ -8,13 +8,14 @@ import {
   FolderKanban,
   Loader2,
   MessageSquare,
+  Paperclip,
   Search,
   Send,
   Sparkles,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, uploadContextFiles, validateUploadSelection } from '../lib/api';
 import { formatInitials } from '../lib/avatar';
 import { createChatWebSocket, type ChatWebSocketHandle } from '../lib/chatSocket';
 import type {
@@ -23,6 +24,7 @@ import type {
   TeamChannel,
   TeamMessageItem,
 } from '../types/chat';
+import { AttachmentList, PendingFilesStrip } from './AttachmentList';
 import { FreelancerAvatar } from './FreelancerAvatar';
 
 interface CommunicationWorkspaceProps {
@@ -120,6 +122,7 @@ export function CommunicationWorkspace({
   const [localSearch, setLocalSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [composerText, setComposerText] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
@@ -131,11 +134,44 @@ export function CommunicationWorkspace({
   const selectedIdRef = useRef<string | null>(selectedConversationId);
   const selectedTeamIdRef = useRef<string | null>(selectedTeamSessionId);
   const activeKindRef = useRef<'direct' | 'team'>(activeKind);
+  const conversationIdsRef = useRef<Set<string>>(new Set());
+  const teamChannelIdsRef = useRef<Set<string>>(new Set());
   const appliedInitialKeyRef = useRef<string | null>(null);
+  const pendingWsDraftRef = useRef<{
+    clientTempId: string;
+    text: string;
+    files: File[];
+  } | null>(null);
   const socketRef = useRef<ChatWebSocketHandle | null>(null);
   const typingStopTimerRef = useRef<number | null>(null);
   const remoteTypingTimersRef = useRef<Map<string, number>>(new Map());
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    conversationIdsRef.current = new Set(conversations.map((c) => c.id));
+  }, [conversations]);
+
+  useEffect(() => {
+    teamChannelIdsRef.current = new Set(teamChannels.map((t) => t.ideaSessionId));
+  }, [teamChannels]);
+
+  useEffect(() => {
+    setPendingFiles([]);
+  }, [activeKind, selectedConversationId, selectedTeamSessionId]);
+
+  function handleSelectFiles(e: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (picked.length === 0) return;
+    const check = validateUploadSelection([...pendingFiles, ...picked]);
+    if (check.error) {
+      setError(check.error);
+      return;
+    }
+    setError(null);
+    setPendingFiles(check.files);
+  }
 
   useEffect(() => {
     selectedIdRef.current = selectedConversationId;
@@ -210,6 +246,13 @@ export function CommunicationWorkspace({
         );
         if (directRes.conversations.length === 0 && teamRes.channels.length > 0) {
           setActiveKind('team');
+        } else if (
+          activeKindRef.current === 'team' &&
+          (!selectedTeamIdRef.current ||
+            !teamRes.channels.some((t) => t.ideaSessionId === selectedTeamIdRef.current)) &&
+          directRes.conversations.length > 0
+        ) {
+          setActiveKind('direct');
         }
       }
       setError(null);
@@ -322,14 +365,16 @@ export function CommunicationWorkspace({
       },
       onEvent: (event) => {
         if (event.type === 'message_created') {
-          const activeId = selectedIdRef.current;
+          const isActiveDirect =
+            activeKindRef.current === 'direct' &&
+            event.conversationId === selectedIdRef.current;
           const isIncoming = event.message.senderUserId !== user?.id;
 
           setTypingByConversation((prev) =>
             prev[event.conversationId] ? { ...prev, [event.conversationId]: false } : prev,
           );
 
-          if (event.conversationId === activeId) {
+          if (isActiveDirect) {
             setMessages((prev) =>
               prev.some((m) => m.id === event.message.id) ? prev : [...prev, event.message],
             );
@@ -350,33 +395,35 @@ export function CommunicationWorkspace({
             setSending(false);
           }
 
-          setConversations((prev) => {
-            const exists = prev.some((c) => c.id === event.conversationId);
-            if (!exists) {
-              void loadConversations();
-              return prev;
-            }
-            const updated = prev.map((c) => {
-              if (c.id !== event.conversationId) return c;
-              const nextUnread =
-                isIncoming && event.conversationId !== activeId ? c.unreadCount + 1 : 0;
-              return {
-                ...c,
-                lastMessage: event.message,
-                lastMessageAt: event.message.createdAt,
-                unreadCount: nextUnread,
-              };
+          if (!conversationIdsRef.current.has(event.conversationId)) {
+            void loadConversations();
+          } else {
+            setConversations((prev) => {
+              const updated = prev.map((c) => {
+                if (c.id !== event.conversationId) return c;
+                const nextUnread =
+                  isIncoming && !isActiveDirect ? c.unreadCount + 1 : 0;
+                return {
+                  ...c,
+                  lastMessage: event.message,
+                  lastMessageAt: event.message.createdAt,
+                  unreadCount: nextUnread,
+                };
+              });
+              return [...updated].sort((a, b) => {
+                const ta = new Date(a.lastMessageAt ?? a.updatedAt).getTime();
+                const tb = new Date(b.lastMessageAt ?? b.updatedAt).getTime();
+                return tb - ta;
+              });
             });
-            return [...updated].sort((a, b) => {
-              const ta = new Date(a.lastMessageAt ?? a.updatedAt).getTime();
-              const tb = new Date(b.lastMessageAt ?? b.updatedAt).getTime();
-              return tb - ta;
-            });
-          });
+          }
           return;
         }
 
         if (event.type === 'message_ack' || event.type === 'team_message_ack') {
+          if (pendingWsDraftRef.current?.clientTempId === event.clientTempId) {
+            pendingWsDraftRef.current = null;
+          }
           setSending(false);
           return;
         }
@@ -412,26 +459,25 @@ export function CommunicationWorkspace({
             setSending(false);
           }
 
-          setTeamChannels((prev) => {
-            const exists = prev.some((tc) => tc.ideaSessionId === event.ideaSessionId);
-            if (!exists) {
-              void loadConversations();
-              return prev;
-            }
-            const updated = prev.map((tc) => {
-              if (tc.ideaSessionId !== event.ideaSessionId) return tc;
-              const nextUnread = isIncoming && !isActiveTeam ? tc.unreadCount + 1 : 0;
-              return {
-                ...tc,
-                lastMessage: event.message,
-                lastMessageAt: event.message.createdAt,
-                unreadCount: nextUnread,
-              };
+          if (!teamChannelIdsRef.current.has(event.ideaSessionId)) {
+            void loadConversations();
+          } else {
+            setTeamChannels((prev) => {
+              const updated = prev.map((tc) => {
+                if (tc.ideaSessionId !== event.ideaSessionId) return tc;
+                const nextUnread = isIncoming && !isActiveTeam ? tc.unreadCount + 1 : 0;
+                return {
+                  ...tc,
+                  lastMessage: event.message,
+                  lastMessageAt: event.message.createdAt,
+                  unreadCount: nextUnread,
+                };
+              });
+              return [...updated].sort(
+                (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
+              );
             });
-            return [...updated].sort(
-              (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
-            );
-          });
+          }
           return;
         }
 
@@ -503,6 +549,17 @@ export function CommunicationWorkspace({
         if (event.type === 'error') {
           setSending(false);
           setError(event.message);
+          if (
+            event.clientTempId &&
+            pendingWsDraftRef.current?.clientTempId === event.clientTempId
+          ) {
+            const failedDraft = pendingWsDraftRef.current;
+            pendingWsDraftRef.current = null;
+            setComposerText((curr) => (curr ? curr : failedDraft.text));
+            if (failedDraft.files.length > 0) {
+              setPendingFiles((curr) => (curr.length > 0 ? curr : failedDraft.files));
+            }
+          }
         }
       },
     });
@@ -559,7 +616,7 @@ export function CommunicationWorkspace({
 
   async function handleSendMessage() {
     const trimmed = composerText.trim();
-    if (!trimmed || sending) return;
+    if ((!trimmed && pendingFiles.length === 0) || sending) return;
 
     if (activeKind === 'team') {
       if (!selectedTeamSessionId) return;
@@ -571,16 +628,31 @@ export function CommunicationWorkspace({
       }
       emitTypingState(false);
 
+      let attachmentIds: string[] = [];
+      if (pendingFiles.length > 0) {
+        try {
+          const uploaded = await uploadContextFiles('CHAT_TEAM', selectedTeamSessionId, pendingFiles);
+          attachmentIds = uploaded.map((u) => u.fileId);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Failed to upload attachments');
+          setSending(false);
+          return;
+        }
+      }
+
       const clientTempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const sentOverWs = socketRef.current?.sendJson({
         type: 'send_team_message',
         ideaSessionId: selectedTeamSessionId,
         content: trimmed,
+        attachmentIds,
         clientTempId,
       });
 
       if (sentOverWs) {
+        pendingWsDraftRef.current = { clientTempId, text: trimmed, files: pendingFiles };
         setComposerText('');
+        setPendingFiles([]);
         return;
       }
 
@@ -589,10 +661,11 @@ export function CommunicationWorkspace({
           `/chat/team-channels/${selectedTeamSessionId}/messages`,
           {
             method: 'POST',
-            body: JSON.stringify({ content: trimmed }),
+            body: JSON.stringify({ content: trimmed, attachmentIds }),
           },
         );
         setComposerText('');
+        setPendingFiles([]);
         setTeamMessages((prev) =>
           prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message],
         );
@@ -626,16 +699,31 @@ export function CommunicationWorkspace({
     }
     emitTypingState(false);
 
+    let attachmentIds: string[] = [];
+    if (pendingFiles.length > 0) {
+      try {
+        const uploaded = await uploadContextFiles('CHAT_DIRECT', selectedConversationId, pendingFiles);
+        attachmentIds = uploaded.map((u) => u.fileId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to upload attachments');
+        setSending(false);
+        return;
+      }
+    }
+
     const clientTempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const sentOverWs = socketRef.current?.sendJson({
       type: 'send_message',
       conversationId: selectedConversationId,
       content: trimmed,
+      attachmentIds,
       clientTempId,
     });
 
     if (sentOverWs) {
+      pendingWsDraftRef.current = { clientTempId, text: trimmed, files: pendingFiles };
       setComposerText('');
+      setPendingFiles([]);
       return;
     }
 
@@ -645,10 +733,11 @@ export function CommunicationWorkspace({
         `/chat/conversations/${selectedConversationId}/messages`,
         {
           method: 'POST',
-          body: JSON.stringify({ content: trimmed }),
+          body: JSON.stringify({ content: trimmed, attachmentIds }),
         },
       );
       setComposerText('');
+      setPendingFiles([]);
       setMessages((prev) =>
         prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message],
       );
@@ -868,10 +957,16 @@ export function CommunicationWorkspace({
                       const isActive =
                         activeKind === 'team' && tc.ideaSessionId === selectedTeamSessionId;
                       const typer = teamTypingBySession[tc.ideaSessionId];
+                      const previewBody = tc.lastMessage
+                        ? tc.lastMessage.content?.trim() ||
+                          (tc.lastMessage.attachments?.length
+                            ? `[${tc.lastMessage.attachments.length} attachment${tc.lastMessage.attachments.length === 1 ? '' : 's'}]`
+                            : '')
+                        : '';
                       const lastPreview = typer
                         ? `${typer} is typing...`
                         : tc.lastMessage
-                          ? `${tc.lastMessage.senderUserId === user?.id ? 'You: ' : `${tc.lastMessage.senderName || 'Member'}: `}${tc.lastMessage.content}`
+                          ? `${tc.lastMessage.senderUserId === user?.id ? 'You: ' : `${tc.lastMessage.senderName || 'Member'}: `}${previewBody}`
                           : `${tc.members.length} team member${tc.members.length === 1 ? '' : 's'} · Group room`;
                       return (
                         <button
@@ -939,10 +1034,16 @@ export function CommunicationWorkspace({
                 filteredConversations.map((conv) => {
                   const isActive = activeKind === 'direct' && conv.id === selectedConversationId;
                   const isTyping = Boolean(typingByConversation[conv.id]);
+                  const convPreviewBody = conv.lastMessage
+                    ? conv.lastMessage.content?.trim() ||
+                      (conv.lastMessage.attachments?.length
+                        ? `[${conv.lastMessage.attachments.length} attachment${conv.lastMessage.attachments.length === 1 ? '' : 's'}]`
+                        : '')
+                    : '';
                   const lastPreview = isTyping
                     ? 'typing...'
                     : conv.lastMessage
-                      ? `${conv.lastMessage.senderUserId === user?.id ? 'You: ' : ''}${conv.lastMessage.content}`
+                      ? `${conv.lastMessage.senderUserId === user?.id ? 'You: ' : ''}${convPreviewBody}`
                       : 'Invitation accepted — start chatting!';
                   return (
                     <button
@@ -1128,9 +1229,12 @@ export function CommunicationWorkspace({
                                   )}
                                 </div>
                               )}
-                              <p className="whitespace-pre-wrap break-words leading-relaxed">
-                                {msg.content}
-                              </p>
+                              {msg.content && (
+                                <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                  {msg.content}
+                                </p>
+                              )}
+                              <AttachmentList attachments={msg.attachments} compact />
                               <div
                                 className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
                                   isMine ? 'text-[#E2DFFF]/80' : 'text-slate-400'
@@ -1148,28 +1252,52 @@ export function CommunicationWorkspace({
                 </div>
 
                 {/* Team Message Composer */}
-                <div className="p-3.5 border-t border-white/[0.08] bg-[#131622] flex items-end gap-2.5 shrink-0">
-                  <textarea
-                    rows={1}
-                    value={composerText}
-                    onChange={(e) => handleComposerChange(e.target.value)}
-                    onKeyDown={handleComposerKeyDown}
-                    placeholder={`Message the ${activeTeamChannel.projectTitle} team...`}
-                    className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-[#00CFE8] focus:outline-none max-h-28"
+                <div className="p-3.5 border-t border-white/[0.08] bg-[#131622] space-y-2 shrink-0">
+                  <PendingFilesStrip
+                    files={pendingFiles}
+                    onRemove={(idx) =>
+                      setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+                    }
                   />
-                  <button
-                    type="button"
-                    disabled={sending || !composerText.trim()}
-                    onClick={() => void handleSendMessage()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#00CFE8] hover:bg-[#00B8CE] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-[#071A21] transition cursor-pointer shrink-0"
-                  >
-                    {sending ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
-                    Send
-                  </button>
+                  <div className="flex items-end gap-2.5">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xlsx,.pptx"
+                      onChange={handleSelectFiles}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      title="Attach files (max 5, 10MB each)"
+                      className="h-10 w-10 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-[#00CFE8] text-slate-300 hover:text-[#4CE4F7] flex items-center justify-center shrink-0 transition cursor-pointer"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
+                    <textarea
+                      rows={1}
+                      value={composerText}
+                      onChange={(e) => handleComposerChange(e.target.value)}
+                      onKeyDown={handleComposerKeyDown}
+                      placeholder={`Message the ${activeTeamChannel.projectTitle} team...`}
+                      className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-[#00CFE8] focus:outline-none max-h-28"
+                    />
+                    <button
+                      type="button"
+                      disabled={sending || (!composerText.trim() && pendingFiles.length === 0)}
+                      onClick={() => void handleSendMessage()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#00CFE8] hover:bg-[#00B8CE] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-[#071A21] transition cursor-pointer shrink-0"
+                    >
+                      {sending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      Send
+                    </button>
+                  </div>
                 </div>
               </>
             ) : !activeConversation ? (
@@ -1301,9 +1429,12 @@ export function CommunicationWorkspace({
                                   {activeConversation.counterparty.fullName}
                                 </div>
                               )}
-                              <p className="whitespace-pre-wrap break-words leading-relaxed">
-                                {msg.content}
-                              </p>
+                              {msg.content && (
+                                <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                  {msg.content}
+                                </p>
+                              )}
+                              <AttachmentList attachments={msg.attachments} compact />
                               <div
                                 className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
                                   isMine ? 'text-[#E2DFFF]/80' : 'text-slate-400'
@@ -1327,28 +1458,52 @@ export function CommunicationWorkspace({
                 </div>
 
                 {/* Message Composer */}
-                <div className="p-3.5 border-t border-white/[0.08] bg-[#131622] flex items-end gap-2.5 shrink-0">
-                  <textarea
-                    rows={1}
-                    value={composerText}
-                    onChange={(e) => handleComposerChange(e.target.value)}
-                    onKeyDown={handleComposerKeyDown}
-                    placeholder={`Message ${activeConversation.counterparty.fullName} about ${activeConversation.project.title}...`}
-                    className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none max-h-28"
+                <div className="p-3.5 border-t border-white/[0.08] bg-[#131622] space-y-2 shrink-0">
+                  <PendingFilesStrip
+                    files={pendingFiles}
+                    onRemove={(idx) =>
+                      setPendingFiles((prev) => prev.filter((_, i) => i !== idx))
+                    }
                   />
-                  <button
-                    type="button"
-                    disabled={sending || !composerText.trim()}
-                    onClick={() => void handleSendMessage()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-[#0B1E13] transition cursor-pointer shrink-0"
-                  >
-                    {sending ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
-                    Send
-                  </button>
+                  <div className="flex items-end gap-2.5">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xlsx,.pptx"
+                      onChange={handleSelectFiles}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      title="Attach files (max 5, 10MB each)"
+                      className="h-10 w-10 rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition cursor-pointer"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
+                    <textarea
+                      rows={1}
+                      value={composerText}
+                      onChange={(e) => handleComposerChange(e.target.value)}
+                      onKeyDown={handleComposerKeyDown}
+                      placeholder={`Message ${activeConversation.counterparty.fullName} about ${activeConversation.project.title}...`}
+                      className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none max-h-28"
+                    />
+                    <button
+                      type="button"
+                      disabled={sending || (!composerText.trim() && pendingFiles.length === 0)}
+                      onClick={() => void handleSendMessage()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-[#0B1E13] transition cursor-pointer shrink-0"
+                    >
+                      {sending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      Send
+                    </button>
+                  </div>
                 </div>
               </>
             )}

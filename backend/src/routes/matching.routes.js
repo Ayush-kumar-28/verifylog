@@ -65,6 +65,10 @@ const runMatchingSchema = z.object({
 
 const respondInvitationSchema = z.object({
   action: z.enum(['ACCEPT', 'DECLINE']),
+  proposedRate: z.number().int().min(1).max(10000000).optional().nullable(),
+  proposalType: z.enum(['FIXED', 'HOURLY']).optional().nullable(),
+  proposedTimeline: z.string().trim().max(100).optional().nullable(),
+  proposalNote: z.string().trim().max(1200).optional().nullable(),
 });
 
 const assignMatchRoleSchema = z.object({
@@ -178,8 +182,27 @@ function formatDirectoryFreelancer(profile) {
     completedProjectsCount: profile.completedProjectsCount ?? 0,
     ratingAvg: profile.ratingAvg ?? null,
     reviewCount: profile.reviewCount ?? 0,
+    publicSlug: profile.publicSlug ?? null,
     isCompleted: profile.isCompleted,
     updatedAt: profile.updatedAt,
+  };
+}
+
+function formatProposal(match) {
+  if (
+    match.proposedRate == null &&
+    !match.proposedTimeline &&
+    !match.proposalNote &&
+    !match.proposalSubmittedAt
+  ) {
+    return null;
+  }
+  return {
+    proposedRate: match.proposedRate ?? null,
+    proposalType: match.proposalType ?? 'FIXED',
+    proposedTimeline: match.proposedTimeline ?? null,
+    proposalNote: match.proposalNote ?? null,
+    submittedAt: match.proposalSubmittedAt ?? null,
   };
 }
 
@@ -212,6 +235,7 @@ function formatMatchRecord(match) {
     availabilitySummary: match.availabilitySummary,
     aiProvider: match.aiProvider,
     status: match.status,
+    proposal: formatProposal(match),
     conversationId: match.conversation?.id ?? null,
     updatedAt: match.updatedAt,
     freelancer: match.freelancerProfile
@@ -430,6 +454,29 @@ router.post(
         res.status(403).json({ error: 'You do not have access to this project brief' });
         return;
       }
+      if (
+        session.status !== IdeaStatus.APPROVED &&
+        session.status !== IdeaStatus.READY_FOR_MATCHING
+      ) {
+        res.status(400).json({
+          error: 'Approve the project brief in Idea Explain before inviting freelancers.',
+        });
+        return;
+      }
+
+      const activeContract = await prisma.contract.findFirst({
+        where: {
+          ideaSessionId: session.id,
+          status: { not: 'CANCELLED' },
+        },
+        select: { id: true, status: true },
+      });
+      if (activeContract) {
+        res.status(409).json({
+          error: 'Cannot replan team roles once contracts have been drafted or signed on this project.',
+        });
+        return;
+      }
 
       const plan = await planProjectTeam({
         session,
@@ -437,6 +484,22 @@ router.post(
       });
 
       const updatedSession = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${session.id} FOR UPDATE`;
+
+        const blockingContract = await tx.contract.findFirst({
+          where: {
+            ideaSessionId: session.id,
+            status: { not: 'CANCELLED' },
+          },
+          select: { id: true },
+        });
+        if (blockingContract) {
+          throw Object.assign(
+            new Error('Cannot replan team roles once contracts have been drafted or signed on this project.'),
+            { statusCode: 409 },
+          );
+        }
+
         const preservedMatches = await tx.freelancerMatch.findMany({
           where: {
             ideaSessionId: session.id,
@@ -489,12 +552,12 @@ router.post(
             (cr) =>
               pm.roleTitle && cr.title.toLowerCase() === pm.roleTitle.toLowerCase(),
           ) ?? (plan.hiringMode === HiringMode.SINGLE ? createdRoles[0] : null);
-          if (matchingRole) {
-            await tx.freelancerMatch.update({
-              where: { id: pm.id },
-              data: { teamRoleId: matchingRole.id, roleTitle: matchingRole.title },
-            });
-          }
+          await tx.freelancerMatch.update({
+            where: { id: pm.id },
+            data: matchingRole
+              ? { teamRoleId: matchingRole.id, roleTitle: matchingRole.title }
+              : { teamRoleId: null, roleTitle: null },
+          });
         }
 
         return tx.ideaSession.findUnique({
@@ -581,10 +644,28 @@ router.put(
         res.status(403).json({ error: 'You do not have access to this project brief' });
         return;
       }
+      if (
+        session.status !== IdeaStatus.APPROVED &&
+        session.status !== IdeaStatus.READY_FOR_MATCHING
+      ) {
+        res.status(400).json({
+          error: 'Approve the project brief in Idea Explain before inviting freelancers.',
+        });
+        return;
+      }
 
       if (parsed.data.hiringMode === HiringMode.SINGLE && parsed.data.roles.length > 1) {
         res.status(400).json({
           error: 'Single freelancer mode supports 1 project lead role. Switch to Team mode for multiple roles.',
+        });
+        return;
+      }
+      if (
+        parsed.data.hiringMode === HiringMode.SINGLE &&
+        parsed.data.roles.some((r) => (r.headcount ?? 1) > 1)
+      ) {
+        res.status(400).json({
+          error: 'Single freelancer mode requires headcount of 1. Switch to Team mode to hire multiple people.',
         });
         return;
       }
@@ -595,6 +676,17 @@ router.put(
       const validInputRoles = parsed.data.roles.filter(
         (r) => r && typeof r.title === 'string' && r.title.trim().length > 0,
       );
+      const seenRoleIds = new Set();
+      for (const r of validInputRoles) {
+        if (r.id) {
+          if (seenRoleIds.has(r.id)) {
+            res.status(400).json({ error: 'Duplicate team role IDs are not allowed.' });
+            return;
+          }
+          seenRoleIds.add(r.id);
+        }
+      }
+
       const normalizedRoles = normalizeTeamRoles(
         validInputRoles.map((r) => ({ ...r, aiGenerated: false })),
         totalBudget,
@@ -602,6 +694,25 @@ router.put(
       );
 
       const updatedSession = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${session.id} FOR UPDATE`;
+
+        const freshRoles = await tx.projectTeamRole.findMany({
+          where: { ideaSessionId: session.id },
+          select: { id: true },
+        });
+        const acceptedMatches = await tx.freelancerMatch.findMany({
+          where: {
+            ideaSessionId: session.id,
+            status: MatchStatus.ACCEPTED,
+            teamRoleId: { not: null },
+          },
+          select: { teamRoleId: true },
+        });
+        const acceptedCountByRole = new Map();
+        for (const m of acceptedMatches) {
+          acceptedCountByRole.set(m.teamRoleId, (acceptedCountByRole.get(m.teamRoleId) ?? 0) + 1);
+        }
+
         await tx.ideaSession.update({
           where: { id: session.id },
           data: { hiringMode: parsed.data.hiringMode },
@@ -611,9 +722,18 @@ router.put(
         for (let idx = 0; idx < normalizedRoles.length; idx += 1) {
           const roleData = normalizedRoles[idx];
           const existingId = validInputRoles[idx]?.id;
-          const matchesExisting = existingId && session.teamRoles.some((tr) => tr.id === existingId);
+          const matchesExisting = existingId && freshRoles.some((tr) => tr.id === existingId);
 
           if (matchesExisting) {
+            const acceptedForRole = acceptedCountByRole.get(existingId) ?? 0;
+            if (roleData.headcount < acceptedForRole) {
+              throw Object.assign(
+                new Error(
+                  `Cannot reduce "${roleData.title}" headcount below ${acceptedForRole} already accepted freelancer(s).`,
+                ),
+                { statusCode: 409 },
+              );
+            }
             const updatedRole = await tx.projectTeamRole.update({
               where: { id: existingId },
               data: {
@@ -652,6 +772,23 @@ router.put(
             });
             keepIds.push(createdRole.id);
           }
+        }
+
+        const lockedRemovedMatch = await tx.freelancerMatch.findFirst({
+          where: {
+            ideaSessionId: session.id,
+            teamRoleId: { notIn: keepIds },
+            contract: {
+              status: { in: ['SIGNED_ACTIVE', 'COMPLETED'] },
+            },
+          },
+          select: { id: true },
+        });
+        if (lockedRemovedMatch) {
+          throw Object.assign(
+            new Error('Cannot remove a team role that has a signed or completed contract.'),
+            { statusCode: 409 },
+          );
         }
 
         await tx.freelancerMatch.updateMany({
@@ -748,6 +885,15 @@ router.post(
         res.status(403).json({ error: 'You do not have access to this project brief' });
         return;
       }
+      if (
+        session.status !== IdeaStatus.APPROVED &&
+        session.status !== IdeaStatus.READY_FOR_MATCHING
+      ) {
+        res.status(400).json({
+          error: 'Approve the project brief in Idea Explain before inviting freelancers.',
+        });
+        return;
+      }
 
       const profile = await prisma.freelancerProfile.findUnique({
         where: { id: parsed.data.freelancerProfileId },
@@ -794,56 +940,91 @@ router.post(
       });
       const scored = result.matches[0];
 
-      const saved = await prisma.freelancerMatch.upsert({
-        where: {
-          ideaSessionId_freelancerProfileId: {
-            ideaSessionId: session.id,
-            freelancerProfileId: profile.id,
+      const isUnavailable = profile.availabilityStatus === AvailabilityStatus.UNAVAILABLE;
+      const fallbackAvailScore = isUnavailable ? 0 : 85;
+      const fallbackAvailSummary = isUnavailable
+        ? 'Unavailable'
+        : profile.availabilityStatus === AvailabilityStatus.PARTIALLY_AVAILABLE
+          ? `Partially available (${profile.weeklyHours ?? 20} hrs/week)`
+          : `Available (${profile.weeklyHours ?? 40} hrs/week)`;
+
+      const saved = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${session.id} FOR UPDATE`;
+        const freshExisting = await tx.freelancerMatch.findUnique({
+          where: {
+            ideaSessionId_freelancerProfileId: {
+              ideaSessionId: session.id,
+              freelancerProfileId: profile.id,
+            },
           },
-        },
-        create: {
-          ideaSessionId: session.id,
-          teamRoleId: targetRole?.id ?? null,
-          roleTitle: targetRole?.title ?? null,
-          freelancerProfileId: profile.id,
-          freelancerUserId: profile.userId,
-          matchScore: scored?.matchScore ?? 75,
-          skillScore: scored?.skillScore ?? 75,
-          rateFitScore: scored?.rateFitScore ?? 75,
-          availabilityScore: scored?.availabilityScore ?? 85,
-          matchedSkills: scored?.matchedSkills ?? [],
-          missingSkills: scored?.missingSkills ?? [],
-          explanation:
-            scored?.explanation ??
-            `Selected directly by client for ${targetRole?.title ?? session.title}.`,
-          fitHighlights: scored?.fitHighlights ?? ['Client selected from directory'],
-          rateFitSummary: scored?.rateFitSummary ?? 'Rate aligned with project scope',
-          availabilitySummary: scored?.availabilitySummary ?? 'Available',
-          aiProvider: 'client-directory',
-          status: parsed.data.status,
-        },
-        update: {
-          teamRoleId: targetRole?.id ?? existing?.teamRoleId ?? null,
-          roleTitle: targetRole?.title ?? existing?.roleTitle ?? null,
-          status: parsed.data.status,
-          ...(scored
-            ? {
-                matchScore: scored.matchScore,
-                skillScore: scored.skillScore,
-                rateFitScore: scored.rateFitScore,
-                availabilityScore: scored.availabilityScore,
-                matchedSkills: scored.matchedSkills,
-                missingSkills: scored.missingSkills,
-                explanation: scored.explanation,
-              }
-            : {}),
-        },
-        include: {
-          teamRole: true,
-          freelancerProfile: true,
-          freelancerUser: { select: { id: true, fullName: true } },
-          conversation: { select: { id: true } },
-        },
+          include: { conversation: { select: { id: true } } },
+        });
+
+        if (freshExisting?.status === MatchStatus.ACCEPTED) {
+          throw Object.assign(
+            new Error('Freelancer already accepted an invitation on this project.'),
+            { statusCode: 409 },
+          );
+        }
+
+        return tx.freelancerMatch.upsert({
+          where: {
+            ideaSessionId_freelancerProfileId: {
+              ideaSessionId: session.id,
+              freelancerProfileId: profile.id,
+            },
+          },
+          create: {
+            ideaSessionId: session.id,
+            teamRoleId: targetRole?.id ?? null,
+            roleTitle: targetRole?.title ?? null,
+            freelancerProfileId: profile.id,
+            freelancerUserId: profile.userId,
+            matchScore: scored?.matchScore ?? 75,
+            skillScore: scored?.skillScore ?? 75,
+            rateFitScore: scored?.rateFitScore ?? 75,
+            availabilityScore: scored?.availabilityScore ?? fallbackAvailScore,
+            matchedSkills: scored?.matchedSkills ?? [],
+            missingSkills: scored?.missingSkills ?? [],
+            explanation:
+              scored?.explanation ??
+              `Selected directly by client for ${targetRole?.title ?? session.title}.`,
+            fitHighlights: scored?.fitHighlights ?? ['Client selected from directory'],
+            rateFitSummary: scored?.rateFitSummary ?? 'Rate aligned with project scope',
+            availabilitySummary: scored?.availabilitySummary ?? fallbackAvailSummary,
+            aiProvider: 'client-directory',
+            status: parsed.data.status,
+          },
+          update: {
+            teamRoleId: targetRole?.id ?? freshExisting?.teamRoleId ?? null,
+            roleTitle: targetRole?.title ?? freshExisting?.roleTitle ?? null,
+            status: parsed.data.status,
+            ...(scored
+              ? {
+                  matchScore: scored.matchScore,
+                  skillScore: scored.skillScore,
+                  rateFitScore: scored.rateFitScore,
+                  availabilityScore: scored.availabilityScore,
+                  matchedSkills: scored.matchedSkills,
+                  missingSkills: scored.missingSkills,
+                  explanation: scored.explanation,
+                  fitHighlights: scored.fitHighlights,
+                  rateFitSummary: scored.rateFitSummary,
+                  availabilitySummary: scored.availabilitySummary,
+                  aiProvider: 'client-directory',
+                }
+              : {
+                  availabilityScore: fallbackAvailScore,
+                  availabilitySummary: fallbackAvailSummary,
+                }),
+          },
+          include: {
+            teamRole: true,
+            freelancerProfile: true,
+            freelancerUser: { select: { id: true, fullName: true } },
+            conversation: { select: { id: true } },
+          },
+        });
       });
 
       if (saved.status === MatchStatus.INVITED) {
@@ -919,6 +1100,7 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
     const result = await matchFreelancersForBrief({ session, candidates, teamRole: targetRole });
 
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${session.id} FOR UPDATE`;
       const existing = await tx.freelancerMatch.findMany({
         where: { ideaSessionId: session.id },
         select: {
@@ -945,7 +1127,7 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
 
       if (staleSuggestedIds.length > 0) {
         await tx.freelancerMatch.deleteMany({
-          where: { id: { in: staleSuggestedIds } },
+          where: { id: { in: staleSuggestedIds }, status: MatchStatus.SUGGESTED },
         });
       }
 
@@ -956,17 +1138,19 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
           continue;
         }
 
-        // Preserve shortlisted/invited/accepted matches assigned to another role, and keep
-        // suggested matches on another role unless the new role is a stronger fit.
+        // Preserve shortlisted/invited/accepted matches assigned to another role (or unassigned),
+        // and keep suggested matches on another role unless the new role is a stronger fit.
+        const isCommittedMatch =
+          prior &&
+          [MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED].includes(
+            prior.status,
+          );
         const lockedToOtherRole =
           prior &&
-          prior.teamRoleId &&
           targetRole &&
           prior.teamRoleId !== targetRole.id &&
-          ([MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED].includes(
-            prior.status,
-          ) ||
-            match.matchScore <= (prior.matchScore ?? 0));
+          (isCommittedMatch ||
+            (prior.teamRoleId && match.matchScore <= (prior.matchScore ?? 0)));
 
         if (lockedToOtherRole) continue;
 
@@ -1099,6 +1283,12 @@ router.post('/sessions/:sessionId/run-all', requireAuth, requireRole(RoleType.CL
         requestedMode: session.hiringMode === HiringMode.TEAM ? 'TEAM' : 'AUTO',
       });
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${session.id} FOR UPDATE`;
+        const existingRoleCount = await tx.projectTeamRole.count({
+          where: { ideaSessionId: session.id },
+        });
+        if (existingRoleCount > 0) return;
+
         await tx.ideaSession.update({
           where: { id: session.id },
           data: { hiringMode: plan.hiringMode },
@@ -1191,8 +1381,27 @@ router.post('/sessions/:sessionId/run-all', requireAuth, requireRole(RoleType.CL
     }
 
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${session.id} FOR UPDATE`;
+      const freshExisting = await tx.freelancerMatch.findMany({
+        where: { ideaSessionId: session.id },
+        select: {
+          id: true,
+          freelancerProfileId: true,
+          status: true,
+          teamRoleId: true,
+        },
+      });
+      const freshByProfileId = new Map(freshExisting.map((e) => [e.freelancerProfileId, e]));
+      const protectedStatuses = new Set([
+        MatchStatus.DISMISSED,
+        MatchStatus.DECLINED,
+        MatchStatus.SHORTLISTED,
+        MatchStatus.INVITED,
+        MatchStatus.ACCEPTED,
+      ]);
+
       const assignedIds = new Set(assignments.map((a) => a.match.freelancerProfileId));
-      const staleSuggestedIds = existing
+      const staleSuggestedIds = freshExisting
         .filter(
           (e) =>
             e.status === MatchStatus.SUGGESTED && !assignedIds.has(e.freelancerProfileId),
@@ -1200,11 +1409,16 @@ router.post('/sessions/:sessionId/run-all', requireAuth, requireRole(RoleType.CL
         .map((e) => e.id);
 
       if (staleSuggestedIds.length > 0) {
-        await tx.freelancerMatch.deleteMany({ where: { id: { in: staleSuggestedIds } } });
+        await tx.freelancerMatch.deleteMany({
+          where: { id: { in: staleSuggestedIds }, status: MatchStatus.SUGGESTED },
+        });
       }
 
       for (const { role, match, aiProvider } of assignments) {
-        const prior = existingByProfileId.get(match.freelancerProfileId);
+        const prior = freshByProfileId.get(match.freelancerProfileId);
+        if (prior && protectedStatuses.has(prior.status)) {
+          continue;
+        }
         await tx.freelancerMatch.upsert({
           where: {
             ideaSessionId_freelancerProfileId: {
@@ -1432,63 +1646,67 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
       return;
     }
 
-    const existing = await prisma.freelancerMatch.findUnique({
-      where: { id: req.params.matchId },
-      include: {
-        ideaSession: { select: { clientUserId: true } },
-        conversation: { select: { id: true } },
-      },
-    });
+    const matchId = req.params.matchId;
+    const { updated, previousStatus } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "FreelancerMatch" WHERE id = ${matchId} FOR UPDATE`;
 
-    if (!existing) {
-      res.status(404).json({ error: 'Match record not found' });
-      return;
-    }
-    if (existing.ideaSession.clientUserId !== req.user.id) {
-      res.status(403).json({ error: 'You do not have access to this match' });
-      return;
-    }
-    if (existing.status === MatchStatus.ACCEPTED) {
-      res.status(409).json({
-        error: 'Freelancer already accepted this project invitation',
-        conversationId: existing.conversation?.id ?? null,
+      const existing = await tx.freelancerMatch.findUnique({
+        where: { id: matchId },
+        include: {
+          ideaSession: { select: { clientUserId: true } },
+          conversation: { select: { id: true } },
+        },
       });
-      return;
-    }
 
-    let nextTeamRoleId = existing.teamRoleId;
-    let nextRoleTitle = existing.roleTitle;
-    if (parsed.data.teamRoleId !== undefined) {
-      if (parsed.data.teamRoleId) {
-        const assignedRole = await prisma.projectTeamRole.findFirst({
-          where: { id: parsed.data.teamRoleId, ideaSessionId: existing.ideaSessionId },
-          select: { id: true, title: true },
-        });
-        if (!assignedRole) {
-          res.status(400).json({ error: 'Selected team role does not belong to this project' });
-          return;
-        }
-        nextTeamRoleId = assignedRole.id;
-        nextRoleTitle = assignedRole.title;
-      } else {
-        nextTeamRoleId = null;
-        nextRoleTitle = null;
+      if (!existing) {
+        throw Object.assign(new Error('Match record not found'), { statusCode: 404 });
       }
-    }
+      if (existing.ideaSession.clientUserId !== req.user.id) {
+        throw Object.assign(new Error('You do not have access to this match'), { statusCode: 403 });
+      }
+      if (existing.status === MatchStatus.ACCEPTED) {
+        const err = new Error('Freelancer already accepted this project invitation');
+        err.statusCode = 409;
+        throw err;
+      }
 
-    const updated = await prisma.freelancerMatch.update({
-      where: { id: existing.id },
-      data: {
-        status: parsed.data.status,
-        teamRoleId: nextTeamRoleId,
-        roleTitle: nextRoleTitle,
-      },
-      include: {
-        teamRole: true,
-        freelancerProfile: true,
-        freelancerUser: { select: { id: true, fullName: true } },
-        conversation: { select: { id: true } },
-      },
+      let nextTeamRoleId = existing.teamRoleId;
+      let nextRoleTitle = existing.roleTitle;
+      if (parsed.data.teamRoleId !== undefined) {
+        if (parsed.data.teamRoleId) {
+          const assignedRole = await tx.projectTeamRole.findFirst({
+            where: { id: parsed.data.teamRoleId, ideaSessionId: existing.ideaSessionId },
+            select: { id: true, title: true },
+          });
+          if (!assignedRole) {
+            throw Object.assign(new Error('Selected team role does not belong to this project'), {
+              statusCode: 400,
+            });
+          }
+          nextTeamRoleId = assignedRole.id;
+          nextRoleTitle = assignedRole.title;
+        } else {
+          nextTeamRoleId = null;
+          nextRoleTitle = null;
+        }
+      }
+
+      const nextMatch = await tx.freelancerMatch.update({
+        where: { id: existing.id },
+        data: {
+          status: parsed.data.status,
+          teamRoleId: nextTeamRoleId,
+          roleTitle: nextRoleTitle,
+        },
+        include: {
+          teamRole: true,
+          freelancerProfile: true,
+          freelancerUser: { select: { id: true, fullName: true } },
+          conversation: { select: { id: true } },
+        },
+      });
+
+      return { updated: nextMatch, previousStatus: existing.status };
     });
 
     await recordAuditLog({
@@ -1500,7 +1718,7 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
       req,
     });
 
-    if (updated.status === MatchStatus.INVITED || existing.status === MatchStatus.INVITED) {
+    if (updated.status === MatchStatus.INVITED || previousStatus === MatchStatus.INVITED) {
       publishToUsers([updated.freelancerUserId], 'invitation_updated', {
         matchId: updated.id,
         ideaSessionId: updated.ideaSessionId,
@@ -1550,34 +1768,65 @@ router.patch('/matches/:matchId/role', requireAuth, requireRole(RoleType.CLIENT)
       return;
     }
 
-    let nextTeamRoleId = null;
-    let nextRoleTitle = null;
-    if (parsed.data.teamRoleId) {
-      const assignedRole = await prisma.projectTeamRole.findFirst({
-        where: { id: parsed.data.teamRoleId, ideaSessionId: existing.ideaSessionId },
-        select: { id: true, title: true },
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "FreelancerMatch" WHERE id = ${existing.id} FOR UPDATE`;
+      const freshMatch = await tx.freelancerMatch.findUnique({
+        where: { id: existing.id },
+        select: { id: true, status: true, teamRoleId: true },
       });
-      if (!assignedRole) {
-        res.status(400).json({ error: 'Selected team role does not belong to this project' });
-        return;
+      if (!freshMatch) {
+        throw Object.assign(new Error('Match record not found'), { statusCode: 404 });
       }
-      nextTeamRoleId = assignedRole.id;
-      nextRoleTitle = assignedRole.title;
-    }
 
-    const updated = await prisma.freelancerMatch.update({
-      where: { id: existing.id },
-      data: {
-        teamRoleId: nextTeamRoleId,
-        roleTitle: nextRoleTitle,
-      },
-      include: {
-        teamRole: true,
-        freelancerProfile: true,
-        freelancerUser: { select: { id: true, fullName: true } },
-        conversation: { select: { id: true } },
-      },
+      let nextTeamRoleId = null;
+      let nextRoleTitle = null;
+      if (parsed.data.teamRoleId) {
+        await tx.$queryRaw`SELECT id FROM "ProjectTeamRole" WHERE id = ${parsed.data.teamRoleId} FOR UPDATE`;
+        const assignedRole = await tx.projectTeamRole.findFirst({
+          where: { id: parsed.data.teamRoleId, ideaSessionId: existing.ideaSessionId },
+          select: { id: true, title: true, headcount: true },
+        });
+        if (!assignedRole) {
+          throw Object.assign(new Error('Selected team role does not belong to this project'), {
+            statusCode: 400,
+          });
+        }
+        if (freshMatch.status === MatchStatus.ACCEPTED && freshMatch.teamRoleId !== assignedRole.id) {
+          const filledCount = await tx.freelancerMatch.count({
+            where: {
+              teamRoleId: assignedRole.id,
+              status: MatchStatus.ACCEPTED,
+              id: { not: freshMatch.id },
+            },
+          });
+          if (filledCount >= Math.max(1, assignedRole.headcount)) {
+            throw Object.assign(
+              new Error(`All seats for "${assignedRole.title}" are already filled.`),
+              { statusCode: 409 },
+            );
+          }
+        }
+        nextTeamRoleId = assignedRole.id;
+        nextRoleTitle = assignedRole.title;
+      }
+
+      return tx.freelancerMatch.update({
+        where: { id: existing.id },
+        data: {
+          teamRoleId: nextTeamRoleId,
+          roleTitle: nextRoleTitle,
+        },
+        include: {
+          teamRole: true,
+          freelancerProfile: true,
+          freelancerUser: { select: { id: true, fullName: true } },
+          conversation: { select: { id: true } },
+        },
+      });
     });
+
+    const nextTeamRoleId = updated.teamRoleId ?? null;
+    const nextRoleTitle = updated.roleTitle ?? null;
 
     await recordAuditLog({
       actorUserId: req.user.id,
@@ -1680,6 +1929,7 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
         return {
           matchId: m.id,
           status: m.status,
+          proposal: formatProposal(m),
           teamRoleId: m.teamRoleId ?? null,
           roleTitle: m.teamRole?.title ?? m.roleTitle ?? null,
           hiringMode: m.ideaSession.hiringMode ?? HiringMode.SINGLE,
@@ -1747,37 +1997,92 @@ router.post('/freelancer/invitations/:matchId/respond', requireAuth, requireRole
   try {
     const parsed = respondInvitationSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Action must be ACCEPT or DECLINE' });
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid invitation response payload',
+      });
       return;
     }
 
-    const existing = await prisma.freelancerMatch.findUnique({
-      where: { id: req.params.matchId },
-      include: {
-        ideaSession: { select: { id: true, clientUserId: true, title: true } },
-        conversation: { select: { id: true } },
-      },
-    });
-
-    if (!existing) {
-      res.status(404).json({ error: 'Invitation not found' });
-      return;
-    }
-    if (existing.freelancerUserId !== req.user.id) {
-      res.status(403).json({ error: 'You do not have access to this invitation' });
-      return;
-    }
+    const matchId = req.params.matchId;
 
     if (parsed.data.action === 'ACCEPT') {
-      if (existing.status !== MatchStatus.INVITED && existing.status !== MatchStatus.ACCEPTED) {
-        res.status(400).json({ error: 'Only invited projects can be accepted' });
-        return;
-      }
-
       const result = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "FreelancerMatch" WHERE id = ${matchId} FOR UPDATE`;
+        const existing = await tx.freelancerMatch.findUnique({
+          where: { id: matchId },
+          include: {
+            ideaSession: { select: { id: true, clientUserId: true, title: true, hiringMode: true } },
+            teamRole: { select: { id: true, headcount: true } },
+          },
+        });
+
+        if (!existing) {
+          throw Object.assign(new Error('Invitation not found'), { statusCode: 404 });
+        }
+        if (existing.freelancerUserId !== req.user.id) {
+          throw Object.assign(new Error('You do not have access to this invitation'), {
+            statusCode: 403,
+          });
+        }
+        if (existing.status !== MatchStatus.INVITED && existing.status !== MatchStatus.ACCEPTED) {
+          throw Object.assign(new Error('Only invited projects can be accepted'), {
+            statusCode: 400,
+          });
+        }
+
+        if (existing.status === MatchStatus.INVITED && existing.teamRoleId && existing.teamRole) {
+          await tx.$queryRaw`SELECT id FROM "ProjectTeamRole" WHERE id = ${existing.teamRoleId} FOR UPDATE`;
+          const filledCount = await tx.freelancerMatch.count({
+            where: {
+              teamRoleId: existing.teamRoleId,
+              status: MatchStatus.ACCEPTED,
+            },
+          });
+          if (filledCount >= Math.max(1, existing.teamRole.headcount)) {
+            throw Object.assign(
+              new Error('All seats for this team role have already been filled.'),
+              { statusCode: 409 },
+            );
+          }
+        } else if (
+          existing.status === MatchStatus.INVITED &&
+          existing.ideaSession.hiringMode === HiringMode.SINGLE
+        ) {
+          await tx.$queryRaw`SELECT id FROM "IdeaSession" WHERE id = ${existing.ideaSession.id} FOR UPDATE`;
+          const acceptedCount = await tx.freelancerMatch.count({
+            where: {
+              ideaSessionId: existing.ideaSession.id,
+              status: MatchStatus.ACCEPTED,
+            },
+          });
+          if (acceptedCount >= 1) {
+            throw Object.assign(
+              new Error('Another freelancer has already accepted this single-lead project.'),
+              { statusCode: 409 },
+            );
+          }
+        }
+
+        const hasProposalFields =
+          parsed.data.proposedRate !== undefined ||
+          Boolean(parsed.data.proposedTimeline?.trim()) ||
+          Boolean(parsed.data.proposalNote?.trim());
+
         const updatedMatch = await tx.freelancerMatch.update({
           where: { id: existing.id },
-          data: { status: MatchStatus.ACCEPTED },
+          data: {
+            status: MatchStatus.ACCEPTED,
+            ...(hasProposalFields
+              ? {
+                  proposedRate: parsed.data.proposedRate ?? existing.proposedRate ?? null,
+                  proposalType: parsed.data.proposalType ?? existing.proposalType ?? 'FIXED',
+                  proposedTimeline:
+                    parsed.data.proposedTimeline?.trim() || existing.proposedTimeline || null,
+                  proposalNote: parsed.data.proposalNote?.trim() || existing.proposalNote || null,
+                  proposalSubmittedAt: new Date(),
+                }
+              : {}),
+          },
         });
 
         const conversation = await tx.conversation.upsert({
@@ -1799,27 +2104,27 @@ router.post('/freelancer/invitations/:matchId/respond', requireAuth, requireRole
           },
         });
 
-        return { updatedMatch, conversation };
+        return { existing, updatedMatch, conversation };
       });
 
       await recordAuditLog({
         actorUserId: req.user.id,
         action: 'FREELANCER_INVITATION_ACCEPTED',
         entityType: 'FreelancerMatch',
-        entityId: existing.id,
+        entityId: result.existing.id,
         metadata: {
-          ideaSessionId: existing.ideaSession.id,
+          ideaSessionId: result.existing.ideaSession.id,
           conversationId: result.conversation.id,
         },
         req,
       });
 
       publishToUsers(
-        [existing.ideaSession.clientUserId, existing.freelancerUserId],
+        [result.existing.ideaSession.clientUserId, result.existing.freelancerUserId],
         'invitation_updated',
         {
-          matchId: existing.id,
-          ideaSessionId: existing.ideaSession.id,
+          matchId: result.existing.id,
+          ideaSessionId: result.existing.ideaSession.id,
           status: MatchStatus.ACCEPTED,
           conversationId: result.conversation.id,
         },
@@ -1828,35 +2133,57 @@ router.post('/freelancer/invitations/:matchId/respond', requireAuth, requireRole
       res.json({
         status: MatchStatus.ACCEPTED,
         conversationId: result.conversation.id,
+        proposal: formatProposal(result.updatedMatch),
       });
       return;
     }
 
-    if (existing.status !== MatchStatus.INVITED) {
-      res.status(400).json({ error: 'Only pending invitations can be declined' });
-      return;
-    }
+    const declinedExisting = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "FreelancerMatch" WHERE id = ${matchId} FOR UPDATE`;
+      const existing = await tx.freelancerMatch.findUnique({
+        where: { id: matchId },
+        include: {
+          ideaSession: { select: { id: true, clientUserId: true, title: true } },
+        },
+      });
 
-    await prisma.freelancerMatch.update({
-      where: { id: existing.id },
-      data: { status: MatchStatus.DECLINED },
+      if (!existing) {
+        throw Object.assign(new Error('Invitation not found'), { statusCode: 404 });
+      }
+      if (existing.freelancerUserId !== req.user.id) {
+        throw Object.assign(new Error('You do not have access to this invitation'), {
+          statusCode: 403,
+        });
+      }
+      if (existing.status !== MatchStatus.INVITED) {
+        throw Object.assign(new Error('Only pending invitations can be declined'), {
+          statusCode: 400,
+        });
+      }
+
+      await tx.freelancerMatch.update({
+        where: { id: existing.id },
+        data: { status: MatchStatus.DECLINED },
+      });
+
+      return existing;
     });
 
     await recordAuditLog({
       actorUserId: req.user.id,
       action: 'FREELANCER_INVITATION_DECLINED',
       entityType: 'FreelancerMatch',
-      entityId: existing.id,
-      metadata: { ideaSessionId: existing.ideaSession.id },
+      entityId: declinedExisting.id,
+      metadata: { ideaSessionId: declinedExisting.ideaSession.id },
       req,
     });
 
     publishToUsers(
-      [existing.ideaSession.clientUserId, existing.freelancerUserId],
+      [declinedExisting.ideaSession.clientUserId, declinedExisting.freelancerUserId],
       'invitation_updated',
       {
-        matchId: existing.id,
-        ideaSessionId: existing.ideaSession.id,
+        matchId: declinedExisting.id,
+        ideaSessionId: declinedExisting.ideaSession.id,
         status: MatchStatus.DECLINED,
         conversationId: null,
       },

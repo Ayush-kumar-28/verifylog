@@ -19,6 +19,7 @@ data/
 node_modules/
 dist/
 *.tsbuildinfo
+uploads/
 verifylog-main.zip
 verifylog-main/verifylog-main/
 

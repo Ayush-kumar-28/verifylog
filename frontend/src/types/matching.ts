@@ -31,6 +31,7 @@ export interface DirectoryFreelancer {
   completedProjectsCount?: number;
   ratingAvg?: number | null;
   reviewCount?: number;
+  publicSlug?: string | null;
   isCompleted: boolean;
   updatedAt: string;
 }
@@ -210,6 +211,13 @@ export interface FreelancerMatchRecord {
   availabilitySummary: string;
   aiProvider: string;
   status: MatchStatus;
+  proposal?: {
+    proposedRate: number | null;
+    proposalType: 'FIXED' | 'HOURLY' | string;
+    proposedTimeline: string | null;
+    proposalNote: string | null;
+    submittedAt: string | null;
+  } | null;
   conversationId?: string | null;
   updatedAt: string;
   freelancer: DirectoryFreelancer | null;
@@ -218,6 +226,13 @@ export interface FreelancerMatchRecord {
 export interface FreelancerMatchedJob {
   matchId: string;
   status: MatchStatus;
+  proposal?: {
+    proposedRate: number | null;
+    proposalType: 'FIXED' | 'HOURLY' | string;
+    proposedTimeline: string | null;
+    proposalNote: string | null;
+    submittedAt: string | null;
+  } | null;
   teamRoleId?: string | null;
   roleTitle?: string | null;
   hiringMode?: HiringMode;

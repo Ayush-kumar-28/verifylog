@@ -218,6 +218,17 @@ export function buildLocalVerificationReport({ milestone, submission, priorLogs 
   const priorLogLinks = priorLogs.flatMap((l) =>
     Array.isArray(l?.deliverableLinks) ? l.deliverableLinks : [],
   );
+  const priorAttachments = priorLogs.flatMap((l) =>
+    Array.isArray(l?.attachments) ? l.attachments : [],
+  );
+  const currentAttachments = Array.isArray(submission?.attachments) ? submission.attachments : [];
+  const allAttachmentNames = Array.from(
+    new Set(
+      [...currentAttachments, ...priorAttachments]
+        .map((a) => (a && typeof a.name === 'string' ? a.name.trim() : ''))
+        .filter(Boolean),
+    ),
+  );
   const validLinks = Array.from(
     new Set(
       [...(Array.isArray(submission?.deliverableLinks) ? submission.deliverableLinks : []), ...priorLogLinks]
@@ -225,13 +236,16 @@ export function buildLocalVerificationReport({ milestone, submission, priorLogs 
         .filter(isValidHttpUrl),
     ),
   );
-  const combinedCorpus = `${summary} ${evidenceNotes} ${logText} ${validLinks.join(' ')}`.toLowerCase();
+  const combinedCorpus =
+    `${summary} ${evidenceNotes} ${logText} ${validLinks.join(' ')} ${allAttachmentNames.join(' ')}`.toLowerCase();
   const corpusTokens = tokenizeKeywords(combinedCorpus);
   const corpusTokenSet = new Set(corpusTokens);
 
   const hasDetailedSummary = summary.length >= 40;
-  const hasTechnicalEvidence = evidenceNotes.length >= 30 || priorLogs.length > 0;
+  const hasUploadedFiles = allAttachmentNames.length > 0;
+  const hasTechnicalEvidence = evidenceNotes.length >= 30 || priorLogs.length > 0 || hasUploadedFiles;
   const hasVerifiableLinks = validLinks.length > 0;
+  const hasVerifiableProof = hasVerifiableLinks || hasUploadedFiles;
 
   const checklist = criteriaSource.map((criterion) => {
     const tokens = tokenizeKeywords(criterion);
@@ -243,15 +257,15 @@ export function buildLocalVerificationReport({ milestone, submission, priorLogs 
     const ratio = tokens.length > 0 ? matchedTokens.length / tokens.length : 0;
     const met =
       tokens.length === 0
-        ? hasDetailedSummary && (hasTechnicalEvidence || hasVerifiableLinks)
-        : ratio >= 0.34 && (hasDetailedSummary || hasTechnicalEvidence || hasVerifiableLinks);
+        ? hasDetailedSummary && (hasTechnicalEvidence || hasVerifiableProof)
+        : ratio >= 0.34 && (hasDetailedSummary || hasTechnicalEvidence || hasVerifiableProof);
 
     return {
       criterion,
       met,
       evidence: met
-        ? `Addressed via submitted notes${matchedTokens.length ? ` (${matchedTokens.slice(0, 4).join(', ')})` : ''}${hasVerifiableLinks ? ' and attached deliverable link(s)' : ''}.`
-        : `Insufficient proof in submission notes${hasVerifiableLinks ? '' : ' and no deliverable URL attached'} matching: ${tokens.slice(0, 4).join(', ') || criterion}.`,
+        ? `Addressed via submitted notes${matchedTokens.length ? ` (${matchedTokens.slice(0, 4).join(', ')})` : ''}${hasVerifiableProof ? ' and attached deliverables/files' : ''}.`
+        : `Insufficient proof in submission notes${hasVerifiableProof ? '' : ' and no deliverable URL or file attached'} matching: ${tokens.slice(0, 4).join(', ') || criterion}.`,
     };
   });
 
@@ -262,7 +276,7 @@ export function buildLocalVerificationReport({ milestone, submission, priorLogs 
     criterionCoverage * 60 +
       (hasDetailedSummary ? 16 : summary.length >= 15 ? 8 : 0) +
       (hasTechnicalEvidence ? 12 : 0) +
-      (hasVerifiableLinks ? 12 : 0),
+      (hasVerifiableProof ? 12 : 0),
   );
   score = Math.max(0, Math.min(100, score));
 
@@ -272,6 +286,9 @@ export function buildLocalVerificationReport({ milestone, submission, priorLogs 
   const strengths = [];
   if (hasVerifiableLinks) {
     strengths.push(`${validLinks.length} verifiable deliverable link${validLinks.length === 1 ? '' : 's'} attached.`);
+  }
+  if (hasUploadedFiles) {
+    strengths.push(`${allAttachmentNames.length} uploaded proof file${allAttachmentNames.length === 1 ? '' : 's'} attached.`);
   }
   if (hasDetailedSummary) {
     strengths.push('Clear implementation summary provided.');
@@ -287,8 +304,8 @@ export function buildLocalVerificationReport({ milestone, submission, priorLogs 
     .filter((c) => !c.met)
     .map((c) => `Criterion needs clearer proof: ${c.criterion}`)
     .slice(0, 5);
-  if (!hasVerifiableLinks) {
-    gaps.push('Attach at least one valid deliverable URL (PR, repository branch, staging preview, or demo).');
+  if (!hasVerifiableProof) {
+    gaps.push('Attach at least one valid deliverable URL or proof file (screenshot, PDF, ZIP, or demo).');
   }
   if (!hasDetailedSummary) {
     gaps.push('Expand the work summary with concrete features completed and test verification results.');
@@ -393,11 +410,24 @@ export async function verifyMilestoneWork({ contract, milestone, submission, pri
       summary: submission.summary,
       deliverableLinks: submission.deliverableLinks,
       evidenceNotes: submission.evidenceNotes,
+      attachedFiles: Array.isArray(submission.attachments)
+        ? submission.attachments.map((a) => ({
+            name: a.name,
+            mimeType: a.mimeType,
+            sizeBytes: a.sizeBytes,
+          }))
+        : [],
     },
     priorWorkLogs: priorLogs.slice(0, 6).map((log) => ({
       summary: log.summary,
       deliverableLinks: log.deliverableLinks,
       evidenceNotes: log.evidenceNotes,
+      attachedFiles: Array.isArray(log.attachments)
+        ? log.attachments.map((a) => ({
+            name: a.name,
+            mimeType: a.mimeType,
+          }))
+        : [],
       createdAt: log.createdAt,
     })),
   };

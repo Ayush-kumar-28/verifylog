@@ -35,19 +35,25 @@ export function attachChatWebSocketServer(httpServer) {
     path: '/api/chat/ws',
   });
 
-  wss.on('connection', async (ws, req) => {
-    const token = extractTokenFromRequest(req);
-    if (!token) {
-      ws.close(4001, 'Authentication required');
-      return;
-    }
+  wss.on('error', (err) => {
+    console.error('[ChatWS] WebSocket server error:', err);
+  });
 
+  wss.on('connection', async (ws, req) => {
     let authenticatedUser = null;
     let isDisposed = false;
     const pendingRawMessages = [];
 
-    const handleMessage = async (raw) => {
-      if (!authenticatedUser) {
+    const cleanup = () => {
+      isDisposed = true;
+      pendingRawMessages.length = 0;
+      if (authenticatedUser) {
+        unregisterUserSocket(authenticatedUser.id, ws);
+      }
+    };
+
+    const handleMessage = async (raw, activeUser = authenticatedUser) => {
+      if (!activeUser) {
         if (pendingRawMessages.length < 25) {
           pendingRawMessages.push(raw);
         }
@@ -68,8 +74,9 @@ export function attachChatWebSocketServer(httpServer) {
         if (payload.type === 'send_message' && typeof payload.conversationId === 'string') {
           const message = await createAndBroadcastMessage({
             conversationId: payload.conversationId,
-            senderUserId: authenticatedUser.id,
+            senderUserId: activeUser.id,
             content: payload.content,
+            attachmentIds: Array.isArray(payload.attachmentIds) ? payload.attachmentIds : [],
           });
           if (payload.clientTempId) {
             sendSocketEvent(ws, 'message_ack', {
@@ -84,7 +91,7 @@ export function attachChatWebSocketServer(httpServer) {
         if (payload.type === 'mark_read' && typeof payload.conversationId === 'string') {
           await markConversationMessagesRead({
             conversationId: payload.conversationId,
-            readerUserId: authenticatedUser.id,
+            readerUserId: activeUser.id,
           });
           return;
         }
@@ -96,18 +103,18 @@ export function attachChatWebSocketServer(httpServer) {
           });
           if (!conversation) return;
           if (
-            conversation.clientUserId !== authenticatedUser.id &&
-            conversation.freelancerUserId !== authenticatedUser.id
+            conversation.clientUserId !== activeUser.id &&
+            conversation.freelancerUserId !== activeUser.id
           ) {
             return;
           }
           const otherUserId =
-            conversation.clientUserId === authenticatedUser.id
+            conversation.clientUserId === activeUser.id
               ? conversation.freelancerUserId
               : conversation.clientUserId;
           publishToUsers([otherUserId], 'typing', {
             conversationId: payload.conversationId,
-            userId: authenticatedUser.id,
+            userId: activeUser.id,
             isTyping: Boolean(payload.isTyping),
           });
           return;
@@ -116,8 +123,9 @@ export function attachChatWebSocketServer(httpServer) {
         if (payload.type === 'send_team_message' && typeof payload.ideaSessionId === 'string') {
           const message = await createAndBroadcastTeamMessage({
             ideaSessionId: payload.ideaSessionId,
-            senderUserId: authenticatedUser.id,
+            senderUserId: activeUser.id,
             content: payload.content,
+            attachmentIds: Array.isArray(payload.attachmentIds) ? payload.attachmentIds : [],
           });
           if (payload.clientTempId) {
             sendSocketEvent(ws, 'team_message_ack', {
@@ -132,7 +140,7 @@ export function attachChatWebSocketServer(httpServer) {
         if (payload.type === 'mark_team_read' && typeof payload.ideaSessionId === 'string') {
           await markTeamMessagesRead({
             ideaSessionId: payload.ideaSessionId,
-            readerUserId: authenticatedUser.id,
+            readerUserId: activeUser.id,
           });
           return;
         }
@@ -140,14 +148,14 @@ export function attachChatWebSocketServer(httpServer) {
         if (payload.type === 'team_typing' && typeof payload.ideaSessionId === 'string') {
           const { participantIds } = await getProjectTeamChannelContext(
             payload.ideaSessionId,
-            authenticatedUser.id,
+            activeUser.id,
           );
-          const otherIds = participantIds.filter((id) => id !== authenticatedUser.id);
+          const otherIds = participantIds.filter((id) => id !== activeUser.id);
           if (otherIds.length > 0) {
             publishToUsers(otherIds, 'team_typing', {
               ideaSessionId: payload.ideaSessionId,
-              userId: authenticatedUser.id,
-              userName: authenticatedUser.fullName,
+              userId: activeUser.id,
+              userName: activeUser.fullName,
               isTyping: Boolean(payload.isTyping),
             });
           }
@@ -160,14 +168,6 @@ export function attachChatWebSocketServer(httpServer) {
       }
     };
 
-    const cleanup = () => {
-      isDisposed = true;
-      pendingRawMessages.length = 0;
-      if (authenticatedUser) {
-        unregisterUserSocket(authenticatedUser.id, ws);
-      }
-    };
-
     ws.on('message', (raw) => {
       void handleMessage(raw);
     });
@@ -177,15 +177,29 @@ export function attachChatWebSocketServer(httpServer) {
     ws.on('close', cleanup);
     ws.on('error', cleanup);
 
+    const token = extractTokenFromRequest(req);
+    if (!token) {
+      ws.close(4001, 'Authentication required');
+      return;
+    }
+
     let user;
     try {
       const decoded = jwt.verify(token, env.jwtSecret);
+      if (typeof decoded?.sub !== 'string' || !decoded.sub.trim()) {
+        ws.close(4001, 'Invalid session token subject');
+        return;
+      }
       user = await prisma.user.findUnique({
         where: { id: decoded.sub },
-        select: { id: true, fullName: true, isActive: true },
+        select: { id: true, fullName: true, isActive: true, emailVerified: true },
       });
       if (!user || !user.isActive) {
         ws.close(4001, 'Invalid or inactive account');
+        return;
+      }
+      if (env.requireEmailVerification && !user.emailVerified) {
+        ws.close(4003, 'Email verification required');
         return;
       }
     } catch {
@@ -195,16 +209,26 @@ export function attachChatWebSocketServer(httpServer) {
 
     if (isDisposed || ws.readyState !== 1) return;
 
-    authenticatedUser = user;
     ws.isAlive = true;
     ws.userId = user.id;
     registerUserSocket(user.id, ws);
     sendSocketEvent(ws, 'connected', { userId: user.id });
 
-    const queued = pendingRawMessages.splice(0, pendingRawMessages.length);
-    for (const raw of queued) {
-      await handleMessage(raw);
+    // Keep authenticatedUser null while draining so concurrent incoming messages
+    // stay queued behind earlier messages in FIFO order.
+    while (pendingRawMessages.length > 0 && !isDisposed && ws.readyState === 1) {
+      const queued = pendingRawMessages.splice(0, pendingRawMessages.length);
+      for (const raw of queued) {
+        if (isDisposed || ws.readyState !== 1) break;
+        await handleMessage(raw, user);
+      }
     }
+
+    if (isDisposed || ws.readyState !== 1) {
+      unregisterUserSocket(user.id, ws);
+      return;
+    }
+    authenticatedUser = user;
   });
 
   const heartbeat = setInterval(() => {
@@ -221,6 +245,7 @@ export function attachChatWebSocketServer(httpServer) {
       }
     }
   }, 25000);
+  heartbeat.unref();
 
   wss.on('close', () => {
     clearInterval(heartbeat);

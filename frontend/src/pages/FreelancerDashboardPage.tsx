@@ -27,11 +27,14 @@ import { DisputesWorkspace } from '../components/DisputesWorkspace';
 import { FinancialsLedgerWorkspace } from '../components/FinancialsLedgerWorkspace';
 import { FreelancerAvatar } from '../components/FreelancerAvatar';
 import { FreelancerCover } from '../components/FreelancerCover';
-import { FreelancerJobsWorkspace } from '../components/FreelancerJobsWorkspace';
+import {
+  FreelancerJobsWorkspace,
+  type InvitationProposalPayload,
+} from '../components/FreelancerJobsWorkspace';
 import { MilestonesWorkspace } from '../components/MilestonesWorkspace';
 import { VerifyLogDashboardView } from '../components/VerifyLogDashboardView';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, toSafeHttpUrl } from '../lib/api';
 import {
   readAvatarFileAsDataUrl,
   readCoverFileAsDataUrl,
@@ -143,21 +146,37 @@ export function FreelancerDashboardPage() {
     };
   }, [refreshUnreadCount, loadMatchedJobs, loadDashboard]);
 
-  async function handleRespondToInvitation(matchId: string, action: 'ACCEPT' | 'DECLINE') {
+  async function handleRespondToInvitation(
+    matchId: string,
+    action: 'ACCEPT' | 'DECLINE',
+    proposal?: InvitationProposalPayload,
+  ) {
     setRespondingMatchId(matchId);
     setError(null);
     try {
-      const res = await apiRequest<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null }>(
+      const res = await apiRequest<{
+        status: 'ACCEPTED' | 'DECLINED';
+        conversationId: string | null;
+        proposal?: FreelancerMatchedJob['proposal'];
+      }>(
         `/matching/freelancer/invitations/${matchId}/respond`,
         {
           method: 'POST',
-          body: JSON.stringify({ action }),
+          body: JSON.stringify({
+            action,
+            ...(proposal ?? {}),
+          }),
         },
       );
       setMatchedJobs((prev) =>
         prev.map((j) =>
           j.matchId === matchId
-            ? { ...j, status: res.status, conversationId: res.conversationId }
+            ? {
+                ...j,
+                status: res.status,
+                conversationId: res.conversationId,
+                ...(res.proposal ? { proposal: res.proposal } : {}),
+              }
             : j,
         ),
       );
@@ -376,6 +395,10 @@ export function FreelancerDashboardPage() {
         : 0;
 
   function handleSelectNav(navId: string) {
+    if (navId === 'communication') {
+      setSelectedConversationId(null);
+      setSelectedTeamSessionId(null);
+    }
     if (navId === 'contracts') {
       setSelectedContractMatchId(null);
       setSelectedContractId(null);
@@ -567,6 +590,7 @@ export function FreelancerDashboardPage() {
             setActiveNav('contracts');
           }}
           onOpenChat={(conversationId) => {
+            setSelectedTeamSessionId(null);
             setSelectedConversationId(conversationId);
             setActiveNav('communication');
           }}
@@ -590,6 +614,7 @@ export function FreelancerDashboardPage() {
           initialContractId={selectedContractId}
           searchQuery={searchQuery}
           onOpenChat={(conversationId) => {
+            setSelectedTeamSessionId(null);
             if (conversationId) {
               setSelectedConversationId(conversationId);
             }
@@ -617,6 +642,7 @@ export function FreelancerDashboardPage() {
             setActiveNav('contracts');
           }}
           onOpenChat={(conversationId) => {
+            setSelectedTeamSessionId(null);
             if (conversationId) {
               setSelectedConversationId(conversationId);
             }
@@ -692,7 +718,12 @@ export function FreelancerDashboardPage() {
             onSwitchMode={(nextMode) => setActiveNav(nextMode)}
           />
         </div>
-      ) : activeNav === 'profile' && data?.profile ? (
+      ) : activeNav === 'profile' ? (
+        !data?.profile ? (
+          <div className="rounded-xl border border-white/[0.08] bg-[#131622] p-6 text-sm text-slate-300">
+            {error ? error : 'Loading your profile...'}
+          </div>
+        ) : (
         <div className="space-y-6">
           {/* Header & Cover Card */}
           <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#131622]">
@@ -705,6 +736,15 @@ export function FreelancerDashboardPage() {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#131622] via-[#131622]/40 to-transparent" />
               <div className="absolute top-4 right-4 flex items-center gap-2">
+                <a
+                  href={`/freelancers/${encodeURIComponent(data.profile.publicSlug || data.profile.userId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#00CFE8]/45 bg-[#0E1019]/85 hover:border-[#00CFE8] px-3 py-1.5 text-xs font-semibold text-[#4CE4F7] transition backdrop-blur-sm"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Public Profile
+                </a>
                 <button
                   type="button"
                   onClick={() => handleSelectNav('settings')}
@@ -918,9 +958,9 @@ export function FreelancerDashboardPage() {
                   <div className="text-xs font-medium text-slate-400">Core Skills</div>
                   <div className="flex flex-wrap gap-2">
                     {data.profile.skills.length > 0 ? (
-                      data.profile.skills.map((skill) => (
+                      data.profile.skills.map((skill, sIdx) => (
                         <span
-                          key={skill}
+                          key={`${skill}-${sIdx}`}
                           className="rounded-md border border-white/[0.08] bg-[#0E1019] px-2.5 py-1 text-xs text-slate-200"
                         >
                           {skill}
@@ -932,11 +972,13 @@ export function FreelancerDashboardPage() {
                   </div>
                 </div>
 
-                {(data.profile.portfolioUrl || data.profile.githubUrl || data.profile.githubUsername) && (
+                {(toSafeHttpUrl(data.profile.portfolioUrl) ||
+                  toSafeHttpUrl(data.profile.githubUrl) ||
+                  data.profile.githubUsername) && (
                   <div className="flex flex-wrap gap-3 pt-1">
-                    {data.profile.portfolioUrl && (
+                    {toSafeHttpUrl(data.profile.portfolioUrl) && (
                       <a
-                        href={data.profile.portfolioUrl}
+                        href={toSafeHttpUrl(data.profile.portfolioUrl)!}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0E1019] hover:border-indigo-400/50 px-3 py-1.5 text-xs text-slate-200 transition"
@@ -945,11 +987,11 @@ export function FreelancerDashboardPage() {
                         Portfolio
                       </a>
                     )}
-                    {(data.profile.githubUrl || data.profile.githubUsername) && (
+                    {(toSafeHttpUrl(data.profile.githubUrl) || data.profile.githubUsername) && (
                       <a
                         href={
-                          data.profile.githubUrl ||
-                          `https://github.com/${data.profile.githubUsername}`
+                          toSafeHttpUrl(data.profile.githubUrl) ||
+                          `https://github.com/${encodeURIComponent(data.profile.githubUsername || '')}`
                         }
                         target="_blank"
                         rel="noreferrer"
@@ -1073,6 +1115,7 @@ export function FreelancerDashboardPage() {
             </div>
           </div>
         </div>
+        )
       ) : (
         <DashboardSubViews
           section={activeNav}

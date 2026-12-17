@@ -132,16 +132,31 @@ enum DisputeProposalAction {
   MUTUAL_CANCEL
 }
 
+enum UploadContextType {
+  MILESTONE
+  CHAT_DIRECT
+  CHAT_TEAM
+  DISPUTE
+}
+
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  fullName     String
+  id                         String    @id @default(cuid())
+  email                      String    @unique
+  passwordHash               String?
+  googleId                   String?   @unique
+  avatarUrl                  String?
+  fullName                   String
   // Initial v1 allows one selected role per account; UserRole table supports multi-role expansion later.
-  primaryRole  RoleType?
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  primaryRole                RoleType?
+  isActive                   Boolean   @default(true)
+  emailVerified              Boolean   @default(false)
+  emailVerifiedAt            DateTime?
+  emailVerificationTokenHash String?
+  emailVerificationExpiresAt DateTime?
+  passwordResetTokenHash     String?
+  passwordResetExpiresAt     DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   roles             UserRole[]
   clientProfile     ClientProfile?
@@ -164,6 +179,7 @@ model User {
   reviewsReceived              ProjectReview[]       @relation("ReviewsReceived")
   openedDisputes               ContractDispute[]     @relation("DisputesOpened")
   proposedDisputes             ContractDispute[]     @relation("DisputesProposed")
+  uploadedFiles                UploadedFile[]
 
   @@index([primaryRole])
 }
@@ -219,6 +235,7 @@ model FreelancerProfile {
   completedProjectsCount Int                @default(0)
   ratingAvg              Float?
   reviewCount            Int                @default(0)
+  publicSlug             String?            @unique
   isCompleted            Boolean            @default(false)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
@@ -313,6 +330,11 @@ model FreelancerMatch {
   availabilitySummary String
   aiProvider          String      @default("verifylog-matcher")
   status              MatchStatus @default(SUGGESTED)
+  proposedRate        Int?
+  proposalType        String?
+  proposedTimeline    String?
+  proposalNote        String?
+  proposalSubmittedAt DateTime?
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
 
@@ -378,6 +400,7 @@ model ChatMessage {
   conversationId String
   senderUserId   String
   content        String
+  attachments    Json?
   readAt         DateTime?
   createdAt      DateTime  @default(now())
 
@@ -478,6 +501,7 @@ model MilestoneSubmission {
   action              SubmissionAction     @default(WORK_LOG)
   summary             String
   deliverableLinks    String[]             @default([])
+  attachments         Json?
   evidenceNotes       String?
   checklistMatched    Json?
   aiVerificationScore Int?
@@ -568,6 +592,7 @@ model ContractDispute {
   title                   String
   description             String
   evidenceNotes           String?
+  attachments             Json?
   status                  DisputeStatus          @default(OPEN)
   proposedOutcome         DisputeProposalAction?
   proposedRefundAmount    Int?
@@ -598,6 +623,7 @@ model TeamMessage {
   ideaSessionId String
   senderUserId  String
   content       String
+  attachments   Json?
   createdAt     DateTime @default(now())
 
   ideaSession IdeaSession @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
@@ -618,4 +644,21 @@ model TeamChatReadState {
 
   @@unique([ideaSessionId, userId])
   @@index([userId])
+}
+
+model UploadedFile {
+  id             String            @id @default(cuid())
+  uploaderUserId String
+  contextType    UploadContextType
+  contextId      String
+  originalName   String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String            @unique
+  createdAt      DateTime          @default(now())
+
+  uploader User @relation(fields: [uploaderUserId], references: [id], onDelete: Cascade)
+
+  @@index([contextType, contextId])
+  @@index([uploaderUserId, createdAt])
 }
