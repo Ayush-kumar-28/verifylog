@@ -563,13 +563,9 @@ export function FindFreelancersWorkspace({
       <div className="rounded-2xl border border-[#323652] bg-[#25283E] p-5 sm:p-6 shadow-[0_10px_30px_rgba(12,14,28,0.28)] space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#7367F0]/15 border border-[#7367F0]/40 px-3 py-1 text-[11px] font-semibold text-[#D3CEFF]">
-              <Sparkles className="w-3.5 h-3.5 text-[#7367F0]" />
-              AI Freelancer Matching &amp; Directory
-            </div>
-            <h2 className="text-xl font-bold text-white mt-2">Find Freelancers</h2>
+            <h2 className="text-xl font-bold text-white">Find Freelancers</h2>
             <p className="text-xs text-[#A2A6C3] mt-1 max-w-2xl">
-              Browse all verified freelancer profiles across VerifyLog, or select an approved project brief to run the AI Matching Agent.
+              Browse verified freelancer profiles or select an approved project brief to match specialists or assemble a team.
             </p>
           </div>
 

@@ -7,7 +7,6 @@ import {
   Menu,
   Search,
   ShieldCheck,
-  Sparkles,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -130,28 +129,40 @@ export function DashboardShell({
         key={item.id}
         type="button"
         onClick={() => handleNavClick(item.id)}
-        className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] transition-all cursor-pointer ${
+        className={`group relative w-full flex items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer ${
           active
-            ? 'bg-gradient-to-r from-[#7367F0] to-[#5E72E4] text-white font-semibold shadow-[0_8px_20px_rgba(115,103,240,0.35)]'
-            : 'text-[#A6ABD0] hover:bg-[#2B2F4A]/80 hover:text-white font-medium'
+            ? 'bg-white/[0.08] text-white font-medium'
+            : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100 font-normal'
         }`}
       >
-        <span className="flex items-center gap-3 min-w-0">
-          <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#8E93B4]'}`} />
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-indigo-500"
+          />
+        )}
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Icon
+            className={`w-4 h-4 shrink-0 transition-colors ${
+              active ? 'text-indigo-400' : 'text-slate-500 group-hover:text-slate-300'
+            }`}
+          />
           <span className="truncate">{item.label}</span>
         </span>
         <span className="flex items-center gap-1.5 shrink-0">
           {item.badge !== undefined && (
             <span
-              className={`min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[10px] font-bold text-white ${
-                item.badgeTone === 'red' ? 'bg-[#EA5455]' : 'bg-[#7367F0]'
+              className={`min-w-[18px] h-[18px] px-1.5 inline-flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
+                item.badgeTone === 'red'
+                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                  : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
               }`}
             >
               {item.badge}
             </span>
           )}
           {item.hasChevron && !active && (
-            <ChevronRight className="w-3.5 h-3.5 text-[#6E7394]" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity" />
           )}
         </span>
       </button>
@@ -161,80 +172,80 @@ export function DashboardShell({
   const sidebarContent = (
     <>
       {/* VerifyLog Brand */}
-      <div className="h-16 px-5 shrink-0 flex items-center justify-between border-b border-[#2D314B]">
+      <div className="h-14 px-4 shrink-0 flex items-center justify-between border-b border-white/[0.06]">
         <button
           type="button"
           onClick={() => handleNavClick('dashboard')}
           className="flex items-center gap-2.5 cursor-pointer"
         >
-          <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-[#7367F0] via-[#5E72E4] to-[#00CFE8] flex items-center justify-center shadow-[0_4px_14px_rgba(115,103,240,0.45)]">
+          <div className="h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center">
             <ShieldCheck className="w-4 h-4 text-white" />
           </div>
-          <span className="text-[17px] font-bold tracking-wide text-white">VerifyLog</span>
+          <span className="text-[15px] font-semibold tracking-tight text-white">VerifyLog</span>
         </button>
-        <span className="rounded-md bg-[#2E324C] border border-[#3E4468] px-2 py-0.5 text-[10px] font-semibold text-[#C2C7F0]">
+        <span className="rounded-md bg-white/[0.04] border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-slate-300">
           {roleLabel}
         </span>
       </div>
 
       {/* Navigation Groups */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5">
-        <div className="space-y-1">{primaryItems.map(renderNavButton)}</div>
+      <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
+        <div className="space-y-0.5">{primaryItems.map(renderNavButton)}</div>
 
         {workspaceItems.length > 0 && (
           <div>
-            <div className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-wider text-[#6F7495]">
+            <div className="px-3 pb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-slate-500">
               {workspaceSectionLabel}
             </div>
-            <div className="space-y-1">{workspaceItems.map(renderNavButton)}</div>
+            <div className="space-y-0.5">{workspaceItems.map(renderNavButton)}</div>
           </div>
         )}
 
         {reportItems.length > 0 && (
           <div>
-            <div className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-wider text-[#6F7495]">
+            <div className="px-3 pb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-slate-500">
               Tracking &amp; Account
             </div>
-            <div className="space-y-1">{reportItems.map(renderNavButton)}</div>
+            <div className="space-y-0.5">{reportItems.map(renderNavButton)}</div>
           </div>
         )}
 
         {miscItems.length > 0 && (
           <div>
-            <div className="px-3 pb-2 text-[10.5px] font-semibold uppercase tracking-wider text-[#6F7495]">
+            <div className="px-3 pb-1.5 text-[10.5px] font-medium uppercase tracking-wider text-slate-500">
               Workspace
             </div>
-            <div className="space-y-1">{miscItems.map(renderNavButton)}</div>
+            <div className="space-y-0.5">{miscItems.map(renderNavButton)}</div>
           </div>
         )}
       </div>
 
       {/* Bottom User Card + Logout */}
-      <div className="p-3.5 shrink-0 border-t border-[#2D314B] space-y-2.5 bg-[#1F2235]/60">
-        <div className="flex items-center gap-2.5 px-2 py-1">
+      <div className="p-3 shrink-0 border-t border-white/[0.06] space-y-1.5 bg-[#0B0D14]">
+        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
           {freelancerAvatarUrl ? (
             <FreelancerAvatar
               name={user?.fullName || 'VL'}
               avatarUrl={freelancerAvatarUrl}
               fallbackSeed={user?.id || 'verifylog'}
-              sizeClassName="h-8 w-8"
+              sizeClassName="h-7 w-7"
             />
           ) : (
-            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-[11px] font-bold text-white shrink-0">
+            <div className="h-7 w-7 rounded-full bg-indigo-600/80 border border-indigo-400/30 flex items-center justify-center text-[10.5px] font-semibold text-white shrink-0">
               {initials}
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-white truncate">{user?.fullName}</div>
-            <div className="text-[10.5px] text-[#8E93B4] truncate">{user?.email}</div>
+            <div className="text-xs font-medium text-slate-100 truncate">{user?.fullName}</div>
+            <div className="text-[10.5px] text-slate-500 truncate">{user?.email}</div>
           </div>
         </div>
         <button
           type="button"
           onClick={logout}
-          className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2 text-[12.5px] font-medium text-[#A2A6C3] hover:bg-[#EA5455]/15 hover:text-[#FCA5A5] transition cursor-pointer"
+          className="w-full flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-slate-400 hover:bg-white/[0.04] hover:text-rose-300 transition-colors cursor-pointer"
         >
-          <LogOut className="w-4 h-4" />
+          <LogOut className="w-3.5 h-3.5" />
           Sign Out
         </button>
       </div>
@@ -242,9 +253,9 @@ export function DashboardShell({
   );
 
   return (
-    <div className="h-screen overflow-hidden bg-[#171928] text-[#E6E8F6] flex">
+    <div className="vl-dark-theme h-screen overflow-hidden bg-[#0B0D14] text-slate-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-60 lg:w-64 h-screen shrink-0 bg-[#212438] border-r border-[#2F3350] flex-col">
+      <aside className="hidden md:flex w-60 h-screen shrink-0 bg-[#0D1018] border-r border-white/[0.06] flex-col">
         {sidebarContent}
       </aside>
 
@@ -252,15 +263,15 @@ export function DashboardShell({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[82vw] h-full bg-[#212438] border-r border-[#2F3350] flex flex-col shadow-2xl">
+          <aside className="relative z-10 w-64 max-w-[82vw] h-full bg-[#0D1018] border-r border-white/[0.08] flex flex-col shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute right-3 top-4 p-1.5 rounded-lg text-[#A2A6C3] hover:text-white md:hidden"
+              className="absolute right-3 top-3.5 p-1.5 rounded-lg text-slate-400 hover:text-white md:hidden"
             >
               <X className="w-4 h-4" />
             </button>
@@ -270,62 +281,61 @@ export function DashboardShell({
       )}
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-[radial-gradient(ellipse_at_top_right,_rgba(115,103,240,0.08),_transparent_45%),radial-gradient(ellipse_at_bottom_left,_rgba(0,207,232,0.05),_transparent_45%),#191B2C]">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-[#0B0D14]">
         {/* Top Utility Bar */}
-        <header className="h-16 shrink-0 px-4 sm:px-6 lg:px-7 bg-[#212438]/85 backdrop-blur-md border-b border-[#2F3350] flex items-center justify-between gap-3">
+        <header className="h-14 shrink-0 px-4 sm:px-6 lg:px-8 bg-[#0D1018]/90 backdrop-blur-md border-b border-white/[0.06] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-1 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden p-2 rounded-lg text-[#A2A6C3] hover:bg-[#2D314B] hover:text-white cursor-pointer"
+              className="md:hidden p-1.5 rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-2.5 flex-1 max-w-md rounded-xl border border-[#323652] bg-[#181A2A]/90 px-3 py-1.5 focus-within:border-[#7367F0] transition">
-              <Search className="w-3.5 h-3.5 text-[#8E93B4] shrink-0" />
+            <div className="flex items-center gap-2 flex-1 max-w-sm rounded-lg border border-white/[0.08] bg-[#131622] px-2.5 py-1.5 focus-within:border-indigo-500/70 transition-colors">
+              <Search className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search workspace (Ctrl+/)"
-                className="w-full bg-transparent text-[12.5px] text-[#E6E8F6] placeholder:text-[#787DA0] focus:outline-none"
+                placeholder="Search projects, contracts, talent..."
+                className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
-              {searchQuery && (
+              {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => onSearchChange('')}
-                  className="text-[10px] text-[#8E93B4] hover:text-white cursor-pointer"
+                  className="text-[10px] font-medium text-slate-400 hover:text-white cursor-pointer"
                 >
                   Clear
                 </button>
+              ) : (
+                <kbd className="hidden sm:inline-flex items-center rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[9.5px] font-medium text-slate-500">
+                  Ctrl+/
+                </kbd>
               )}
             </div>
 
             {activeNavItem && activeNav !== 'dashboard' && (
-              <div className="hidden lg:flex items-center gap-2 rounded-full border border-[#353A5C] bg-[#1A1D30] px-3 py-1 text-[11px] text-[#B6BBD6]">
-                <Sparkles className="w-3 h-3 text-[#7367F0]" />
-                <span>{activeNavItem.label}</span>
-                {activeNavItem.phaseBadge && (
-                  <span className="text-[#4CE4F7] font-semibold">
-                    · {activeNavItem.phaseBadge}
-                  </span>
-                )}
+              <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-400">
+                <span className="text-slate-600">/</span>
+                <span className="font-medium text-slate-200">{activeNavItem.label}</span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               title="Dashboard Overview"
               onClick={() => handleNavClick('dashboard')}
-              className={`p-2 rounded-xl transition cursor-pointer ${
+              className={`p-1.5 rounded-lg border transition cursor-pointer ${
                 activeNav === 'dashboard'
-                  ? 'bg-[#7367F0]/20 text-[#B8B2FF]'
-                  : 'text-[#A2A6C3] hover:bg-[#2D314B] hover:text-white'
+                  ? 'border-white/[0.1] bg-white/[0.06] text-white'
+                  : 'border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-white'
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
@@ -336,32 +346,32 @@ export function DashboardShell({
                 type="button"
                 title="Notifications"
                 onClick={() => setShowNotifications((prev) => !prev)}
-                className="relative p-2 rounded-xl text-[#A2A6C3] hover:bg-[#2D314B] hover:text-white transition cursor-pointer"
+                className="relative p-1.5 rounded-lg text-slate-400 hover:bg-white/[0.05] hover:text-white transition cursor-pointer"
               >
                 <Bell className="w-4 h-4" />
                 {notifications.length > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 rounded-full bg-[#EA5455] text-[10px] font-bold text-white flex items-center justify-center shadow-sm">
+                  <span className="absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 rounded-full bg-rose-500 text-[10px] font-semibold text-white flex items-center justify-center tabular-nums">
                     {notifications.length}
                   </span>
                 )}
               </button>
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#3B4063] bg-[#22253B] p-3.5 shadow-2xl z-30 text-xs space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">Action Center</span>
-                    <span className="text-[10.5px] text-[#8E93B4]">
+                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-white/[0.1] bg-[#131622] p-3 shadow-2xl z-30 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="font-semibold text-white">Notifications</span>
+                    <span className="text-[11px] text-slate-400">
                       {notifications.length > 0
-                        ? `${notifications.length} active`
-                        : 'All caught up'}
+                        ? `${notifications.length} pending`
+                        : 'Up to date'}
                     </span>
                   </div>
                   {notifications.length === 0 ? (
-                    <div className="rounded-xl bg-[#1A1D30] border border-[#323652] p-3 text-[#9AA0C2]">
-                      No pending notifications right now. Signed in as{' '}
-                      <span className="text-white font-medium">{user?.fullName}</span>.
+                    <div className="rounded-lg bg-[#0D1018] border border-white/[0.06] p-3 text-slate-400">
+                      No pending items. Signed in as{' '}
+                      <span className="text-slate-200 font-medium">{user?.fullName}</span>.
                     </div>
                   ) : (
-                    <div className="space-y-2 max-h-72 overflow-y-auto">
+                    <div className="space-y-1.5 max-h-72 overflow-y-auto">
                       {notifications.map((notif) => (
                         <button
                           key={notif.id}
@@ -372,17 +382,17 @@ export function DashboardShell({
                             }
                             setShowNotifications(false);
                           }}
-                          className="w-full text-left rounded-xl bg-[#1A1D30] hover:bg-[#272B47] border border-[#323652] hover:border-[#7367F0]/50 p-2.5 transition space-y-1 cursor-pointer"
+                          className="w-full text-left rounded-lg bg-[#0D1018] hover:bg-white/[0.05] border border-white/[0.06] p-2.5 transition space-y-1 cursor-pointer"
                         >
-                          <div className="flex items-center gap-2 font-semibold text-white">
+                          <div className="flex items-center gap-2 font-medium text-slate-100">
                             <span
-                              className={`h-2 w-2 rounded-full shrink-0 ${
+                              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                                 NOTIF_TONE_DOT[notif.tone ?? 'purple']
                               }`}
                             />
                             <span className="truncate">{notif.title}</span>
                           </div>
-                          <p className="text-[11px] text-[#A2A6C3] leading-snug">
+                          <p className="text-[11px] text-slate-400 leading-snug">
                             {notif.description}
                           </p>
                         </button>
@@ -394,28 +404,37 @@ export function DashboardShell({
             </div>
 
             {/* User Avatar */}
-            <div className="relative flex items-center gap-2 pl-1" title={user?.email}>
-              <div className="relative h-9 w-9">
+            <div
+              className="relative flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg border border-white/[0.07] bg-white/[0.02]"
+              title={user?.email}
+            >
+              <div className="relative h-6 w-6">
                 {freelancerAvatarUrl ? (
                   <FreelancerAvatar
                     name={user?.fullName || 'VL'}
                     avatarUrl={freelancerAvatarUrl}
                     fallbackSeed={user?.id || 'verifylog'}
-                    sizeClassName="h-9 w-9"
+                    sizeClassName="h-6 w-6"
                   />
                 ) : (
-                  <div className="h-9 w-9 rounded-full bg-gradient-to-br from-[#7367F0] to-[#00CFE8] flex items-center justify-center text-xs font-bold text-white shadow-md">
+                  <div className="h-6 w-6 rounded-full bg-indigo-600 flex items-center justify-center text-[10px] font-semibold text-white">
                     {initials}
                   </div>
                 )}
-                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[#28C76F] ring-2 ring-[#212438]" />
               </div>
+              <span className="hidden sm:block max-w-[110px] truncate text-xs font-medium text-slate-200">
+                {user?.fullName}
+              </span>
             </div>
           </div>
         </header>
 
         {/* Scrollable Dashboard Workspace */}
-        <main className="flex-1 p-4 sm:p-5 lg:p-6 overflow-y-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 overflow-y-auto">
+          <div key={activeNav} className="mx-auto max-w-[1380px] vl-fade-in">
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );

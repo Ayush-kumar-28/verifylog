@@ -496,25 +496,17 @@ export function CommunicationWorkspace({
               <h2 className="text-base sm:text-[17px] font-bold text-white tracking-tight">
                 Communication
               </h2>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                  wsConnected
-                    ? 'bg-[#28C76F]/15 border-[#28C76F]/40 text-[#55E392]'
-                    : 'bg-[#FF9F43]/15 border-[#FF9F43]/40 text-[#FFB976]'
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    wsConnected ? 'bg-[#28C76F]' : 'bg-[#FF9F43]'
-                  }`}
-                />
-                {wsConnected ? 'WebSocket Live' : 'Reconnecting WebSocket...'}
-              </span>
+              {!wsConnected && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                  Reconnecting...
+                </span>
+              )}
             </div>
             <p className="text-xs text-[#B6BBD6] mt-0.5">
               {user?.primaryRole === 'CLIENT'
-                ? 'Real-time WebSocket chat with freelancers who accepted your invitation.'
-                : 'Real-time WebSocket chat with clients whose invitations you accepted.'}
+                ? 'Direct project messaging with freelancers who accepted your invitation.'
+                : 'Direct project messaging with clients whose invitations you accepted.'}
             </p>
           </div>
         </div>
@@ -543,8 +535,8 @@ export function CommunicationWorkspace({
           <h3 className="text-base font-bold text-white">No Active Project Chats Yet</h3>
           <p className="text-xs text-[#A2A6C3] max-w-md mx-auto leading-relaxed">
             {user?.primaryRole === 'CLIENT'
-              ? 'Invite a freelancer for a project from Projects or Find Freelancers. As soon as they accept your invitation, your live WebSocket chat opens automatically here.'
-              : 'Accept a project invitation in Matched Jobs to open a real-time WebSocket chat window with the client here.'}
+              ? 'Invite a freelancer for a project from Projects or Find Freelancers. As soon as they accept your invitation, your project chat opens automatically here.'
+              : 'Accept a project invitation in Matched Jobs to open a direct project chat with the client here.'}
           </p>
           {onOpenRelatedWorkspace && (
             <button

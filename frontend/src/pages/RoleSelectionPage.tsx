@@ -32,7 +32,7 @@ export function RoleSelectionPage() {
   }
 
   return (
-    <div className="relative min-h-screen bg-[#0C0D12] text-white flex flex-col justify-between overflow-hidden px-5 sm:px-8 py-8">
+    <div className="vl-dark-theme relative min-h-screen bg-[#0B0D14] text-white flex flex-col justify-between overflow-hidden px-5 sm:px-8 py-8">
       {/* Ambient Brand Glow */}
       <div
         aria-hidden="true"
@@ -124,11 +124,11 @@ export function RoleSelectionPage() {
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#7367F0] shrink-0" />
-                Explainable AI Freelancer Matching &amp; invites
+                Hire a Single Freelancer or build a multi-role Team
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#7367F0] shrink-0" />
-                Real-time chat &amp; milestone-backed AI contracts
+                Real-time chat, milestone escrow &amp; dispute mediation
               </li>
             </ul>
           </button>

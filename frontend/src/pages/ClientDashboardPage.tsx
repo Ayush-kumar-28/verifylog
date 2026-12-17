@@ -201,7 +201,7 @@ export function ClientDashboardPage() {
       list.push({
         id: 'unread-chat',
         title: `${chatUnreadCount} unread project message${chatUnreadCount === 1 ? '' : 's'}`,
-        description: 'Open real-time WebSocket chat to reply to accepted freelancers.',
+        description: 'Open project chat to reply to accepted freelancers.',
         tone: 'teal',
         navTarget: 'communication',
       });

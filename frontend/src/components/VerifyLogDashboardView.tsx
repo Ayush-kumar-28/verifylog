@@ -11,7 +11,6 @@ import {
   MessageSquare,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   User,
   Users,
 } from 'lucide-react';
@@ -108,50 +107,50 @@ interface VerifyLogDashboardViewProps {
 }
 
 const TONE_RING: Record<QuickStatItem['tone'], string> = {
-  purple: 'bg-[#7367F0]/15 text-[#9A91FF] border-[#7367F0]/40',
-  teal: 'bg-[#00CFE8]/15 text-[#4CE4F7] border-[#00CFE8]/40',
-  red: 'bg-[#FF9F43]/15 text-[#FFB976] border-[#FF9F43]/40',
-  green: 'bg-[#28C76F]/15 text-[#55E392] border-[#28C76F]/40',
+  purple: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
+  teal: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  red: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+  green: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
 };
 
 const STAGE_BADGE: Record<WorkflowStageItem['tone'], string> = {
-  purple: 'from-[#7367F0]/20 to-[#7367F0]/5 border-[#7367F0]/35 hover:border-[#7367F0]',
-  teal: 'from-[#00CFE8]/20 to-[#00CFE8]/5 border-[#00CFE8]/35 hover:border-[#00CFE8]',
-  green: 'from-[#28C76F]/20 to-[#28C76F]/5 border-[#28C76F]/35 hover:border-[#28C76F]',
-  amber: 'from-[#FF9F43]/20 to-[#FF9F43]/5 border-[#FF9F43]/35 hover:border-[#FF9F43]',
+  purple: 'border-white/[0.08] hover:border-indigo-500/40',
+  teal: 'border-white/[0.08] hover:border-sky-500/40',
+  green: 'border-white/[0.08] hover:border-emerald-500/40',
+  amber: 'border-white/[0.08] hover:border-amber-500/40',
 };
 
 const STAGE_PILL: Record<WorkflowStageItem['tone'], string> = {
-  purple: 'bg-[#7367F0]/25 text-[#D3CEFF]',
-  teal: 'bg-[#00CFE8]/20 text-[#4CE4F7]',
-  green: 'bg-[#28C76F]/20 text-[#55E392]',
-  amber: 'bg-[#FF9F43]/20 text-[#FFB976]',
+  purple: 'text-indigo-400',
+  teal: 'text-sky-400',
+  green: 'text-emerald-400',
+  amber: 'text-amber-400',
 };
 
 const CONTRACT_STATUS_STYLE: Record<ContractStatus, { label: string; className: string }> = {
   DRAFT: {
-    label: 'AI Draft',
-    className: 'bg-[#7367F0]/15 text-[#D3CEFF] border-[#7367F0]/40',
+    label: 'Draft',
+    className: 'bg-slate-500/10 text-slate-300 border-slate-500/25',
   },
   SENT_FOR_REVIEW: {
     label: 'In Review',
-    className: 'bg-[#00CFE8]/15 text-[#4CE4F7] border-[#00CFE8]/40',
+    className: 'bg-sky-500/10 text-sky-300 border-sky-500/25',
   },
   CHANGES_REQUESTED: {
     label: 'Changes Req.',
-    className: 'bg-[#FF9F43]/15 text-[#FFB976] border-[#FF9F43]/40',
+    className: 'bg-amber-500/10 text-amber-300 border-amber-500/25',
   },
   SIGNED_ACTIVE: {
-    label: 'Signed Active',
-    className: 'bg-[#28C76F]/15 text-[#55E392] border-[#28C76F]/40',
+    label: 'Active',
+    className: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25',
   },
   COMPLETED: {
     label: 'Completed',
-    className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+    className: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25',
   },
   CANCELLED: {
     label: 'Cancelled',
-    className: 'bg-[#EA5455]/15 text-[#FCA5A5] border-[#EA5455]/40',
+    className: 'bg-rose-500/10 text-rose-300 border-rose-500/25',
   },
 };
 
@@ -171,8 +170,8 @@ function formatAuditLabel(action: string): string {
 }
 
 function formatUpdatedTime(date?: Date | null): string {
-  if (!date) return 'Syncing...';
-  return `Synced ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  if (!date) return 'Updating...';
+  return `Updated ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export function VerifyLogDashboardView({
@@ -268,139 +267,93 @@ export function VerifyLogDashboardView({
 
   return (
     <div className="space-y-5">
-      {/* Row 1: Hero Welcome Card + Quick Stats */}
+      {/* Row 1: Executive Overview Card + Quick Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 relative overflow-hidden rounded-2xl border border-[#3B4063] bg-gradient-to-br from-[#262945] via-[#23263E] to-[#1D2036] p-5 sm:p-6 flex items-center justify-between shadow-[0_14px_34px_rgba(10,12,26,0.38)]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#7367F0]/20 blur-3xl"
-          />
-          <div className="relative z-10 space-y-2 max-w-[66%]">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#7367F0]/20 border border-[#7367F0]/40 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#D3CEFF]">
-              <Sparkles className="w-3 h-3 text-[#00CFE8]" />
-              {role === 'CLIENT' ? 'Client Command Center' : 'Freelancer Studio'}
+        <div className="lg:col-span-5 rounded-xl vl-surface p-5 sm:p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              {role === 'CLIENT' ? 'Client Workspace' : 'Freelancer Workspace'}
             </div>
-            <h2 className="text-[19px] font-bold text-white tracking-tight">
+            <h2 className="text-xl font-semibold text-white tracking-tight">
               Welcome back, {firstName}
             </h2>
-            <p className="text-xs text-[#A8AED0] leading-relaxed">{heroSubtitle}</p>
-
-            <div className="pt-1">
-              <div className="text-[11px] uppercase tracking-wider text-[#8E93B4]">
-                {primaryValueLabel}
-              </div>
-              <div className="text-[28px] font-bold tabular-nums bg-gradient-to-r from-[#8B80FF] via-[#7367F0] to-[#00CFE8] bg-clip-text text-transparent leading-tight">
-                {primaryValue}
-              </div>
-              {secondaryValueNote && (
-                <div className="text-[11px] text-[#55E392] mt-0.5">{secondaryValueNote}</div>
-              )}
-            </div>
-
-            <div className="pt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onCtaClick}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7367F0] to-[#5E72E4] hover:brightness-110 px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(115,103,240,0.4)] transition cursor-pointer"
-              >
-                {ctaLabel}
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              {secondaryCtaLabel && onSecondaryCtaClick && (
-                <button
-                  type="button"
-                  onClick={onSecondaryCtaClick}
-                  className="rounded-xl border border-[#454B73] bg-[#1A1D30]/80 hover:border-[#00CFE8] px-3.5 py-2 text-xs font-semibold text-[#E6E8F6] transition cursor-pointer"
-                >
-                  {secondaryCtaLabel}
-                </button>
-              )}
-            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">{heroSubtitle}</p>
           </div>
 
-          {/* Stylized Character Accent */}
-          <div className="relative shrink-0 self-end -mb-6 -mr-2 w-28 sm:w-32 h-36 flex items-end justify-center">
-            <svg viewBox="0 0 130 145" className="w-full h-full drop-shadow-xl">
-              <defs>
-                <linearGradient id="vlShirt" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#867BF8" />
-                  <stop offset="100%" stopColor="#5D4FE0" />
-                </linearGradient>
-                <linearGradient id="vlSkin" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#F6C5A8" />
-                  <stop offset="100%" stopColor="#E19F7E" />
-                </linearGradient>
-              </defs>
-              <circle cx="66" cy="70" r="46" fill="#7367F0" opacity="0.16" />
-              <path
-                d="M28 145 C28 106, 42 94, 65 94 C88 94, 102 106, 102 145 Z"
-                fill="url(#vlShirt)"
-              />
-              <path
-                d="M92 108 C105 106, 114 97, 112 87 C110 81, 103 82, 102 89 L99 95 L88 99 Z"
-                fill="url(#vlSkin)"
-              />
-              <rect x="104" y="77" width="6" height="12" rx="3" fill="url(#vlSkin)" />
-              <rect x="57" y="78" width="16" height="18" rx="7" fill="url(#vlSkin)" />
-              <ellipse cx="65" cy="57" rx="22" ry="24" fill="url(#vlSkin)" />
-              <path
-                d="M42 54 C41 34, 54 24, 68 25 C82 26, 90 38, 88 54 C84 44, 75 40, 64 41 C54 42, 47 46, 42 54 Z"
-                fill="#1F2235"
-              />
-              <circle cx="57" cy="57" r="2.2" fill="#1F2235" />
-              <circle cx="73" cy="57" r="2.2" fill="#1F2235" />
-              <path
-                d="M59 67 Q65 72 71 67"
-                stroke="#A55E4B"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </svg>
+          <div className="rounded-lg vl-card px-4 py-3.5 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-medium text-slate-400">{primaryValueLabel}</div>
+              <div className="text-[28px] font-semibold tabular-nums text-white tracking-tight leading-tight mt-0.5">
+                {primaryValue}
+              </div>
+            </div>
+            {secondaryValueNote && (
+              <div className="text-[11px] font-medium text-emerald-400">{secondaryValueNote}</div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onCtaClick}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer"
+            >
+              {ctaLabel}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            {secondaryCtaLabel && onSecondaryCtaClick && (
+              <button
+                type="button"
+                onClick={onSecondaryCtaClick}
+                className="rounded-lg border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              >
+                {secondaryCtaLabel}
+              </button>
+            )}
           </div>
         </div>
 
         {/* Live Quick Stats */}
-        <div className="lg:col-span-7 rounded-2xl bg-[#24273E] border border-[#353A5B] p-5 sm:p-6 flex flex-col justify-between shadow-[0_12px_30px_rgba(10,12,26,0.3)]">
+        <div className="lg:col-span-7 rounded-xl vl-surface p-5 sm:p-6 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-[16px] font-semibold text-white">Live Workspace Metrics</h3>
-              <p className="text-[11px] text-[#8E93B4] mt-0.5">
-                Real-time summary from VerifyLog PostgreSQL &amp; WebSocket services
+              <h3 className="text-[15px] font-semibold text-white">Workspace Overview</h3>
+              <p className="text-[11.5px] text-slate-400 mt-0.5">
+                Live overview of your projects, contracts, and milestone activity
               </p>
             </div>
             <button
               type="button"
               onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B4063] bg-[#1B1E32] hover:border-[#7367F0] px-2.5 py-1.5 text-[11px] text-[#B6BBD6] hover:text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
               <span>{formatUpdatedTime(lastUpdatedAt)}</span>
-              <RefreshCw className="w-3.5 h-3.5 text-[#00CFE8]" />
+              <RefreshCw className="w-3 h-3 text-slate-400" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
             {quickStats.map((stat) => (
               <button
                 key={stat.label}
                 type="button"
                 onClick={() => stat.navTarget && onNavigate(stat.navTarget)}
-                className={`text-left rounded-xl border border-[#323652] bg-[#1B1E32]/85 p-3.5 space-y-2.5 transition ${
+                className={`text-left rounded-lg border border-white/[0.07] bg-[#0E1019] p-3.5 space-y-2.5 transition-colors ${
                   stat.navTarget
-                    ? 'hover:border-[#7367F0]/70 hover:bg-[#20243C] cursor-pointer'
+                    ? 'hover:border-white/[0.16] hover:bg-[#141724] cursor-pointer'
                     : 'cursor-default'
                 }`}
               >
-                <div className="text-[11px] font-medium text-[#9AA0C2] truncate">
+                <div className="text-[11px] font-medium text-slate-400 truncate">
                   {stat.label}
                 </div>
                 <div className="flex items-center gap-2.5">
                   <span
-                    className={`h-9 w-9 rounded-full border flex items-center justify-center shrink-0 ${TONE_RING[stat.tone]}`}
+                    className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 ${TONE_RING[stat.tone]}`}
                   >
                     <QuickStatIcon tone={stat.tone} />
                   </span>
-                  <span className="text-[20px] font-bold tabular-nums text-white tracking-tight">
+                  <span className="text-xl font-semibold tabular-nums text-white tracking-tight">
                     {stat.value}
                   </span>
                 </div>
@@ -410,26 +363,28 @@ export function VerifyLogDashboardView({
         </div>
       </div>
 
-      {/* Row 2: Interactive 4-Phase Feature Pipeline */}
+      {/* Row 2: 4-Stage Workflow Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {workflowStages.map((stage) => (
           <button
             key={stage.step}
             type="button"
             onClick={() => onNavigate(stage.navTarget)}
-            className={`group text-left rounded-2xl border bg-gradient-to-br p-4 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_8px_22px_rgba(10,12,26,0.22),inset_0_1px_0_rgba(255,255,255,0.06)] cursor-pointer ${STAGE_BADGE[stage.tone]}`}
+            className={`group text-left rounded-xl vl-surface p-4 transition-colors cursor-pointer ${STAGE_BADGE[stage.tone]}`}
           >
             <div className="flex items-center justify-between gap-2">
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STAGE_PILL[stage.tone]}`}
+                className={`font-mono text-[11px] font-semibold tracking-wider ${STAGE_PILL[stage.tone]}`}
               >
                 {stage.step}
               </span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#8E93B4] group-hover:text-white group-hover:translate-x-0.5 transition" />
+              <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-200 group-hover:translate-x-0.5 transition-all" />
             </div>
-            <div className="mt-3 text-sm font-bold text-white">{stage.title}</div>
-            <div className="mt-1 text-lg font-bold text-white tracking-tight">{stage.metric}</div>
-            <p className="mt-1 text-[11px] text-[#B6BBD6] leading-snug">{stage.subtitle}</p>
+            <div className="mt-2.5 text-[13px] font-medium text-slate-200">{stage.title}</div>
+            <div className="mt-1 text-lg font-semibold text-white tracking-tight tabular-nums">
+              {stage.metric}
+            </div>
+            <p className="mt-1 text-[11px] text-slate-400 leading-snug">{stage.subtitle}</p>
           </button>
         ))}
       </div>
@@ -439,7 +394,7 @@ export function VerifyLogDashboardView({
         {/* Left 4 cols */}
         <div className="lg:col-span-4 space-y-5">
           {/* Dynamic Pipeline Donut */}
-          <div className="rounded-2xl bg-[#24273E] border border-[#353A5B] p-5 flex items-center justify-between gap-4 shadow-[0_10px_28px_rgba(10,12,26,0.28)]">
+          <div className="rounded-2xl vl-surface p-5 flex items-center justify-between gap-4">
             <div className="space-y-3 min-w-0">
               <h3 className="text-[15px] font-semibold text-white">{pipelineCard.title}</h3>
               <div className="space-y-1.5 text-xs">
@@ -500,7 +455,7 @@ export function VerifyLogDashboardView({
 
           {/* 2 Mini Cards: Contract/Milestone Readiness + Volume/Fit Sparkline */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-[#24273E] border border-[#353A5B] p-4 flex flex-col justify-between shadow-[0_10px_28px_rgba(10,12,26,0.28)]">
+            <div className="rounded-2xl vl-surface p-4 flex flex-col justify-between">
               <div>
                 <h4 className="text-[13.5px] font-semibold text-white">{readinessCard.title}</h4>
                 <p className="text-[11px] text-[#8E93B4] mt-0.5">{readinessCard.subtitle}</p>
@@ -541,7 +496,7 @@ export function VerifyLogDashboardView({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-[#24273E] border border-[#353A5B] p-4 flex flex-col justify-between shadow-[0_10px_28px_rgba(10,12,26,0.28)]">
+            <div className="rounded-2xl vl-surface p-4 flex flex-col justify-between">
               <div>
                 <h4 className="text-[13.5px] font-semibold text-white">{volumeStatCard.title}</h4>
                 <p className="text-[11px] text-[#8E93B4] mt-0.5">{volumeStatCard.subtitle}</p>
@@ -570,24 +525,24 @@ export function VerifyLogDashboardView({
         </div>
 
         {/* Right 8 cols: Real Contract & Milestone Value Breakdown */}
-        <div className="lg:col-span-8 rounded-2xl bg-[#24273E] border border-[#353A5B] grid grid-cols-1 md:grid-cols-12 shadow-[0_10px_28px_rgba(10,12,26,0.28)] overflow-hidden">
+        <div className="lg:col-span-8 rounded-xl vl-surface grid grid-cols-1 md:grid-cols-12 overflow-hidden">
           <div className="md:col-span-8 p-5 sm:p-6 flex flex-col justify-between space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-[15px] font-semibold text-white">
                   {valueBreakdownCard.title}
                 </h3>
-                <p className="text-[11px] text-[#8E93B4] mt-0.5">
-                  Live agreement values grouped by contract lifecycle status
+                <p className="text-[11.5px] text-slate-400 mt-0.5">
+                  Agreement values grouped by contract lifecycle status
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('contracts')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#454B73] bg-[#1B1E32] hover:border-[#7367F0] px-3 py-1.5 text-[11px] font-semibold text-[#D3CEFF] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07] px-3 py-1.5 text-[11px] font-medium text-slate-200 transition-colors cursor-pointer"
               >
-                <FileSignature className="w-3.5 h-3.5 text-[#00CFE8]" />
-                Open AI Contracts
+                <FileSignature className="w-3.5 h-3.5 text-slate-400" />
+                Open Contracts
               </button>
             </div>
 
@@ -598,12 +553,12 @@ export function VerifyLogDashboardView({
                 return (
                   <div key={bar.label} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#CBD0EC] font-medium">{bar.label}</span>
-                      <span className="font-bold text-white">
+                      <span className="text-slate-300 font-medium">{bar.label}</span>
+                      <span className="font-semibold tabular-nums text-white">
                         ${bar.amount.toLocaleString('en-US')}
                       </span>
                     </div>
-                    <div className="h-2.5 w-full rounded-full bg-[#191C2E] overflow-hidden border border-[#2F3452]">
+                    <div className="h-2 w-full rounded-full bg-white/[0.05] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{ width: `${pct}%`, backgroundColor: bar.color }}
@@ -614,35 +569,35 @@ export function VerifyLogDashboardView({
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#323652] text-[11px] text-[#9AA0C2]">
-              <span>Every contract includes balanced milestones &amp; dual e-signature tracking.</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06] text-[11px] text-slate-400">
+              <span>Balanced milestones and dual e-signature tracking per contract.</span>
               <button
                 type="button"
                 onClick={() => onNavigate('timeline')}
-                className="font-semibold text-[#4CE4F7] hover:underline cursor-pointer"
+                className="font-medium text-indigo-400 hover:text-indigo-300 cursor-pointer"
               >
                 Inspect Milestones →
               </button>
             </div>
           </div>
 
-          <div className="md:col-span-4 border-t md:border-t-0 md:border-l border-[#353A5B] p-5 sm:p-6 flex flex-col items-center justify-between text-center bg-[#1F2238]/60">
-            <span className="rounded-full border border-[#474D70] bg-[#2B2F4A] px-3 py-1 text-[11px] font-semibold text-[#D3CEFF]">
+          <div className="md:col-span-4 border-t md:border-t-0 md:border-l border-white/[0.07] p-5 sm:p-6 flex flex-col items-center justify-between text-center bg-[#0E1019]/75">
+            <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300">
               Contract Pipeline
             </span>
 
             <div className="my-4 space-y-1">
-              <div className="text-[26px] font-bold text-white tracking-tight">
+              <div className="text-[26px] font-semibold text-white tracking-tight tabular-nums">
                 {valueBreakdownCard.headlineValue}
               </div>
-              <div className="text-xs text-[#9AA0C2]">{valueBreakdownCard.subtitle}</div>
+              <div className="text-xs text-slate-400">{valueBreakdownCard.subtitle}</div>
             </div>
 
-            <div className="w-full rounded-xl border border-[#323652] bg-[#181B2C] p-3 text-left space-y-1.5">
-              <div className="text-[10.5px] uppercase tracking-wider text-[#8E93B4]">
+            <div className="w-full rounded-lg vl-card p-3 text-left space-y-1">
+              <div className="text-[10.5px] uppercase tracking-wider text-slate-500">
                 {valueBreakdownCard.footerLabel}
               </div>
-              <div className="text-xs font-semibold text-[#55E392]">
+              <div className="text-xs font-medium text-emerald-400">
                 {valueBreakdownCard.footerHighlight}
               </div>
             </div>
@@ -651,18 +606,18 @@ export function VerifyLogDashboardView({
       </div>
 
       {/* Row 4: Real Contracts/Engagements, Ideas (Client), Audit & Profile */}
-      <div className="rounded-2xl bg-[#24273E] border border-[#353A5B] p-5 sm:p-6 shadow-[0_10px_28px_rgba(10,12,26,0.28)]">
+      <div className="rounded-xl vl-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="text-[15px] font-semibold text-white">Workspace Activity</h3>
-            <div className="inline-flex rounded-xl bg-[#1A1D30] p-1 border border-[#323652] text-[11px]">
+            <div className="inline-flex rounded-lg bg-[#0B0D14] p-1 border border-white/[0.07] text-[11px]">
               <button
                 type="button"
                 onClick={() => setBottomTab('contracts')}
-                className={`rounded-lg px-3 py-1 font-semibold transition cursor-pointer ${
+                className={`rounded-md px-3 py-1 font-medium transition-colors cursor-pointer ${
                   bottomTab === 'contracts'
-                    ? 'bg-[#7367F0] text-white'
-                    : 'text-[#8E93B4] hover:text-white'
+                    ? 'bg-white/[0.1] text-white'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Contracts ({filteredContracts.length})
@@ -671,10 +626,10 @@ export function VerifyLogDashboardView({
                 <button
                   type="button"
                   onClick={() => setBottomTab('ideas')}
-                  className={`rounded-lg px-3 py-1 font-semibold transition cursor-pointer ${
+                  className={`rounded-md px-3 py-1 font-medium transition-colors cursor-pointer ${
                     bottomTab === 'ideas'
-                      ? 'bg-[#7367F0] text-white'
-                      : 'text-[#8E93B4] hover:text-white'
+                      ? 'bg-white/[0.1] text-white'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   Idea Sessions ({filteredIdeas.length})
@@ -683,10 +638,10 @@ export function VerifyLogDashboardView({
               <button
                 type="button"
                 onClick={() => setBottomTab('audit')}
-                className={`rounded-lg px-3 py-1 font-semibold transition cursor-pointer ${
+                className={`rounded-md px-3 py-1 font-medium transition-colors cursor-pointer ${
                   bottomTab === 'audit'
-                    ? 'bg-[#7367F0] text-white'
-                    : 'text-[#8E93B4] hover:text-white'
+                    ? 'bg-white/[0.1] text-white'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Audit &amp; Profile ({recentActivity.length})
@@ -736,7 +691,7 @@ export function VerifyLogDashboardView({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-y border-[#323652] text-[11px] font-semibold uppercase tracking-wider text-[#8E93B4]">
+                  <tr className="border-y border-white/[0.06] text-[11px] font-medium uppercase tracking-wider text-slate-400">
                     <th className="py-3 pr-4">
                       <button
                         type="button"
@@ -755,11 +710,11 @@ export function VerifyLogDashboardView({
                     <th className="py-3 pl-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2E324C] text-[12.5px]">
+                <tbody className="divide-y divide-white/[0.05] text-[12.5px]">
                   {filteredContracts.map((row) => {
                     const badge = CONTRACT_STATUS_STYLE[row.status];
                     return (
-                      <tr key={row.id} className="hover:bg-[#2A2E47]/55 transition">
+                      <tr key={row.id} className="hover:bg-white/[0.025] transition-colors">
                         <td className="py-3.5 pr-4">
                           <div className="font-mono text-[11px] text-[#4CE4F7]">
                             {row.contractCode}

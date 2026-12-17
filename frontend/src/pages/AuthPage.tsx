@@ -70,17 +70,17 @@ export function AuthPage({
   }
 
   return (
-    <div className="min-h-screen w-full bg-[#0C0D12] text-white grid lg:grid-cols-2">
+    <div className="vl-dark-theme min-h-screen w-full bg-[#0B0D14] text-white grid lg:grid-cols-2">
       {/* Left Column: Auth Form */}
       <div className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-10">
-        <div className="w-full max-w-[420px] mx-auto space-y-7">
+        <div className="w-full max-w-[400px] mx-auto space-y-7">
           {/* Top Navigation / Brand Icon */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#8191FF] via-[#6576FF] to-[#5260F2] flex items-center justify-center shadow-[0_8px_24px_rgba(99,115,255,0.45)]">
-                <ShieldCheck className="w-5 h-5 text-white" />
+            <div className="flex items-center gap-2.5">
+              <div className="h-9 w-9 rounded-lg bg-indigo-600 flex items-center justify-center">
+                <ShieldCheck className="w-4 h-4 text-white" />
               </div>
-              <span className="text-sm font-semibold tracking-wide text-slate-200">
+              <span className="text-sm font-semibold tracking-tight text-slate-100">
                 VerifyLog
               </span>
             </div>
@@ -223,7 +223,7 @@ export function AuthPage({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-xl bg-gradient-to-r from-[#7F90FF] via-[#697BFF] to-[#5664F2] hover:brightness-110 disabled:opacity-50 py-3.5 text-[13.5px] font-semibold text-white shadow-[0_10px_28px_rgba(99,115,255,0.34)] transition cursor-pointer mt-2"
+              className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-3 text-[13.5px] font-semibold text-white transition-colors cursor-pointer mt-2"
             >
               {submitting
                 ? 'Please wait...'
@@ -273,112 +273,61 @@ export function AuthPage({
         </div>
       </div>
 
-      {/* Right Column: Spotlight Showcase Panel */}
+      {/* Right Column: Quiet Product Showcase Panel */}
       <div className="hidden lg:flex p-5 xl:p-7">
-        <div className="relative w-full h-full min-h-[620px] rounded-[24px] border border-[#242733] bg-[#111319] overflow-hidden flex flex-col justify-between p-10 xl:p-14 shadow-[0_24px_80px_rgba(0,0,0,0.6)]">
-          {/* Top Spotlight Fixture & Radial Cone */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[520px] h-[420px]"
-            style={{
-              background:
-                'radial-gradient(ellipse at 50% 0%, rgba(190, 202, 255, 0.36) 0%, rgba(125, 140, 225, 0.14) 36%, rgba(17, 19, 25, 0) 74%)',
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[360px] h-5 bg-gradient-to-b from-[#2A2E3D] to-[#1A1D27] border-b border-white/15 rounded-b-xl opacity-80"
-          />
-
-          {/* Top-center spacer + Showcase Text */}
-          <div className="relative z-10 mt-28 space-y-5 max-w-md">
-            <div className="flex items-center gap-3">
-              <div className="flex -space-x-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#111319] bg-gradient-to-br from-amber-300 to-orange-500 text-[10px] font-bold text-white">
-                  AM
-                </span>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#111319] bg-gradient-to-br from-indigo-400 to-violet-600 text-[10px] font-bold text-white">
-                  SR
-                </span>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#111319] bg-gradient-to-br from-emerald-400 to-teal-600 text-[10px] font-bold text-white">
-                  KL
-                </span>
-              </div>
-              <span className="text-xs font-medium text-[#A2A8BC]">
-                Join 200+ users on VerifyLog
-              </span>
-            </div>
-
-            <h2 className="text-[28px] xl:text-[32px] font-medium leading-[1.24] tracking-tight text-white">
-              Keep track of all that goes on in your business!
+        <div className="relative w-full h-full min-h-[620px] rounded-2xl border border-white/[0.08] bg-[#10131E] flex flex-col justify-between p-10 xl:p-14">
+          <div className="space-y-3 max-w-md">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-400">
+              Verified Delivery Workflow
+            </span>
+            <h2 className="text-2xl xl:text-[28px] font-semibold leading-snug tracking-tight text-white">
+              Structured contracts, milestone proofs, and protected escrow.
             </h2>
-
-            <p className="text-sm text-[#7E8499]">
-              Make sure you achieve your goals today
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Every project moves through scoped requirements, role-based hiring, dual-signed agreements, and evidence-backed payouts.
             </p>
           </div>
 
-          {/* Bottom Geometric 3D-lit Hexagons */}
-          <svg
-            viewBox="0 0 600 280"
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-0 w-full h-[270px] opacity-95"
-            preserveAspectRatio="xMidYMax slice"
-          >
-            <defs>
-              <linearGradient id="hexFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#262A36" />
-                <stop offset="100%" stopColor="#13151C" />
-              </linearGradient>
-              <linearGradient id="hexStroke" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#4A5168" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#1A1D26" stopOpacity="0.1" />
-              </linearGradient>
-            </defs>
+          <div className="rounded-xl border border-white/[0.08] bg-[#151927] p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-white/[0.06] pb-3.5">
+              <div>
+                <div className="font-mono text-[11px] text-slate-400">VL-CTR-48A1</div>
+                <div className="text-sm font-semibold text-white mt-0.5">
+                  Marketplace Backend &amp; Escrow API
+                </div>
+              </div>
+              <span className="rounded-md bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+                Active Contract
+              </span>
+            </div>
 
-            {/* Left large polygon */}
-            <polygon
-              points="-10,120 75,155 75,260 -10,280"
-              fill="url(#hexFill)"
-              stroke="url(#hexStroke)"
-              strokeWidth="1.2"
-            />
-            {/* Small upper-mid hexagon */}
-            <polygon
-              points="265,92 315,120 315,176 265,204 215,176 215,120"
-              fill="url(#hexFill)"
-              stroke="url(#hexStroke)"
-              strokeWidth="1.2"
-            />
-            {/* Medium lower-left hexagon */}
-            <polygon
-              points="145,158 205,192 205,260 145,292 85,260 85,192"
-              fill="url(#hexFill)"
-              stroke="url(#hexStroke)"
-              strokeWidth="1.2"
-            />
-            {/* Bottom center hexagon */}
-            <polygon
-              points="310,208 380,244 380,310 240,310 240,244"
-              fill="url(#hexFill)"
-              stroke="url(#hexStroke)"
-              strokeWidth="1.2"
-            />
-            {/* Right large polygon */}
-            <polygon
-              points="520,108 610,152 610,280 445,280 445,152"
-              fill="url(#hexFill)"
-              stroke="url(#hexStroke)"
-              strokeWidth="1.2"
-            />
-            {/* Bottom-right mid hexagon */}
-            <polygon
-              points="455,178 540,224 540,300 370,300 370,224"
-              fill="url(#hexFill)"
-              stroke="url(#hexStroke)"
-              strokeWidth="1.2"
-            />
-          </svg>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between rounded-lg bg-[#0D1019] border border-white/[0.05] px-3.5 py-2.5">
+                <div>
+                  <div className="font-medium text-slate-200">Milestone 01 · Database Schema</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Approved &amp; released</div>
+                </div>
+                <span className="font-semibold tabular-nums text-emerald-400">$1,600</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg bg-[#0D1019] border border-white/[0.05] px-3.5 py-2.5">
+                <div>
+                  <div className="font-medium text-slate-200">Milestone 02 · Payout &amp; Verification</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Escrow held · Awaiting sign-off</div>
+                </div>
+                <span className="font-semibold tabular-nums text-slate-200">$2,400</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
+              <span>Dual e-signed · Audit trail enabled</span>
+              <span className="text-slate-300 font-medium tabular-nums">Total: USD 4,000</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-slate-500 border-t border-white/[0.06] pt-5">
+            <span>Single freelancers &amp; multi-role teams</span>
+            <span>Automated escrow ledger</span>
+          </div>
         </div>
       </div>
     </div>
