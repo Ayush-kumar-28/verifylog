@@ -53,6 +53,59 @@ export interface ProjectTeamRole {
   shortlistedCount?: number;
   invitedCount?: number;
   acceptedCount?: number;
+  openSeats?: number;
+}
+
+export interface TeamRosterRoleSummary {
+  roleId: string;
+  roleTitle: string;
+  headcount: number;
+  budgetSharePct: number;
+  allocatedBudget: number | null;
+  openSeats: number;
+  acceptedMembers: Array<{
+    userId: string;
+    fullName: string;
+    isSelf: boolean;
+  }>;
+}
+
+export interface ProjectTeamMemberRecord extends FreelancerMatchRecord {
+  contract?: {
+    id: string;
+    contractCode: string;
+    status: string;
+    totalAmount: number;
+  } | null;
+}
+
+export interface ProjectTeamRoleWithMembers extends ProjectTeamRole {
+  members: ProjectTeamMemberRecord[];
+}
+
+export interface ProjectTeamDetailResponse {
+  project: {
+    id: string;
+    title: string;
+    hiringMode: HiringMode;
+    clientTargetBudget: string | null;
+    estimatedBudgetRange: string | null;
+    estimatedTimeline: string | null;
+    clientName: string;
+    companyName: string | null;
+  };
+  teamSummary: {
+    totalRoles: number;
+    totalSeats: number;
+    filledSeats: number;
+    invitedSeats: number;
+    acceptedTotal: number;
+    openRolesCount: number;
+    allocatedBudgetTotal: number;
+    targetBudgetNumeric: number | null;
+  };
+  roles: ProjectTeamRoleWithMembers[];
+  unassignedMembers: ProjectTeamMemberRecord[];
 }
 
 export interface ApprovedBriefSummary {
@@ -76,6 +129,59 @@ export interface ApprovedBriefSummary {
   shortlistedCount?: number;
   invitedCount?: number;
   acceptedCount?: number;
+  openSeats?: number;
+}
+
+export interface TeamRosterRoleSummary {
+  roleId: string;
+  roleTitle: string;
+  headcount: number;
+  budgetSharePct: number;
+  allocatedBudget: number | null;
+  openSeats: number;
+  acceptedMembers: Array<{
+    userId: string;
+    fullName: string;
+    isSelf: boolean;
+  }>;
+}
+
+export interface ProjectTeamMemberRecord extends FreelancerMatchRecord {
+  contract?: {
+    id: string;
+    contractCode: string;
+    status: string;
+    totalAmount: number;
+  } | null;
+}
+
+export interface ProjectTeamRoleWithMembers extends ProjectTeamRole {
+  members: ProjectTeamMemberRecord[];
+}
+
+export interface ProjectTeamDetailResponse {
+  project: {
+    id: string;
+    title: string;
+    hiringMode: HiringMode;
+    clientTargetBudget: string | null;
+    estimatedBudgetRange: string | null;
+    estimatedTimeline: string | null;
+    clientName: string;
+    companyName: string | null;
+  };
+  teamSummary: {
+    totalRoles: number;
+    totalSeats: number;
+    filledSeats: number;
+    invitedSeats: number;
+    acceptedTotal: number;
+    openRolesCount: number;
+    allocatedBudgetTotal: number;
+    targetBudgetNumeric: number | null;
+  };
+  roles: ProjectTeamRoleWithMembers[];
+  unassignedMembers: ProjectTeamMemberRecord[];
 }
 
 export interface FreelancerMatchRecord {
@@ -115,6 +221,7 @@ export interface FreelancerMatchedJob {
   teamRoleId?: string | null;
   roleTitle?: string | null;
   hiringMode?: HiringMode;
+  teamRoster?: TeamRosterRoleSummary[];
   teamRole?: {
     id: string;
     title: string;

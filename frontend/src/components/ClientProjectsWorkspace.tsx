@@ -8,17 +8,21 @@ import {
   Clock,
   DollarSign,
   ExternalLink,
+  FileSignature,
   FolderKanban,
   FolderOpen,
   Github,
+  Layers,
   Lightbulb,
   Loader2,
   MapPin,
   MessageSquare,
+  Plus,
   Search,
   Sparkles,
   Star,
   Target,
+  Trash2,
   UserCheck,
   UserMinus,
   Users,
@@ -28,7 +32,9 @@ import { apiRequest } from '../lib/api';
 import type {
   ApprovedBriefSummary,
   FreelancerMatchRecord,
+  HiringMode,
   MatchStatus,
+  ProjectTeamDetailResponse,
 } from '../types/matching';
 import { FreelancerAvatar } from './FreelancerAvatar';
 import { FreelancerCover } from './FreelancerCover';
@@ -36,9 +42,48 @@ import { FreelancerCover } from './FreelancerCover';
 interface ClientProjectsWorkspaceProps {
   searchQuery?: string;
   onOpenIdeaExplain?: () => void;
-  onOpenFindFreelancers?: (sessionId: string) => void;
+  onOpenFindFreelancers?: (sessionId: string, roleId?: string | null) => void;
   onOpenChat?: (conversationId?: string | null) => void;
+  onOpenTeamChat?: (sessionId: string) => void;
+  onOpenContracts?: (matchId?: string | null) => void;
 }
+
+interface EditableProjectRole {
+  id?: string;
+  title: string;
+  responsibilities: string;
+  skillsText: string;
+  budgetSharePct: number;
+  headcount: number;
+}
+
+const PROJECT_ROLE_PRESETS: Array<{ title: string; skills: string; responsibilities: string }> = [
+  {
+    title: 'Frontend Developer',
+    skills: 'React, TypeScript, Tailwind CSS',
+    responsibilities: 'Build responsive UI flows, state management, and API integration.',
+  },
+  {
+    title: 'Backend Developer',
+    skills: 'Node.js, PostgreSQL, REST APIs',
+    responsibilities: 'Build database schema, authentication, business logic, and APIs.',
+  },
+  {
+    title: 'Mobile App Developer',
+    skills: 'React Native, TypeScript, iOS, Android',
+    responsibilities: 'Build mobile screens, offline sync, and native builds.',
+  },
+  {
+    title: 'UI/UX Designer',
+    skills: 'Figma, UI/UX Design, Design Systems',
+    responsibilities: 'Create wireframes, user journeys, and reusable design tokens.',
+  },
+  {
+    title: 'QA & DevOps Engineer',
+    skills: 'Playwright, Docker, CI/CD',
+    responsibilities: 'Own automated QA, deployment pipelines, and staging verification.',
+  },
+];
 
 function formatPlatform(platform: string): string {
   return platform === 'mobile_app' ? 'Mobile App' : 'Website';
@@ -67,13 +112,22 @@ export function ClientProjectsWorkspace({
   onOpenIdeaExplain,
   onOpenFindFreelancers,
   onOpenChat,
+  onOpenTeamChat,
+  onOpenContracts,
 }: ClientProjectsWorkspaceProps) {
   const [projects, setProjects] = useState<ApprovedBriefSummary[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedProject, setSelectedProject] = useState<ApprovedBriefSummary | null>(null);
+  const [teamDetail, setTeamDetail] = useState<ProjectTeamDetailResponse | null>(null);
   const [matches, setMatches] = useState<FreelancerMatchRecord[]>([]);
   const [showProjectsDrawer, setShowProjectsDrawer] = useState(false);
   const [showFullScope, setShowFullScope] = useState(false);
+  const [showTeamEditor, setShowTeamEditor] = useState(false);
+  const [draftRoles, setDraftRoles] = useState<EditableProjectRole[]>([]);
+  const [planningTeam, setPlanningTeam] = useState(false);
+  const [savingTeam, setSavingTeam] = useState(false);
+  const [matchingAllRoles, setMatchingAllRoles] = useState(false);
+  const [teamPlanRationale, setTeamPlanRationale] = useState<string | null>(null);
   const [freelancerSearch, setFreelancerSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'SHORTLISTED' | 'INVITED'>('ALL');
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -101,11 +155,45 @@ export function ClientProjectsWorkspace({
     void loadProjects();
   }, [loadProjects]);
 
+  const loadSelectedProjectDetails = useCallback(async (projectId: string) => {
+    setLoadingDetails(true);
+    setError(null);
+    try {
+      const [sessionRes, teamRes] = await Promise.all([
+        apiRequest<{
+          session: ApprovedBriefSummary;
+          matches: FreelancerMatchRecord[];
+        }>(`/matching/sessions/${projectId}`),
+        apiRequest<ProjectTeamDetailResponse>(`/matching/sessions/${projectId}/team`),
+      ]);
+      setSelectedProject(sessionRes.session);
+      setMatches(sessionRes.matches);
+      setTeamDetail(teamRes);
+      setDraftRoles(
+        (sessionRes.session.teamRoles ?? []).map((r) => ({
+          id: r.id,
+          title: r.title,
+          responsibilities: r.responsibilities,
+          skillsText: r.requiredSkills.join(', '),
+          budgetSharePct: r.budgetSharePct,
+          headcount: r.headcount ?? 1,
+        })),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load project details');
+    } finally {
+      setLoadingDetails(false);
+    }
+  }, []);
+
   useEffect(() => {
     setShowFullScope(false);
+    setShowTeamEditor(false);
+    setTeamPlanRationale(null);
     setFreelancerSearch('');
     setStatusFilter('ALL');
     setMatches([]);
+    setTeamDetail(null);
 
     if (!selectedProjectId) {
       setSelectedProject(null);
@@ -117,33 +205,8 @@ export function ClientProjectsWorkspace({
       setSelectedProject(preview);
     }
 
-    let cancelled = false;
-    setLoadingDetails(true);
-    setError(null);
-
-    apiRequest<{
-      session: ApprovedBriefSummary;
-      matches: FreelancerMatchRecord[];
-    }>(`/matching/sessions/${selectedProjectId}`)
-      .then((res) => {
-        if (cancelled) return;
-        setSelectedProject(res.session);
-        setMatches(res.matches);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to load project shortlist');
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingDetails(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedProjectId]);
+    void loadSelectedProjectDetails(selectedProjectId);
+  }, [selectedProjectId, loadSelectedProjectDetails]);
 
   function handleSelectProject(projectId: string) {
     setSelectedProjectId(projectId);
@@ -180,9 +243,127 @@ export function ClientProjectsWorkspace({
               : p,
           ),
         );
+        const teamRes = await apiRequest<ProjectTeamDetailResponse>(
+          `/matching/sessions/${selectedProjectId}/team`,
+        );
+        setTeamDetail(teamRes);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update freelancer status');
+    } finally {
+      setUpdatingMatchId(null);
+    }
+  }
+
+  async function handlePlanTeam(mode: 'AUTO' | HiringMode) {
+    if (!selectedProject) return;
+    setPlanningTeam(true);
+    setError(null);
+    try {
+      const res = await apiRequest<{
+        session: ApprovedBriefSummary;
+        matches?: FreelancerMatchRecord[];
+        hiringMode: HiringMode;
+        planRationale: string;
+      }>(`/matching/sessions/${selectedProject.id}/team/plan`, {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+      });
+      setSelectedProject(res.session);
+      if (Array.isArray(res.matches)) {
+        setMatches(res.matches);
+      }
+      setTeamPlanRationale(res.planRationale);
+      setShowTeamEditor(res.hiringMode === 'TEAM' && (res.session.teamRoles?.length ?? 0) > 0);
+      setProjects((prev) =>
+        prev.map((p) => (p.id === res.session.id ? { ...p, ...res.session } : p)),
+      );
+      await loadSelectedProjectDetails(selectedProject.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to plan project team');
+    } finally {
+      setPlanningTeam(false);
+    }
+  }
+
+  async function handleSaveCustomTeam() {
+    if (!selectedProject || draftRoles.length === 0) return;
+    setSavingTeam(true);
+    setError(null);
+    try {
+      const hiringMode: HiringMode =
+        selectedProject.hiringMode === 'TEAM' || draftRoles.length > 1 ? 'TEAM' : 'SINGLE';
+      const res = await apiRequest<{
+        session: ApprovedBriefSummary;
+        matches?: FreelancerMatchRecord[];
+      }>(`/matching/sessions/${selectedProject.id}/team`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          hiringMode,
+          roles: draftRoles.map((r) => ({
+            ...(r.id ? { id: r.id } : {}),
+            title: r.title.trim() || 'Specialist',
+            responsibilities: r.responsibilities.trim(),
+            requiredSkills: r.skillsText
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+            budgetSharePct: Math.max(1, Number(r.budgetSharePct) || 25),
+            headcount: Math.max(1, Math.min(5, Math.round(Number(r.headcount) || 1))),
+          })),
+        }),
+      });
+      setSelectedProject(res.session);
+      if (Array.isArray(res.matches)) {
+        setMatches(res.matches);
+      }
+      setProjects((prev) =>
+        prev.map((p) => (p.id === res.session.id ? { ...p, ...res.session } : p)),
+      );
+      setShowTeamEditor(false);
+      await loadSelectedProjectDetails(selectedProject.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save team roles');
+    } finally {
+      setSavingTeam(false);
+    }
+  }
+
+  async function handleMatchAllTeamRoles() {
+    if (!selectedProject) return;
+    setMatchingAllRoles(true);
+    setError(null);
+    try {
+      await apiRequest(`/matching/sessions/${selectedProject.id}/run-all`, {
+        method: 'POST',
+      });
+      await loadSelectedProjectDetails(selectedProject.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to match all team roles');
+    } finally {
+      setMatchingAllRoles(false);
+    }
+  }
+
+  async function handleAssignMatchRole(matchId: string, teamRoleId: string | null) {
+    if (!selectedProject) return;
+    setUpdatingMatchId(matchId);
+    setError(null);
+    try {
+      const res = await apiRequest<{ match: FreelancerMatchRecord }>(
+        `/matching/matches/${matchId}/role`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ teamRoleId }),
+        },
+      );
+      setMatches((prev) => prev.map((m) => (m.id === matchId ? res.match : m)));
+      const teamRes = await apiRequest<ProjectTeamDetailResponse>(
+        `/matching/sessions/${selectedProject.id}/team`,
+      );
+      setTeamDetail(teamRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to assign freelancer role');
     } finally {
       setUpdatingMatchId(null);
     }
@@ -482,6 +663,17 @@ export function ClientProjectsWorkspace({
                                 {formatPlatform(p)}
                               </span>
                             ))}
+                            <span
+                              className={`rounded-md border px-2 py-0.5 text-[10px] font-medium ${
+                                project.hiringMode === 'TEAM'
+                                  ? 'bg-[#00CFE8]/15 border-[#00CFE8]/40 text-[#4CE4F7]'
+                                  : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                              }`}
+                            >
+                              {project.hiringMode === 'TEAM'
+                                ? `Team · ${project.teamRoles?.length ?? 0} Roles`
+                                : 'Solo'}
+                            </span>
                           </div>
                           <span className="rounded-full bg-[#28C76F]/20 border border-[#28C76F]/40 px-2 py-0.5 text-[10px] font-semibold text-[#55E392] shrink-0">
                             Approved
@@ -686,6 +878,395 @@ export function ClientProjectsWorkspace({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Project Team Builder & Squad Roster */}
+          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-4 shadow-[0_12px_32px_rgba(12,14,28,0.28)]">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-white/[0.08]">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Layers className="w-4 h-4 text-[#00CFE8]" />
+                  <h3 className="text-base font-bold text-white">
+                    Project Team &amp; Squad Builder
+                  </h3>
+                  <span className="rounded-full border border-indigo-500/45 bg-indigo-600/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-indigo-200">
+                    {selectedProject.hiringMode === 'TEAM'
+                      ? `Team · ${teamDetail?.teamSummary.totalRoles ?? selectedProject.teamRoles?.length ?? 0} Roles`
+                      : 'Single Freelancer'}
+                  </span>
+                  {teamDetail && teamDetail.teamSummary.totalSeats > 0 && (
+                    <span className="rounded-full border border-[#28C76F]/40 bg-[#28C76F]/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#55E392] tabular-nums">
+                      {teamDetail.teamSummary.filledSeats}/{teamDetail.teamSummary.totalSeats} Seats Filled
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  {teamPlanRationale ||
+                    'Build a custom multi-role squad for this project if you want specialists working in parallel, or keep a single full-stack lead.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={planningTeam}
+                  onClick={() => void handlePlanTeam('SINGLE')}
+                  className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                    selectedProject.hiringMode !== 'TEAM'
+                      ? 'border-[#28C76F] bg-[#28C76F]/15 text-[#55E392]'
+                      : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-indigo-500'
+                  }`}
+                >
+                  Single Freelancer
+                </button>
+                <button
+                  type="button"
+                  disabled={planningTeam}
+                  onClick={() => void handlePlanTeam('TEAM')}
+                  className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                    selectedProject.hiringMode === 'TEAM'
+                      ? 'border-[#00CFE8] bg-[#00CFE8]/15 text-[#4CE4F7]'
+                      : 'border-white/[0.08] bg-[#0E1019] text-slate-300 hover:border-[#00CFE8]'
+                  }`}
+                >
+                  Make a Team
+                </button>
+                <button
+                  type="button"
+                  disabled={planningTeam}
+                  onClick={() => void handlePlanTeam('AUTO')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                >
+                  {planningTeam ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  AI Plan Squad
+                </button>
+                {selectedProject.hiringMode === 'TEAM' && (
+                  <button
+                    type="button"
+                    disabled={matchingAllRoles}
+                    onClick={() => void handleMatchAllTeamRoles()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 disabled:opacity-50 px-3 py-1.5 text-[11px] font-semibold text-[#4CE4F7] cursor-pointer"
+                  >
+                    {matchingAllRoles ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Users className="w-3 h-3" />
+                    )}
+                    Match All Roles
+                  </button>
+                )}
+                {(selectedProject.teamRoles?.length ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTeamEditor((v) => !v)}
+                    className="rounded-lg border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500 px-3 py-1.5 text-[11px] font-semibold text-indigo-200 cursor-pointer"
+                  >
+                    {showTeamEditor ? 'Done Editing' : 'Customize Roles'}
+                  </button>
+                )}
+                {selectedProject.hiringMode === 'TEAM' && onOpenTeamChat && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTeamChat(selectedProject.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C76F] hover:bg-[#22B362] px-3 py-1.5 text-[11px] font-bold text-[#0B1E13] cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    Open Team Chat
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showTeamEditor && (
+              <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-indigo-200">
+                    Define Team Roles, Headcount &amp; Budget Split
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PROJECT_ROLE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.title}
+                        type="button"
+                        onClick={() =>
+                          setDraftRoles((prev) => [
+                            ...prev,
+                            {
+                              title: preset.title,
+                              responsibilities: preset.responsibilities,
+                              skillsText: preset.skills,
+                              budgetSharePct: 20,
+                              headcount: 1,
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#131622] hover:border-[#00CFE8] px-2 py-1 text-[10px] font-medium text-slate-300 cursor-pointer"
+                      >
+                        <Plus className="w-2.5 h-2.5 text-[#00CFE8]" />
+                        {preset.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {draftRoles.map((role, idx) => (
+                    <div
+                      key={role.id ?? `proj-role-${idx}`}
+                      className="grid sm:grid-cols-12 gap-2 items-center rounded-lg border border-[#2C314E] bg-[#131622] p-2.5 text-xs"
+                    >
+                      <input
+                        type="text"
+                        value={role.title}
+                        onChange={(e) =>
+                          setDraftRoles((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, title: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Role title"
+                        className="sm:col-span-3 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1.5 text-[11px] text-white"
+                      />
+                      <input
+                        type="text"
+                        value={role.skillsText}
+                        onChange={(e) =>
+                          setDraftRoles((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, skillsText: e.target.value } : r,
+                            ),
+                          )
+                        }
+                        placeholder="Skills (comma separated)"
+                        className="sm:col-span-3 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1.5 text-[11px] text-white"
+                      />
+                      <input
+                        type="text"
+                        value={role.responsibilities}
+                        onChange={(e) =>
+                          setDraftRoles((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, responsibilities: e.target.value } : r,
+                            ),
+                          )
+                        }
+                        placeholder="Role scope / deliverables"
+                        className="sm:col-span-3 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1.5 text-[11px] text-white"
+                      />
+                      <div className="sm:col-span-3 flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={1}
+                          max={5}
+                          value={role.headcount}
+                          onChange={(e) =>
+                            setDraftRoles((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, headcount: Math.max(1, Math.min(5, Number(e.target.value) || 1)) }
+                                  : r,
+                              ),
+                            )
+                          }
+                          title="Seats"
+                          className="w-12 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2 py-1.5 text-[11px] text-white tabular-nums"
+                        />
+                        <span className="text-[10px] text-slate-400">seats</span>
+                        <input
+                          type="number"
+                          min={5}
+                          max={100}
+                          value={role.budgetSharePct}
+                          onChange={(e) =>
+                            setDraftRoles((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, budgetSharePct: Number(e.target.value) || 0 }
+                                  : r,
+                              ),
+                            )
+                          }
+                          className="w-14 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2 py-1.5 text-[11px] text-white tabular-nums"
+                        />
+                        <span className="text-[10.5px] text-slate-400">%</span>
+                        {draftRoles.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftRoles((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1 text-[#FCA5A5] hover:text-[#EA5455] cursor-pointer"
+                            title="Remove role"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-400">
+                    Total weight:{' '}
+                    <strong className="text-white">
+                      {draftRoles.reduce((s, r) => s + (Number(r.budgetSharePct) || 0), 0)}%
+                    </strong>{' '}
+                    (normalized to 100% on save)
+                  </span>
+                  <button
+                    type="button"
+                    disabled={savingTeam || draftRoles.length === 0}
+                    onClick={() => void handleSaveCustomTeam()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#28C76F] hover:bg-[#22B362] disabled:opacity-50 px-3.5 py-1.5 text-[11px] font-bold text-[#0B1E13] cursor-pointer"
+                  >
+                    {savingTeam ? 'Saving...' : 'Save Project Team'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {teamDetail && teamDetail.roles.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                {teamDetail.roles.map((role) => {
+                  const acceptedMembers = role.members.filter((m) => m.status === 'ACCEPTED');
+                  const pendingMembers = role.members.filter((m) => m.status !== 'ACCEPTED');
+                  const headcount = role.headcount ?? 1;
+                  const isFilled = acceptedMembers.length >= headcount;
+
+                  return (
+                    <div
+                      key={role.id}
+                      className="rounded-xl border border-[#323652] bg-[#0E1019] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-white">{role.title}</div>
+                            <div className="text-[11px] text-[#55E392] font-semibold mt-0.5">
+                              {role.allocatedBudget
+                                ? `$${role.allocatedBudget.toLocaleString('en-US')} (${role.budgetSharePct}%)`
+                                : `${role.budgetSharePct}% budget share`}
+                              {role.estimatedDuration ? ` · ${role.estimatedDuration}` : ''}
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                              isFilled
+                                ? 'bg-[#28C76F]/20 text-[#55E392] border border-[#28C76F]/40'
+                                : acceptedMembers.length > 0
+                                  ? 'bg-[#00CFE8]/20 text-[#4CE4F7] border border-[#00CFE8]/40'
+                                  : 'bg-[#252942] text-slate-300 border border-white/[0.08]'
+                            }`}
+                          >
+                            {acceptedMembers.length}/{headcount} Hired
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-slate-400 leading-relaxed line-clamp-2">
+                          {role.responsibilities}
+                        </p>
+
+                        {role.requiredSkills.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {role.requiredSkills.slice(0, 4).map((s) => (
+                              <span
+                                key={s}
+                                className="rounded-md bg-[#131622] border border-white/[0.08] px-2 py-0.5 text-[10px] text-slate-300"
+                              >
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {role.members.length > 0 ? (
+                          <div className="space-y-1.5 pt-1">
+                            {acceptedMembers.map((member) => (
+                              <div
+                                key={member.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-[#28C76F]/35 bg-[#28C76F]/10 px-2.5 py-1.5 text-[11px]"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <FreelancerAvatar
+                                    name={member.freelancer?.fullName ?? 'Freelancer'}
+                                    avatarUrl={member.freelancer?.avatarUrl ?? null}
+                                    fallbackSeed={member.freelancerUserId}
+                                    sizeClassName="h-6 w-6"
+                                  />
+                                  <span className="font-semibold text-white truncate">
+                                    {member.freelancer?.fullName}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {member.conversationId && onOpenChat && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenChat(member.conversationId)}
+                                      className="text-[10px] font-semibold text-[#55E392] hover:underline cursor-pointer"
+                                    >
+                                      DM
+                                    </button>
+                                  )}
+                                  {onOpenContracts && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenContracts(member.id)}
+                                      className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-indigo-300 hover:text-white cursor-pointer"
+                                    >
+                                      <FileSignature className="w-3 h-3" />
+                                      {member.contract ? member.contract.contractCode : 'Contract'}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                            {pendingMembers.map((member) => (
+                              <div
+                                key={member.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#131622] px-2.5 py-1.5 text-[11px]"
+                              >
+                                <span className="text-slate-200 truncate">
+                                  {member.freelancer?.fullName}
+                                </span>
+                                <span className="text-[10px] font-medium text-[#FFB976] shrink-0">
+                                  {member.status === 'INVITED' ? 'Invited' : 'Shortlisted'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="rounded-lg border border-dashed border-[#363B59] px-3 py-2 text-[11px] text-slate-400">
+                            No freelancer assigned to this seat yet.
+                          </div>
+                        )}
+                      </div>
+
+                      {!isFilled && onOpenFindFreelancers && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenFindFreelancers(selectedProject.id, role.id)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-600/15 hover:bg-indigo-600/25 px-3 py-1.5 text-[11px] font-semibold text-indigo-200 transition cursor-pointer"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          Find Talent for {role.title}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[#363B59] bg-[#0E1019] p-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-300">
+                  No team roles configured yet. Click <strong className="text-white">Make a Team</strong> or{' '}
+                  <strong className="text-white">AI Plan Squad</strong> to split this project into specialist roles.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Full-Width Shortlisted Freelancers Workspace */}
@@ -955,6 +1536,25 @@ export function ClientProjectsWorkspace({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          {selectedProject.hiringMode === 'TEAM' &&
+                            (selectedProject.teamRoles?.length ?? 0) > 0 && (
+                              <select
+                                aria-label="Assign freelancer to team role"
+                                disabled={isBusy}
+                                value={match.teamRoleId ?? ''}
+                                onChange={(e) =>
+                                  void handleAssignMatchRole(match.id, e.target.value || null)
+                                }
+                                className="rounded-lg border border-white/[0.08] bg-[#131622] px-2 py-1.5 text-[11px] text-slate-200 focus:border-[#00CFE8] focus:outline-none"
+                              >
+                                <option value="">Unassigned</option>
+                                {selectedProject.teamRoles?.map((r) => (
+                                  <option key={r.id} value={r.id}>
+                                    {r.title}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                           {match.status === 'ACCEPTED' ? (
                             <button
                               type="button"

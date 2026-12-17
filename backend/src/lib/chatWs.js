@@ -8,7 +8,13 @@ import {
   sendSocketEvent,
   unregisterUserSocket,
 } from './chatEvents.js';
-import { createAndBroadcastMessage, markConversationMessagesRead } from './chatService.js';
+import {
+  createAndBroadcastMessage,
+  createAndBroadcastTeamMessage,
+  getProjectTeamChannelContext,
+  markConversationMessagesRead,
+  markTeamMessagesRead,
+} from './chatService.js';
 
 function extractTokenFromRequest(req) {
   const header = req.headers.authorization;
@@ -104,6 +110,47 @@ export function attachChatWebSocketServer(httpServer) {
             userId: authenticatedUser.id,
             isTyping: Boolean(payload.isTyping),
           });
+          return;
+        }
+
+        if (payload.type === 'send_team_message' && typeof payload.ideaSessionId === 'string') {
+          const message = await createAndBroadcastTeamMessage({
+            ideaSessionId: payload.ideaSessionId,
+            senderUserId: authenticatedUser.id,
+            content: payload.content,
+          });
+          if (payload.clientTempId) {
+            sendSocketEvent(ws, 'team_message_ack', {
+              clientTempId: payload.clientTempId,
+              messageId: message.id,
+              ideaSessionId: message.ideaSessionId,
+            });
+          }
+          return;
+        }
+
+        if (payload.type === 'mark_team_read' && typeof payload.ideaSessionId === 'string') {
+          await markTeamMessagesRead({
+            ideaSessionId: payload.ideaSessionId,
+            readerUserId: authenticatedUser.id,
+          });
+          return;
+        }
+
+        if (payload.type === 'team_typing' && typeof payload.ideaSessionId === 'string') {
+          const { participantIds } = await getProjectTeamChannelContext(
+            payload.ideaSessionId,
+            authenticatedUser.id,
+          );
+          const otherIds = participantIds.filter((id) => id !== authenticatedUser.id);
+          if (otherIds.length > 0) {
+            publishToUsers(otherIds, 'team_typing', {
+              ideaSessionId: payload.ideaSessionId,
+              userId: authenticatedUser.id,
+              userName: authenticatedUser.fullName,
+              isTyping: Boolean(payload.isTyping),
+            });
+          }
         }
       } catch (err) {
         sendSocketEvent(ws, 'error', {

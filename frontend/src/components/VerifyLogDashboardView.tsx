@@ -661,18 +661,18 @@ export function VerifyLogDashboardView({
 
         {bottomTab === 'contracts' ? (
           filteredContracts.length === 0 ? (
-            <div className="rounded-xl border border-[#323652] bg-[#1B1E32] p-8 text-center space-y-3">
-              <FileSignature className="w-8 h-8 text-[#7367F0] mx-auto" />
+            <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-8 text-center space-y-3">
+              <FileSignature className="w-8 h-8 text-indigo-400 mx-auto" />
               <div className="space-y-1">
                 <h4 className="text-sm font-semibold text-white">
                   {searchQuery
                     ? `No contracts match "${searchQuery}"`
                     : 'No Contracts Generated Yet'}
                 </h4>
-                <p className="text-xs text-[#9AA0C2] max-w-md mx-auto">
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
                   {role === 'CLIENT'
-                    ? 'Scope an idea in Idea Explain, invite a matched freelancer, and once accepted, draft a milestone-backed contract with AI.'
-                    : 'Accept a project invitation in Matched Jobs, align in live chat, and review the client’s AI-drafted contract here.'}
+                    ? 'Scope an idea in Idea Explain, invite a matched freelancer, and once accepted, draft a milestone-backed contract.'
+                    : 'Accept a project invitation in Matched Jobs, align in project chat, and review the client’s contract here.'}
                 </p>
               </div>
               {!searchQuery && (
@@ -681,7 +681,7 @@ export function VerifyLogDashboardView({
                   onClick={() =>
                     onNavigate(role === 'CLIENT' ? 'idea-explain' : 'jobs')
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
                 >
                   {role === 'CLIENT' ? 'Go to Idea Explain' : 'Browse Matched Jobs'}
                 </button>
@@ -815,15 +815,15 @@ export function VerifyLogDashboardView({
           )
         ) : bottomTab === 'ideas' && role === 'CLIENT' ? (
           filteredIdeas.length === 0 ? (
-            <div className="rounded-xl border border-[#323652] bg-[#1B1E32] p-8 text-center space-y-3">
-              <Lightbulb className="w-8 h-8 text-[#00CFE8] mx-auto" />
-              <p className="text-xs text-[#9AA0C2]">
-                No Idea Explain sessions yet. Start scoping your first project with AI.
+            <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-8 text-center space-y-3">
+              <Lightbulb className="w-8 h-8 text-sky-400 mx-auto" />
+              <p className="text-xs text-slate-400">
+                No Idea Explain sessions yet. Start scoping your first project brief.
               </p>
               <button
                 type="button"
                 onClick={() => onNavigate('idea-explain')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7367F0] hover:bg-[#6256E3] px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
               >
                 Open Idea Explain
               </button>
@@ -835,15 +835,15 @@ export function VerifyLogDashboardView({
                   key={idea.id}
                   type="button"
                   onClick={() => onNavigate('idea-explain')}
-                  className="text-left rounded-xl border border-[#323652] bg-[#1B1E32] hover:border-[#7367F0] p-4 space-y-2.5 transition cursor-pointer"
+                  className="text-left rounded-xl border border-white/[0.08] bg-[#0E1019] hover:border-indigo-500/40 p-4 space-y-2.5 transition cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="text-xs font-bold text-white truncate">{idea.title}</div>
-                    <span className="rounded-full bg-[#7367F0]/20 border border-[#7367F0]/40 px-2 py-0.5 text-[10px] font-semibold text-[#D3CEFF] shrink-0">
+                    <div className="text-xs font-semibold text-white truncate">{idea.title}</div>
+                    <span className="rounded-md bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 text-[10px] font-medium text-indigo-300 shrink-0">
                       {idea.status.replace(/_/g, ' ')}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#9AA0C2]">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
                     <span>Clarity: {idea.clarityScore ?? 0}%</span>
                     <span>{idea.matchesCount} matches</span>
                   </div>
@@ -851,7 +851,7 @@ export function VerifyLogDashboardView({
                     {idea.platforms.map((p) => (
                       <span
                         key={p}
-                        className="rounded-md bg-[#252942] px-2 py-0.5 text-[10px] text-[#CBD0EC]"
+                        className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[10px] text-slate-300"
                       >
                         {p === 'mobile_app' ? 'Mobile App' : 'Website'}
                       </span>
@@ -863,16 +863,16 @@ export function VerifyLogDashboardView({
           )
         ) : (
           <div className="grid lg:grid-cols-2 gap-5 pt-2">
-            <div className="rounded-xl border border-[#323652] bg-[#1B1E32] p-4 space-y-3">
+            <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                  <User className="w-4 h-4 text-[#7367F0]" />
+                  <User className="w-4 h-4 text-indigo-400" />
                   Verified Profile Summary
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate(role === 'FREELANCER' ? 'profile' : 'settings')}
-                  className="text-[11px] font-semibold text-[#4CE4F7] hover:underline cursor-pointer"
+                  className="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
                 >
                   Manage →
                 </button>
@@ -881,36 +881,36 @@ export function VerifyLogDashboardView({
                 {profileSummary.map((item) => (
                   <div
                     key={item.label}
-                    className="flex justify-between gap-4 border-b border-[#2A2E47] pb-1.5 last:border-b-0 last:pb-0"
+                    className="flex justify-between gap-4 border-b border-white/[0.06] pb-1.5 last:border-b-0 last:pb-0"
                   >
-                    <span className="text-[#8E93B4]">{item.label}</span>
-                    <span className="text-[#E6E8F6] font-medium text-right">{item.value}</span>
+                    <span className="text-slate-400">{item.label}</span>
+                    <span className="text-slate-100 font-medium text-right">{item.value}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#323652] bg-[#1B1E32] p-4 space-y-3">
+            <div className="rounded-xl border border-white/[0.08] bg-[#0E1019] p-4 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                <ShieldCheck className="w-4 h-4 text-[#28C76F]" />
-                Immutable Security &amp; Activity Audit Log
+                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                Security &amp; Activity Audit Log
               </div>
               <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                 {recentActivity.length > 0 ? (
                   recentActivity.map((entry) => (
                     <div
                       key={entry.id}
-                      className="flex items-center justify-between gap-3 rounded-lg bg-[#24273E] px-3 py-2 text-xs border border-[#323652]"
+                      className="flex items-center justify-between gap-3 rounded-lg bg-[#131622] px-3 py-2 text-xs border border-white/[0.08]"
                     >
                       <div className="min-w-0">
                         <div className="font-medium text-white truncate">
                           {formatAuditLabel(entry.action)}
                         </div>
-                        <div className="font-mono text-[10px] text-[#8E93B4]">
+                        <div className="font-mono text-[10px] text-slate-400">
                           {entry.action} · {entry.entityType}
                         </div>
                       </div>
-                      <span className="text-[10.5px] text-[#9AA0C2] shrink-0">
+                      <span className="text-[10.5px] text-slate-400 shrink-0">
                         {new Date(entry.createdAt).toLocaleString([], {
                           month: 'short',
                           day: 'numeric',
@@ -921,7 +921,7 @@ export function VerifyLogDashboardView({
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-[#8E93B4]">No audit events recorded yet.</p>
+                  <p className="text-xs text-slate-400">No audit events recorded yet.</p>
                 )}
               </div>
             </div>

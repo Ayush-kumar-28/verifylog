@@ -528,63 +528,81 @@ export function DashboardSubViews({
         ];
 
     const maxFunnel = Math.max(1, ...funnelItems.map((i) => i.count));
+    const earnedThisMonth = !isClient ? freelancerData?.overview?.earnedThisMonth ?? 0 : 0;
+    const totalEarned = !isClient ? freelancerData?.overview?.totalEarned ?? 0 : 0;
+    const ratingAvg = !isClient
+      ? freelancerData?.overview?.reviewStats?.ratingAvg ?? freelancerData?.profile?.ratingAvg ?? null
+      : null;
+    const reviewCount = !isClient
+      ? freelancerData?.overview?.reviewStats?.reviewCount ?? freelancerData?.profile?.reviewCount ?? 0
+      : 0;
 
     return (
       <div className="space-y-5">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#131622] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-xl border border-white/[0.08] bg-[#131622] px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#7367F0] to-[#EC4899] flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-white" />
+            <div className="h-9 w-9 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-indigo-400">
+              <BarChart3 className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white">Workspace Intelligence &amp; Analytics</h2>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Live conversion metrics across AI Idea Scoping, Freelancer Matching, and Contract Signing.
+              <h2 className="text-base font-semibold text-white">Workspace Analytics</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {isClient
+                  ? 'Conversion metrics across project scoping, talent matching, and active contracts.'
+                  : 'Monthly payout totals, verified client ratings, and milestone delivery status.'}
               </p>
             </div>
           </div>
         </div>
 
         <div className="grid md:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-2 shadow-[0_10px_28px_rgba(10,12,26,0.22)]">
+          <div className="rounded-xl border border-white/[0.08] bg-[#131622] p-5 space-y-2">
             <div className="text-xs text-slate-400">
-              {isClient ? 'Average Idea Clarity Score' : 'Average AI Match Fit'}
+              {isClient ? 'Average Idea Clarity Score' : 'Earned This Month'}
             </div>
-            <div className="text-3xl font-bold tabular-nums text-[#4CE4F7]">
+            <div
+              className={`text-3xl font-bold tabular-nums ${
+                isClient ? 'text-sky-400' : 'text-emerald-400'
+              }`}
+            >
               {isClient
                 ? avgClarity !== null && avgClarity !== undefined
                   ? `${avgClarity}%`
                   : '—'
-                : avgMatch !== null && avgMatch !== undefined
-                  ? `${avgMatch}%`
-                  : '—'}
+                : `$${Math.round(earnedThisMonth).toLocaleString('en-US')}`}
             </div>
             <div className="text-[11px] text-slate-400">
               {isClient
                 ? 'Calculated across your active Idea Explain sessions'
-                : 'Calculated across all AI-matched project briefs'}
+                : `$${Math.round(totalEarned).toLocaleString('en-US')} total released payouts`}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-2 shadow-[0_10px_28px_rgba(10,12,26,0.22)]">
+          <div className="rounded-xl border border-white/[0.08] bg-[#131622] p-5 space-y-2">
             <div className="text-xs text-slate-400">
-              {isClient ? 'Average Talent Match Score' : 'Invitation Acceptance'}
+              {isClient ? 'Average Talent Match Score' : 'Verified Client Rating'}
             </div>
-            <div className="text-3xl font-bold tabular-nums text-[#55E392]">
+            <div
+              className={`text-3xl font-bold tabular-nums ${
+                isClient ? 'text-emerald-400' : 'text-amber-300'
+              }`}
+            >
               {isClient
                 ? avgMatch !== null && avgMatch !== undefined
                   ? `${avgMatch}%`
                   : '—'
-                : `${freelancerData?.stats.acceptedProjects ?? 0} Active`}
+                : reviewCount > 0 && ratingAvg !== null
+                  ? `${ratingAvg.toFixed(1)} ★`
+                  : 'New'}
             </div>
             <div className="text-[11px] text-slate-400">
               {isClient
                 ? `${clientData?.stats.acceptedCount ?? 0} accepted · ${clientData?.stats.invitedCount ?? 0} pending invites`
-                : `${freelancerData?.stats.pendingInvitations ?? 0} pending client invitations`}
+                : `${reviewCount} client review${reviewCount === 1 ? '' : 's'} · ${freelancerData?.stats.acceptedProjects ?? 0} active`}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-5 space-y-2 shadow-[0_10px_28px_rgba(10,12,26,0.22)]">
+          <div className="rounded-xl border border-white/[0.08] bg-[#131622] p-5 space-y-2">
             <div className="text-xs text-slate-400">Milestone Progress</div>
             <div className="text-3xl font-bold tabular-nums text-white">
               {overview?.totalMilestones ?? 0}

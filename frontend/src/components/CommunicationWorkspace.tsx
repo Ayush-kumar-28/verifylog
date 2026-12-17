@@ -11,16 +11,23 @@ import {
   Search,
   Send,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { formatInitials } from '../lib/avatar';
 import { createChatWebSocket, type ChatWebSocketHandle } from '../lib/chatSocket';
-import type { ChatConversation, ChatMessageItem } from '../types/chat';
+import type {
+  ChatConversation,
+  ChatMessageItem,
+  TeamChannel,
+  TeamMessageItem,
+} from '../types/chat';
 import { FreelancerAvatar } from './FreelancerAvatar';
 
 interface CommunicationWorkspaceProps {
   initialConversationId?: string | null;
+  initialTeamSessionId?: string | null;
   searchQuery?: string;
   onUnreadCountChange?: (count: number) => void;
   onOpenRelatedWorkspace?: () => void;
@@ -90,6 +97,7 @@ function CounterpartyAvatar({
 
 export function CommunicationWorkspace({
   initialConversationId = null,
+  initialTeamSessionId = null,
   searchQuery = '',
   onUnreadCountChange,
   onOpenRelatedWorkspace,
@@ -97,10 +105,18 @@ export function CommunicationWorkspace({
 }: CommunicationWorkspaceProps) {
   const { user } = useAuth();
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [teamChannels, setTeamChannels] = useState<TeamChannel[]>([]);
+  const [activeKind, setActiveKind] = useState<'direct' | 'team'>(
+    initialTeamSessionId ? 'team' : 'direct',
+  );
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(
     initialConversationId,
   );
+  const [selectedTeamSessionId, setSelectedTeamSessionId] = useState<string | null>(
+    initialTeamSessionId,
+  );
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [teamMessages, setTeamMessages] = useState<TeamMessageItem[]>([]);
   const [localSearch, setLocalSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [composerText, setComposerText] = useState('');
@@ -109,9 +125,13 @@ export function CommunicationWorkspace({
   const [sending, setSending] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [typingByConversation, setTypingByConversation] = useState<Record<string, boolean>>({});
+  const [teamTypingBySession, setTeamTypingBySession] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
 
   const selectedIdRef = useRef<string | null>(selectedConversationId);
+  const selectedTeamIdRef = useRef<string | null>(selectedTeamSessionId);
+  const activeKindRef = useRef<'direct' | 'team'>(activeKind);
+  const appliedInitialKeyRef = useRef<string | null>(null);
   const socketRef = useRef<ChatWebSocketHandle | null>(null);
   const typingStopTimerRef = useRef<number | null>(null);
   const remoteTypingTimersRef = useRef<Map<string, number>>(new Map());
@@ -122,38 +142,83 @@ export function CommunicationWorkspace({
   }, [selectedConversationId]);
 
   useEffect(() => {
-    if (initialConversationId) {
+    selectedTeamIdRef.current = selectedTeamSessionId;
+  }, [selectedTeamSessionId]);
+
+  useEffect(() => {
+    activeKindRef.current = activeKind;
+  }, [activeKind]);
+
+  useEffect(() => {
+    if (initialTeamSessionId) {
+      setActiveKind('team');
+      setSelectedTeamSessionId(initialTeamSessionId);
+    } else if (initialConversationId) {
+      setActiveKind('direct');
       setSelectedConversationId(initialConversationId);
     }
-  }, [initialConversationId]);
+  }, [initialConversationId, initialTeamSessionId]);
 
   const loadConversations = useCallback(async () => {
     try {
-      const res = await apiRequest<{
-        conversations: ChatConversation[];
-        totalUnreadCount: number;
-      }>('/chat/conversations');
-      setConversations(res.conversations);
-      onUnreadCountChange?.(res.totalUnreadCount);
-      setSelectedConversationId((currentId) => {
-        if (currentId && res.conversations.some((c) => c.id === currentId)) {
-          return currentId;
+      const [directRes, teamRes] = await Promise.all([
+        apiRequest<{
+          conversations: ChatConversation[];
+          totalUnreadCount: number;
+        }>('/chat/conversations'),
+        apiRequest<{
+          channels: TeamChannel[];
+          totalUnreadCount: number;
+        }>('/chat/team-channels'),
+      ]);
+
+      setConversations(directRes.conversations);
+      setTeamChannels(teamRes.channels);
+      onUnreadCountChange?.(directRes.totalUnreadCount);
+
+      const initialKey = `${initialTeamSessionId ?? ''}:${initialConversationId ?? ''}`;
+      const shouldApplyInitial =
+        Boolean(initialTeamSessionId || initialConversationId) &&
+        appliedInitialKeyRef.current !== initialKey;
+
+      if (
+        shouldApplyInitial &&
+        initialTeamSessionId &&
+        teamRes.channels.some((t) => t.ideaSessionId === initialTeamSessionId)
+      ) {
+        appliedInitialKeyRef.current = initialKey;
+        setActiveKind('team');
+        setSelectedTeamSessionId(initialTeamSessionId);
+      } else if (
+        shouldApplyInitial &&
+        initialConversationId &&
+        directRes.conversations.some((c) => c.id === initialConversationId)
+      ) {
+        appliedInitialKeyRef.current = initialKey;
+        setActiveKind('direct');
+        setSelectedConversationId(initialConversationId);
+      } else {
+        setSelectedTeamSessionId((curr) =>
+          curr && teamRes.channels.some((t) => t.ideaSessionId === curr)
+            ? curr
+            : teamRes.channels[0]?.ideaSessionId ?? null,
+        );
+        setSelectedConversationId((curr) =>
+          curr && directRes.conversations.some((c) => c.id === curr)
+            ? curr
+            : directRes.conversations[0]?.id ?? null,
+        );
+        if (directRes.conversations.length === 0 && teamRes.channels.length > 0) {
+          setActiveKind('team');
         }
-        if (
-          initialConversationId &&
-          res.conversations.some((c) => c.id === initialConversationId)
-        ) {
-          return initialConversationId;
-        }
-        return res.conversations[0]?.id ?? null;
-      });
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load conversations');
     } finally {
       setLoadingConversations(false);
     }
-  }, [initialConversationId, onUnreadCountChange]);
+  }, [initialConversationId, initialTeamSessionId, onUnreadCountChange]);
 
   useEffect(() => {
     void loadConversations();
@@ -161,13 +226,14 @@ export function CommunicationWorkspace({
 
   useEffect(() => {
     if (loadingConversations) return;
-    const total = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
-    onUnreadCountChange?.(total);
-  }, [conversations, loadingConversations, onUnreadCountChange]);
+    const directTotal = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+    const teamTotal = teamChannels.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+    onUnreadCountChange?.(directTotal + teamTotal);
+  }, [conversations, teamChannels, loadingConversations, onUnreadCountChange]);
 
   useEffect(() => {
-    if (!selectedConversationId) {
-      setMessages([]);
+    if (activeKind !== 'direct' || !selectedConversationId) {
+      if (activeKind === 'direct') setMessages([]);
       return;
     }
 
@@ -201,11 +267,49 @@ export function CommunicationWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [selectedConversationId]);
+  }, [activeKind, selectedConversationId]);
+
+  useEffect(() => {
+    if (activeKind !== 'team' || !selectedTeamSessionId) {
+      if (activeKind === 'team') setTeamMessages([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingMessages(true);
+    setError(null);
+
+    apiRequest<{
+      channel: TeamChannel;
+      messages: TeamMessageItem[];
+    }>(`/chat/team-channels/${selectedTeamSessionId}/messages`)
+      .then((res) => {
+        if (cancelled) return;
+        setTeamMessages(res.messages);
+        setTeamChannels((prev) =>
+          prev.map((tc) =>
+            tc.ideaSessionId === selectedTeamSessionId ? { ...tc, unreadCount: 0 } : tc,
+          ),
+        );
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : 'Failed to load team messages');
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingMessages(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeKind, selectedTeamSessionId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, selectedConversationId]);
+  }, [messages.length, teamMessages.length, selectedConversationId, selectedTeamSessionId, activeKind]);
 
   useEffect(() => {
     const remoteTimers = remoteTypingTimersRef.current;
@@ -272,8 +376,87 @@ export function CommunicationWorkspace({
           return;
         }
 
-        if (event.type === 'message_ack') {
+        if (event.type === 'message_ack' || event.type === 'team_message_ack') {
           setSending(false);
+          return;
+        }
+
+        if (event.type === 'team_message_created') {
+          const isIncoming = event.message.senderUserId !== user?.id;
+          const isActiveTeam =
+            activeKindRef.current === 'team' &&
+            selectedTeamIdRef.current === event.ideaSessionId;
+
+          setTeamTypingBySession((prev) =>
+            prev[event.ideaSessionId] ? { ...prev, [event.ideaSessionId]: null } : prev,
+          );
+
+          if (isActiveTeam) {
+            setTeamMessages((prev) =>
+              prev.some((m) => m.id === event.message.id) ? prev : [...prev, event.message],
+            );
+            if (isIncoming) {
+              const sentRead = socketRef.current?.sendJson({
+                type: 'mark_team_read',
+                ideaSessionId: event.ideaSessionId,
+              });
+              if (!sentRead) {
+                void apiRequest(`/chat/team-channels/${event.ideaSessionId}/read`, {
+                  method: 'POST',
+                }).catch(() => {});
+              }
+            }
+          }
+
+          if (!isIncoming) {
+            setSending(false);
+          }
+
+          setTeamChannels((prev) => {
+            const exists = prev.some((tc) => tc.ideaSessionId === event.ideaSessionId);
+            if (!exists) {
+              void loadConversations();
+              return prev;
+            }
+            const updated = prev.map((tc) => {
+              if (tc.ideaSessionId !== event.ideaSessionId) return tc;
+              const nextUnread = isIncoming && !isActiveTeam ? tc.unreadCount + 1 : 0;
+              return {
+                ...tc,
+                lastMessage: event.message,
+                lastMessageAt: event.message.createdAt,
+                unreadCount: nextUnread,
+              };
+            });
+            return [...updated].sort(
+              (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
+            );
+          });
+          return;
+        }
+
+        if (event.type === 'team_typing') {
+          if (event.userId === user?.id) return;
+          const key = `team:${event.ideaSessionId}`;
+          const existingTimer = remoteTimers.get(key);
+          if (existingTimer !== undefined) {
+            window.clearTimeout(existingTimer);
+            remoteTimers.delete(key);
+          }
+          setTeamTypingBySession((prev) => ({
+            ...prev,
+            [event.ideaSessionId]: event.isTyping ? event.userName || 'Teammate' : null,
+          }));
+          if (event.isTyping) {
+            const timer = window.setTimeout(() => {
+              setTeamTypingBySession((prev) => ({
+                ...prev,
+                [event.ideaSessionId]: null,
+              }));
+              remoteTimers.delete(key);
+            }, 3500);
+            remoteTimers.set(key, timer);
+          }
           return;
         }
 
@@ -339,37 +522,101 @@ export function CommunicationWorkspace({
     };
   }, [user?.id, loadConversations]);
 
-  function emitTypingState(conversationId: string, isTyping: boolean) {
-    socketRef.current?.sendJson({
-      type: 'typing',
-      conversationId,
-      isTyping,
-    });
+  function emitTypingState(isTyping: boolean) {
+    if (activeKindRef.current === 'team' && selectedTeamIdRef.current) {
+      socketRef.current?.sendJson({
+        type: 'team_typing',
+        ideaSessionId: selectedTeamIdRef.current,
+        isTyping,
+      });
+    } else if (activeKindRef.current === 'direct' && selectedIdRef.current) {
+      socketRef.current?.sendJson({
+        type: 'typing',
+        conversationId: selectedIdRef.current,
+        isTyping,
+      });
+    }
   }
 
   function handleComposerChange(value: string) {
     setComposerText(value);
-    if (!selectedConversationId) return;
+    if (activeKind === 'team' && !selectedTeamSessionId) return;
+    if (activeKind === 'direct' && !selectedConversationId) return;
 
     if (typingStopTimerRef.current !== null) {
       window.clearTimeout(typingStopTimerRef.current);
     }
 
     if (value.trim().length > 0) {
-      emitTypingState(selectedConversationId, true);
+      emitTypingState(true);
       typingStopTimerRef.current = window.setTimeout(() => {
-        if (selectedIdRef.current) {
-          emitTypingState(selectedIdRef.current, false);
-        }
+        emitTypingState(false);
       }, 2000);
     } else {
-      emitTypingState(selectedConversationId, false);
+      emitTypingState(false);
     }
   }
 
   async function handleSendMessage() {
     const trimmed = composerText.trim();
-    if (!trimmed || !selectedConversationId || sending) return;
+    if (!trimmed || sending) return;
+
+    if (activeKind === 'team') {
+      if (!selectedTeamSessionId) return;
+      setSending(true);
+      setError(null);
+      if (typingStopTimerRef.current !== null) {
+        window.clearTimeout(typingStopTimerRef.current);
+        typingStopTimerRef.current = null;
+      }
+      emitTypingState(false);
+
+      const clientTempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const sentOverWs = socketRef.current?.sendJson({
+        type: 'send_team_message',
+        ideaSessionId: selectedTeamSessionId,
+        content: trimmed,
+        clientTempId,
+      });
+
+      if (sentOverWs) {
+        setComposerText('');
+        return;
+      }
+
+      try {
+        const res = await apiRequest<{ message: TeamMessageItem }>(
+          `/chat/team-channels/${selectedTeamSessionId}/messages`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ content: trimmed }),
+          },
+        );
+        setComposerText('');
+        setTeamMessages((prev) =>
+          prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message],
+        );
+        setTeamChannels((prev) =>
+          prev.map((tc) =>
+            tc.ideaSessionId === selectedTeamSessionId
+              ? {
+                  ...tc,
+                  lastMessage: res.message,
+                  lastMessageAt: res.message.createdAt,
+                  unreadCount: 0,
+                }
+              : tc,
+          ),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to send team message');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    if (!selectedConversationId) return;
 
     setSending(true);
     setError(null);
@@ -377,7 +624,7 @@ export function CommunicationWorkspace({
       window.clearTimeout(typingStopTimerRef.current);
       typingStopTimerRef.current = null;
     }
-    emitTypingState(selectedConversationId, false);
+    emitTypingState(false);
 
     const clientTempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const sentOverWs = socketRef.current?.sendJson({
@@ -438,13 +685,34 @@ export function CommunicationWorkspace({
 
   const projectOptions = useMemo(() => {
     const map = new Map<string, string>();
+    for (const tc of teamChannels) {
+      map.set(tc.ideaSessionId, tc.projectTitle);
+    }
     for (const conv of conversations) {
       map.set(conv.project.id, conv.project.title);
     }
     return Array.from(map.entries()).map(([id, title]) => ({ id, title }));
-  }, [conversations]);
+  }, [conversations, teamChannels]);
 
   const effectiveSearch = (localSearch || searchQuery).trim().toLowerCase();
+
+  const filteredTeamChannels = useMemo(() => {
+    return teamChannels.filter((tc) => {
+      if (projectFilter !== 'ALL' && tc.ideaSessionId !== projectFilter) {
+        return false;
+      }
+      if (!effectiveSearch) return true;
+      const haystack = [
+        tc.projectTitle,
+        tc.lastMessage?.content,
+        ...tc.members.map((m) => `${m.fullName} ${m.teamRoleTitle}`),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(effectiveSearch);
+    });
+  }, [teamChannels, projectFilter, effectiveSearch]);
 
   const filteredConversations = useMemo(() => {
     return conversations.filter((c) => {
@@ -470,9 +738,16 @@ export function CommunicationWorkspace({
     () => conversations.find((c) => c.id === selectedConversationId) ?? null,
     [conversations, selectedConversationId],
   );
+  const activeTeamChannel = useMemo(
+    () => teamChannels.find((tc) => tc.ideaSessionId === selectedTeamSessionId) ?? null,
+    [teamChannels, selectedTeamSessionId],
+  );
   const activeCounterpartyTyping = activeConversation
     ? Boolean(typingByConversation[activeConversation.id])
     : false;
+  const activeTeamTyperName = activeTeamChannel
+    ? teamTypingBySession[activeTeamChannel.ideaSessionId] ?? null
+    : null;
 
   if (loadingConversations) {
     return (
@@ -529,7 +804,7 @@ export function CommunicationWorkspace({
         </div>
       )}
 
-      {conversations.length === 0 ? (
+      {conversations.length === 0 && teamChannels.length === 0 ? (
         <div className="rounded-2xl border border-white/[0.08] bg-[#131622] p-10 text-center space-y-3 shadow-[0_12px_32px_rgba(12,14,28,0.28)]">
           <MessageSquare className="w-10 h-10 text-[#00CFE8] mx-auto" />
           <h3 className="text-base font-bold text-white">No Active Project Chats Yet</h3>
@@ -570,7 +845,9 @@ export function CommunicationWorkspace({
                 onChange={(e) => setProjectFilter(e.target.value)}
                 className="w-full rounded-xl border border-white/[0.08] bg-[#0E1019] px-3 py-1.5 text-xs text-slate-300 focus:border-indigo-500 focus:outline-none"
               >
-                <option value="ALL">All Projects ({conversations.length} chats)</option>
+                <option value="ALL">
+                  All Projects ({teamChannels.length + conversations.length} channels)
+                </option>
                 {projectOptions.map((p) => (
                   <option key={p.id} value={p.id}>
                     Project: {p.title}
@@ -580,13 +857,87 @@ export function CommunicationWorkspace({
             </div>
 
             <div className="flex-1 overflow-y-auto divide-y divide-[#2B2F4A]">
-              {filteredConversations.length === 0 ? (
+              {filteredTeamChannels.length > 0 && (
+                <div className="bg-[#0B0E17]">
+                  <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-[#4CE4F7] flex items-center gap-1.5 border-b border-white/[0.06]">
+                    <Users className="w-3 h-3" />
+                    Project Team Rooms ({filteredTeamChannels.length})
+                  </div>
+                  <div className="divide-y divide-[#252942]">
+                    {filteredTeamChannels.map((tc) => {
+                      const isActive =
+                        activeKind === 'team' && tc.ideaSessionId === selectedTeamSessionId;
+                      const typer = teamTypingBySession[tc.ideaSessionId];
+                      const lastPreview = typer
+                        ? `${typer} is typing...`
+                        : tc.lastMessage
+                          ? `${tc.lastMessage.senderUserId === user?.id ? 'You: ' : `${tc.lastMessage.senderName || 'Member'}: `}${tc.lastMessage.content}`
+                          : `${tc.members.length} team member${tc.members.length === 1 ? '' : 's'} · Group room`;
+                      return (
+                        <button
+                          key={`team-${tc.ideaSessionId}`}
+                          type="button"
+                          onClick={() => {
+                            setComposerText('');
+                            setActiveKind('team');
+                            setSelectedTeamSessionId(tc.ideaSessionId);
+                          }}
+                          className={`w-full text-left p-3.5 transition flex items-start gap-3 cursor-pointer ${
+                            isActive
+                              ? 'bg-[#212A48] border-l-4 border-l-[#00CFE8]'
+                              : 'hover:bg-[#191E32] border-l-4 border-l-transparent'
+                          }`}
+                        >
+                          <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#00CFE8]/30 to-[#7367F0]/35 border border-[#00CFE8]/45 flex items-center justify-center shrink-0 text-[#4CE4F7]">
+                            <Users className="w-5 h-5" />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-white truncate">
+                                {tc.projectTitle}
+                              </span>
+                              <span className="text-[10px] text-slate-400 shrink-0">
+                                {formatListTime(tc.lastMessageAt)}
+                              </span>
+                            </div>
+                            <div className="inline-flex items-center gap-1 rounded-md bg-[#00CFE8]/15 border border-[#00CFE8]/35 px-2 py-0.5 text-[10px] font-semibold text-[#4CE4F7]">
+                              Team · {tc.members.length} member{tc.members.length === 1 ? '' : 's'}
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <p
+                                className={`text-[11px] truncate ${
+                                  typer ? 'text-[#55E392] font-medium' : 'text-slate-400'
+                                }`}
+                              >
+                                {lastPreview}
+                              </p>
+                              {tc.unreadCount > 0 && (
+                                <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#00CFE8] text-[10px] font-bold text-[#091822] flex items-center justify-center shrink-0">
+                                  {tc.unreadCount}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {filteredConversations.length > 0 && filteredTeamChannels.length > 0 && (
+                <div className="px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-[#0B0E17]">
+                  Direct Messages ({filteredConversations.length})
+                </div>
+              )}
+
+              {filteredConversations.length === 0 && filteredTeamChannels.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-400">
                   No conversations match your filter.
                 </div>
               ) : (
                 filteredConversations.map((conv) => {
-                  const isActive = conv.id === selectedConversationId;
+                  const isActive = activeKind === 'direct' && conv.id === selectedConversationId;
                   const isTyping = Boolean(typingByConversation[conv.id]);
                   const lastPreview = isTyping
                     ? 'typing...'
@@ -597,7 +948,11 @@ export function CommunicationWorkspace({
                     <button
                       key={conv.id}
                       type="button"
-                      onClick={() => setSelectedConversationId(conv.id)}
+                      onClick={() => {
+                        setComposerText('');
+                        setActiveKind('direct');
+                        setSelectedConversationId(conv.id);
+                      }}
                       className={`w-full text-left p-3.5 transition flex items-start gap-3 cursor-pointer ${
                         isActive
                           ? 'bg-[#2B3050] border-l-4 border-l-[#7367F0]'
@@ -652,9 +1007,172 @@ export function CommunicationWorkspace({
             </div>
           </div>
 
-          {/* Right Panel: WhatsApp-Style Chat Window with Sticky Project Context */}
+          {/* Right Panel: WhatsApp-Style Chat Window or Project Team Room */}
           <div className="lg:col-span-8 flex flex-col min-h-0 bg-[#0E1019]">
-            {!activeConversation ? (
+            {activeKind === 'team' && activeTeamChannel ? (
+              <>
+                {/* Team Room Header */}
+                <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#131622] space-y-2.5 shrink-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#00CFE8]/30 to-[#7367F0]/35 border border-[#00CFE8]/45 flex items-center justify-center shrink-0 text-[#4CE4F7]">
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold text-white truncate">
+                            {activeTeamChannel.projectTitle} · Team Room
+                          </h3>
+                          <span className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/40 px-2 py-0.5 text-[10px] font-semibold text-[#4CE4F7]">
+                            {activeTeamChannel.members.length} Active Member
+                            {activeTeamChannel.members.length === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[11px] truncate ${
+                            activeTeamTyperName ? 'text-[#55E392] font-medium' : 'text-slate-400'
+                          }`}
+                        >
+                          {activeTeamTyperName
+                            ? `${activeTeamTyperName} is typing...`
+                            : `${activeTeamChannel.rolesCount} project roles · Shared group workspace`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-slate-300">
+                      {activeTeamChannel.clientTargetBudget && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1 text-[#55E392]">
+                          <DollarSign className="w-3 h-3" />
+                          {activeTeamChannel.clientTargetBudget}
+                        </span>
+                      )}
+                      {activeTeamChannel.estimatedTimeline && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0E1019] px-2.5 py-1">
+                          <Clock className="w-3 h-3 text-[#00CFE8]" />
+                          {activeTeamChannel.estimatedTimeline}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Squad Member Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {activeTeamChannel.members.map((member) => (
+                      <span
+                        key={member.userId}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] ${
+                          member.role === 'CLIENT'
+                            ? 'border-indigo-500/40 bg-indigo-600/15 text-indigo-200'
+                            : 'border-[#28C76F]/35 bg-[#28C76F]/10 text-[#55E392]'
+                        }`}
+                      >
+                        <span className="font-semibold">{member.fullName}</span>
+                        <span className="opacity-75">· {member.teamRoleTitle}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Team Message Thread */}
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-[radial-gradient(circle_at_top,_rgba(0,207,232,0.08),_transparent_55%)]">
+                  {loadingMessages ? (
+                    <div className="h-full flex items-center justify-center gap-2 text-xs text-slate-300">
+                      <Loader2 className="w-5 h-5 animate-spin text-[#00CFE8]" />
+                      Loading team messages...
+                    </div>
+                  ) : teamMessages.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center space-y-2 px-4">
+                      <div className="rounded-full bg-[#00CFE8]/15 border border-[#00CFE8]/40 px-3.5 py-1.5 text-xs font-semibold text-[#4CE4F7]">
+                        Shared Team Room for {activeTeamChannel.projectTitle}
+                      </div>
+                      <p className="text-xs text-slate-400 max-w-sm">
+                        Coordinate architecture, handoffs, and milestone updates across the entire project squad here.
+                      </p>
+                    </div>
+                  ) : (
+                    teamMessages.map((msg, idx) => {
+                      const isMine = msg.senderUserId === user?.id;
+                      const prevMsg = idx > 0 ? teamMessages[idx - 1] : null;
+                      const dayLabel = formatDayLabel(msg.createdAt);
+                      const prevDayLabel = prevMsg ? formatDayLabel(prevMsg.createdAt) : '';
+                      const showDayDivider = dayLabel && dayLabel !== prevDayLabel;
+
+                      return (
+                        <div key={msg.id} className="space-y-2.5">
+                          {showDayDivider && (
+                            <div className="flex justify-center my-2">
+                              <span className="rounded-full bg-[#131622] border border-white/[0.08] px-3 py-0.5 text-[10px] font-medium text-slate-400">
+                                {dayLabel}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            <div
+                              className={`max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-xs shadow-md ${
+                                isMine
+                                  ? 'bg-indigo-600 text-white rounded-br-sm'
+                                  : 'bg-[#131622] border border-[#353A5C] text-slate-200 rounded-bl-sm'
+                              }`}
+                            >
+                              {!isMine && (
+                                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                  <span className="text-[10.5px] font-bold text-[#4CE4F7]">
+                                    {msg.senderName || 'Team Member'}
+                                  </span>
+                                  {msg.senderRoleTitle && (
+                                    <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium text-slate-300">
+                                      {msg.senderRoleTitle}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                {msg.content}
+                              </p>
+                              <div
+                                className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                                  isMine ? 'text-[#E2DFFF]/80' : 'text-slate-400'
+                                }`}
+                              >
+                                <span>{formatMessageTime(msg.createdAt)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {/* Team Message Composer */}
+                <div className="p-3.5 border-t border-white/[0.08] bg-[#131622] flex items-end gap-2.5 shrink-0">
+                  <textarea
+                    rows={1}
+                    value={composerText}
+                    onChange={(e) => handleComposerChange(e.target.value)}
+                    onKeyDown={handleComposerKeyDown}
+                    placeholder={`Message the ${activeTeamChannel.projectTitle} team...`}
+                    className="flex-1 resize-none rounded-xl border border-white/[0.08] bg-[#0E1019] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-400 focus:border-[#00CFE8] focus:outline-none max-h-28"
+                  />
+                  <button
+                    type="button"
+                    disabled={sending || !composerText.trim()}
+                    onClick={() => void handleSendMessage()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#00CFE8] hover:bg-[#00B8CE] disabled:opacity-50 px-4 py-2.5 text-xs font-bold text-[#071A21] transition cursor-pointer shrink-0"
+                  >
+                    {sending ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                    Send
+                  </button>
+                </div>
+              </>
+            ) : !activeConversation ? (
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2 text-xs text-slate-400">
                 <MessageSquare className="w-8 h-8 text-indigo-400" />
                 <p>Select a conversation on the left to start chatting.</p>

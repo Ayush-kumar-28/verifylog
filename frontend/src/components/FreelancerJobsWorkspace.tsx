@@ -28,6 +28,7 @@ interface FreelancerJobsWorkspaceProps {
   searchQuery?: string;
   onRespondToInvitation: (matchId: string, action: 'ACCEPT' | 'DECLINE') => void | Promise<void>;
   onOpenChat: (conversationId?: string | null) => void;
+  onOpenTeamChat?: (sessionId: string) => void;
   onSwitchMode?: (mode: 'jobs' | 'projects') => void;
 }
 
@@ -70,6 +71,7 @@ export function FreelancerJobsWorkspace({
   searchQuery = '',
   onRespondToInvitation,
   onOpenChat,
+  onOpenTeamChat,
   onSwitchMode,
 }: FreelancerJobsWorkspaceProps) {
   const [filter, setFilter] = useState<JobFilter>('ALL');
@@ -451,6 +453,64 @@ export function FreelancerJobsWorkspace({
                     )}
                   </div>
 
+                  {/* Project Team Squad Preview */}
+                  {job.hiringMode === 'TEAM' && (job.teamRoster?.length ?? 0) > 0 && (
+                    <div className="rounded-xl border border-[#00CFE8]/30 bg-[#141A29] p-3.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#4CE4F7]">
+                          <Users className="w-3.5 h-3.5" />
+                          Project Team Squad ({job.teamRoster?.length} Roles)
+                        </span>
+                        {job.status === 'ACCEPTED' && onOpenTeamChat && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenTeamChat(job.project.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#28C76F]/45 bg-[#28C76F]/15 hover:bg-[#28C76F]/25 px-2.5 py-1 text-[10.5px] font-semibold text-[#55E392] transition cursor-pointer"
+                          >
+                            <MessageSquare className="w-3 h-3" />
+                            Open Team Room
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {job.teamRoster!.map((slot) => (
+                          <div
+                            key={slot.roleId}
+                            className="rounded-lg border border-white/[0.08] bg-[#0E1019] px-3 py-2 text-[11px] space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-white truncate">
+                                {slot.roleTitle}
+                              </span>
+                              <span className="text-[10px] text-slate-400 shrink-0">
+                                {slot.acceptedMembers.length}/{slot.headcount} filled
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {slot.acceptedMembers.map((member) => (
+                                <span
+                                  key={member.userId}
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                                    member.isSelf
+                                      ? 'bg-indigo-600/25 border border-indigo-500/45 text-indigo-200'
+                                      : 'bg-[#28C76F]/15 border border-[#28C76F]/35 text-[#55E392]'
+                                  }`}
+                                >
+                                  {member.isSelf ? `${member.fullName} (You)` : member.fullName}
+                                </span>
+                              ))}
+                              {slot.openSeats > 0 && (
+                                <span className="rounded-md bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-slate-400">
+                                  {slot.openSeats} open
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Skills Summary */}
                   {(recommendedSkills.length > 0 ||
                     job.matchedSkills.length > 0 ||
@@ -689,14 +749,26 @@ export function FreelancerJobsWorkspace({
                           </>
                         )}
                         {job.status === 'ACCEPTED' && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenChat(job.conversationId)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            Open Chat with Client
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onOpenChat(job.conversationId)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              Open Chat with Client
+                            </button>
+                            {job.hiringMode === 'TEAM' && onOpenTeamChat && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenTeamChat(job.project.id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 px-3.5 py-1.5 text-xs font-semibold text-[#4CE4F7] transition cursor-pointer"
+                              >
+                                <Users className="w-3.5 h-3.5" />
+                                Team Room
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

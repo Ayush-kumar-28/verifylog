@@ -19,6 +19,7 @@
     "verify:phase5": "node src/scripts/verify-phase5.js",
     "verify:phase6": "node src/scripts/verify-phase6.js",
     "verify:phase7": "node src/scripts/verify-phase7.js",
+    "verify:phase8": "node src/scripts/verify-phase8.js",
     "seed:freelancers": "node src/scripts/seed-freelancers.js"
   },
   "prisma": {

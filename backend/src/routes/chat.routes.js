@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { MatchStatus, RoleType } from '@prisma/client';
+import { HiringMode, MatchStatus, RoleType } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { buildDefaultFreelancerAvatarUrl } from '../lib/avatar.js';
 import {
+  buildTeamChannelMembers,
   createAndBroadcastMessage,
+  createAndBroadcastTeamMessage,
   formatChatMessage,
+  formatTeamMessage,
+  getProjectTeamChannelContext,
   markConversationMessagesRead,
+  markTeamMessagesRead,
 } from '../lib/chatService.js';
 import { requireAuth } from '../middleware/auth.js';
 
@@ -142,11 +147,53 @@ router.get('/conversations', requireAuth, async (req, res, next) => {
     const formatted = conversations.map((conv) =>
       formatConversationSummary(conv, userId, unreadMap.get(conv.id) ?? 0),
     );
-    const totalUnreadCount = formatted.reduce((sum, c) => sum + c.unreadCount, 0);
+    const totalDirectUnread = formatted.reduce((sum, c) => sum + c.unreadCount, 0);
+
+    // Also compute unread count across any project team channels so sidebar badges stay accurate
+    const teamSessions = await prisma.ideaSession.findMany({
+      where: {
+        hiringMode: HiringMode.TEAM,
+        OR: [
+          { clientUserId: userId },
+          {
+            freelancerMatches: {
+              some: { freelancerUserId: userId, status: MatchStatus.ACCEPTED },
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        teamReadStates: {
+          where: { userId },
+          select: { lastReadAt: true },
+        },
+      },
+    });
+
+    let totalTeamUnread = 0;
+    if (teamSessions.length > 0) {
+      const counts = await Promise.all(
+        teamSessions.map((ts) =>
+          prisma.teamMessage.count({
+            where: {
+              ideaSessionId: ts.id,
+              senderUserId: { not: userId },
+              ...(ts.teamReadStates[0]?.lastReadAt
+                ? { createdAt: { gt: ts.teamReadStates[0].lastReadAt } }
+                : {}),
+            },
+          }),
+        ),
+      );
+      totalTeamUnread = counts.reduce((sum, n) => sum + n, 0);
+    }
 
     res.json({
       conversations: formatted,
-      totalUnreadCount,
+      totalUnreadCount: totalDirectUnread + totalTeamUnread,
+      totalDirectUnread,
+      totalTeamUnread,
     });
   } catch (err) {
     next(err);
@@ -253,6 +300,204 @@ router.post('/conversations/:conversationId/read', requireAuth, async (req, res,
     });
 
     res.json({ updatedCount });
+  } catch (err) {
+    if (err?.statusCode) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    next(err);
+  }
+});
+
+function formatTeamChannelSummary(session, members, lastMessage, unreadCount = 0) {
+  const brief = session.approvedBrief ?? session.structuredBrief ?? {};
+  const memory = session.projectMemory ?? {};
+  const memberByUserId = new Map(members.map((m) => [m.userId, m]));
+
+  return {
+    ideaSessionId: session.id,
+    projectTitle: brief.projectTitle ?? session.title,
+    summary: brief.summary ?? session.rawIdea,
+    hiringMode: session.hiringMode ?? HiringMode.TEAM,
+    platforms: Array.isArray(brief.platforms)
+      ? brief.platforms
+      : Array.isArray(memory.platforms)
+        ? memory.platforms
+        : ['website'],
+    clientTargetBudget:
+      brief.clientTargetBudget ??
+      memory?.confirmedFacts?.budget ??
+      session.budgetHint ??
+      null,
+    estimatedTimeline: brief.estimatedTimeline ?? session.timelineHint ?? null,
+    rolesCount: (session.teamRoles ?? []).length,
+    members,
+    unreadCount,
+    lastMessageAt: lastMessage?.createdAt ?? session.updatedAt,
+    lastMessage: lastMessage ? formatTeamMessage(lastMessage, memberByUserId) : null,
+  };
+}
+
+/**
+ * Lists all Project Team group chat channels accessible to the authenticated client or accepted freelancer.
+ */
+router.get('/team-channels', requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const sessions = await prisma.ideaSession.findMany({
+      where: {
+        hiringMode: HiringMode.TEAM,
+        OR: [
+          { clientUserId: userId },
+          {
+            freelancerMatches: {
+              some: { freelancerUserId: userId, status: MatchStatus.ACCEPTED },
+            },
+          },
+        ],
+      },
+      orderBy: { updatedAt: 'desc' },
+      include: {
+        client: {
+          select: {
+            id: true,
+            fullName: true,
+            clientProfile: { select: { companyName: true, industry: true } },
+          },
+        },
+        teamRoles: { orderBy: { orderIndex: 'asc' } },
+        freelancerMatches: {
+          where: { status: MatchStatus.ACCEPTED },
+          include: {
+            teamRole: { select: { id: true, title: true } },
+            freelancerUser: { select: { id: true, fullName: true } },
+            freelancerProfile: { select: { headline: true, avatarUrl: true } },
+          },
+        },
+        teamMessages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: {
+            sender: { select: { id: true, fullName: true } },
+          },
+        },
+        teamReadStates: {
+          where: { userId },
+          select: { lastReadAt: true },
+        },
+      },
+    });
+
+    const unreadCounts = await Promise.all(
+      sessions.map((session) =>
+        prisma.teamMessage.count({
+          where: {
+            ideaSessionId: session.id,
+            senderUserId: { not: userId },
+            ...(session.teamReadStates[0]?.lastReadAt
+              ? { createdAt: { gt: session.teamReadStates[0].lastReadAt } }
+              : {}),
+          },
+        }),
+      ),
+    );
+
+    const channels = sessions.map((session, idx) => {
+      const members = buildTeamChannelMembers(session);
+      const lastMsg = session.teamMessages[0] ?? null;
+      return formatTeamChannelSummary(session, members, lastMsg, unreadCounts[idx] ?? 0);
+    });
+
+    channels.sort(
+      (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
+    );
+
+    res.json({
+      channels,
+      totalUnreadCount: channels.reduce((sum, c) => sum + c.unreadCount, 0),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Returns message history for a Project Team channel and marks incoming messages as read.
+ */
+router.get('/team-channels/:sessionId/messages', requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const { session, members, memberByUserId } = await getProjectTeamChannelContext(
+      req.params.sessionId,
+      userId,
+    );
+
+    await markTeamMessagesRead({
+      ideaSessionId: session.id,
+      readerUserId: userId,
+    });
+
+    const messages = await prisma.teamMessage.findMany({
+      where: { ideaSessionId: session.id },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        sender: { select: { id: true, fullName: true } },
+      },
+    });
+
+    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    res.json({
+      channel: formatTeamChannelSummary(session, members, lastMsg, 0),
+      messages: messages.map((msg) => formatTeamMessage(msg, memberByUserId)),
+    });
+  } catch (err) {
+    if (err?.statusCode) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    next(err);
+  }
+});
+
+/**
+ * Sends a message in a Project Team group channel (also broadcasts live via WebSocket).
+ */
+router.post('/team-channels/:sessionId/messages', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = sendMessageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid message content',
+      });
+      return;
+    }
+
+    const message = await createAndBroadcastTeamMessage({
+      ideaSessionId: req.params.sessionId,
+      senderUserId: req.user.id,
+      content: parsed.data.content,
+    });
+
+    res.status(201).json({ message });
+  } catch (err) {
+    if (err?.statusCode) {
+      res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+    next(err);
+  }
+});
+
+/**
+ * Marks team channel messages read up to now.
+ */
+router.post('/team-channels/:sessionId/read', requireAuth, async (req, res, next) => {
+  try {
+    const readAt = await markTeamMessagesRead({
+      ideaSessionId: req.params.sessionId,
+      readerUserId: req.user.id,
+    });
+    res.json({ readAt });
   } catch (err) {
     if (err?.statusCode) {
       res.status(err.statusCode).json({ error: err.message });

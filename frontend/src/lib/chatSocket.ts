@@ -1,5 +1,5 @@
 import { getStoredToken } from './api';
-import type { ChatMessageItem } from '../types/chat';
+import type { ChatMessageItem, TeamMessageItem } from '../types/chat';
 
 export type ChatSocketEvent =
   | { type: 'connected'; userId: string }
@@ -46,6 +46,16 @@ export type ChatSocketEvent =
       status: string;
     }
   | { type: 'message_ack'; clientTempId: string; messageId: string; conversationId: string }
+  | { type: 'team_message_created'; ideaSessionId: string; message: TeamMessageItem }
+  | { type: 'team_messages_read'; ideaSessionId: string; readerUserId: string; readAt: string }
+  | {
+      type: 'team_typing';
+      ideaSessionId: string;
+      userId: string;
+      userName?: string;
+      isTyping: boolean;
+    }
+  | { type: 'team_message_ack'; clientTempId: string; messageId: string; ideaSessionId: string }
   | { type: 'error'; message: string; clientTempId?: string | null };
 
 interface CreateChatWebSocketOptions {

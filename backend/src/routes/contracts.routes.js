@@ -33,6 +33,11 @@ const generateContractSchema = z.object({
   regenerate: z.boolean().optional(),
 });
 
+const generateTeamContractsSchema = z.object({
+  ideaSessionId: z.string().min(1, 'ideaSessionId is required'),
+  customInstructions: z.string().trim().max(1500).optional(),
+});
+
 const aiMessageSchema = z.object({
   message: z.string().trim().min(2, 'Message cannot be empty').max(2500),
 });
@@ -344,6 +349,7 @@ router.get('/eligible-matches', requireRole(RoleType.CLIENT), async (req, res, n
           select: {
             id: true,
             title: true,
+            hiringMode: true,
             budgetHint: true,
             timelineHint: true,
             approvedBrief: true,
@@ -382,6 +388,8 @@ router.get('/eligible-matches', requireRole(RoleType.CLIENT), async (req, res, n
           matchId: m.id,
           ideaSessionId: m.ideaSession.id,
           projectTitle: brief.projectTitle ?? m.ideaSession.title,
+          hiringMode: m.ideaSession.hiringMode ?? 'SINGLE',
+          teamRoleId: m.teamRoleId ?? null,
           clientTargetBudget: brief.clientTargetBudget ?? m.ideaSession.budgetHint ?? null,
           estimatedBudgetRange: brief.estimatedBudgetRange ?? null,
           estimatedTimeline: brief.estimatedTimeline ?? m.ideaSession.timelineHint ?? null,
@@ -475,6 +483,138 @@ router.get('/:contractId', async (req, res, next) => {
 });
 
 /**
+ * Shared helper: drafts or regenerates a milestone-backed contract from an accepted FreelancerMatch.
+ */
+async function upsertContractFromMatch({ match, clientUserId, customInstructions = '', req }) {
+  const aiResult = await generateInitialContractDraft({
+    ideaSession: match.ideaSession,
+    match,
+    clientUser: match.ideaSession.client,
+    freelancerUser: match.freelancerUser,
+    freelancerProfile: match.freelancerProfile,
+    chatMessages: match.conversation?.messages ?? [],
+    customInstructions,
+  });
+
+  const { draft, assistantReply, suggestedPrompts, aiProvider } = aiResult;
+
+  const saved = await prisma.$transaction(async (tx) => {
+    if (match.contract) {
+      await tx.contractMilestone.deleteMany({ where: { contractId: match.contract.id } });
+      return tx.contract.update({
+        where: { id: match.contract.id },
+        data: {
+          title: draft.title,
+          summary: draft.summary,
+          scopeOfWork: draft.scopeOfWork,
+          deliverables: draft.deliverables,
+          totalAmount: draft.totalAmount,
+          currency: draft.currency,
+          paymentStructure: draft.paymentStructure,
+          estimatedTimeline: draft.estimatedTimeline,
+          revisionPolicy: draft.revisionPolicy,
+          ipOwnershipClause: draft.ipOwnershipClause,
+          confidentialityClause: draft.confidentialityClause,
+          terminationClause: draft.terminationClause,
+          customClauses: draft.customClauses,
+          aiProvider,
+          version: { increment: 1 },
+          clientSignedAt: null,
+          clientSignatureName: null,
+          freelancerSignedAt: null,
+          freelancerSignatureName: null,
+          milestones: {
+            create: draft.milestones.map((m, idx) => ({
+              orderIndex: idx + 1,
+              title: m.title,
+              description: m.description,
+              deliverables: m.deliverables,
+              acceptanceCriteria: m.acceptanceCriteria,
+              amount: m.amount,
+              estimatedDuration: m.estimatedDuration,
+            })),
+          },
+          messages: {
+            create: {
+              role: ContractMessageRole.ASSISTANT,
+              content: assistantReply,
+              contractSnapshot: {
+                version: match.contract.version + 1,
+                suggestedPrompts,
+              },
+            },
+          },
+        },
+        include: CONTRACT_INCLUDE,
+      });
+    }
+
+    return tx.contract.create({
+      data: {
+        contractCode: generateContractCode(),
+        ideaSessionId: match.ideaSession.id,
+        freelancerMatchId: match.id,
+        conversationId: match.conversation?.id ?? null,
+        clientUserId,
+        freelancerUserId: match.freelancerUserId,
+        title: draft.title,
+        summary: draft.summary,
+        scopeOfWork: draft.scopeOfWork,
+        deliverables: draft.deliverables,
+        totalAmount: draft.totalAmount,
+        currency: draft.currency,
+        paymentStructure: draft.paymentStructure,
+        estimatedTimeline: draft.estimatedTimeline,
+        revisionPolicy: draft.revisionPolicy,
+        ipOwnershipClause: draft.ipOwnershipClause,
+        confidentialityClause: draft.confidentialityClause,
+        terminationClause: draft.terminationClause,
+        customClauses: draft.customClauses,
+        aiProvider,
+        milestones: {
+          create: draft.milestones.map((m, idx) => ({
+            orderIndex: idx + 1,
+            title: m.title,
+            description: m.description,
+            deliverables: m.deliverables,
+            acceptanceCriteria: m.acceptanceCriteria,
+            amount: m.amount,
+            estimatedDuration: m.estimatedDuration,
+          })),
+        },
+        messages: {
+          create: {
+            role: ContractMessageRole.ASSISTANT,
+            content: assistantReply,
+            contractSnapshot: {
+              version: 1,
+              suggestedPrompts,
+            },
+          },
+        },
+      },
+      include: CONTRACT_INCLUDE,
+    });
+  });
+
+  await recordAuditLog({
+    actorUserId: clientUserId,
+    action: match.contract ? 'CONTRACT_AI_REGENERATED' : 'CONTRACT_AI_GENERATED',
+    entityType: 'Contract',
+    entityId: saved.id,
+    metadata: {
+      contractCode: saved.contractCode,
+      totalAmount: saved.totalAmount,
+      milestoneCount: saved.milestones.length,
+      aiProvider,
+    },
+    req,
+  });
+
+  return saved;
+}
+
+/**
  * Client endpoint: generates (or loads/regenerates) an AI-drafted contract from an ACCEPTED match.
  */
 router.post('/generate', requireRole(RoleType.CLIENT), async (req, res, next) => {
@@ -551,135 +691,99 @@ router.post('/generate', requireRole(RoleType.CLIENT), async (req, res, next) =>
       return;
     }
 
-    const aiResult = await generateInitialContractDraft({
-      ideaSession: match.ideaSession,
+    const saved = await upsertContractFromMatch({
       match,
-      clientUser: match.ideaSession.client,
-      freelancerUser: match.freelancerUser,
-      freelancerProfile: match.freelancerProfile,
-      chatMessages: match.conversation?.messages ?? [],
+      clientUserId: req.user.id,
       customInstructions: customInstructions ?? '',
-    });
-
-    const { draft, assistantReply, suggestedPrompts, aiProvider } = aiResult;
-
-    const saved = await prisma.$transaction(async (tx) => {
-      if (match.contract) {
-        await tx.contractMilestone.deleteMany({ where: { contractId: match.contract.id } });
-        const updated = await tx.contract.update({
-          where: { id: match.contract.id },
-          data: {
-            title: draft.title,
-            summary: draft.summary,
-            scopeOfWork: draft.scopeOfWork,
-            deliverables: draft.deliverables,
-            totalAmount: draft.totalAmount,
-            currency: draft.currency,
-            paymentStructure: draft.paymentStructure,
-            estimatedTimeline: draft.estimatedTimeline,
-            revisionPolicy: draft.revisionPolicy,
-            ipOwnershipClause: draft.ipOwnershipClause,
-            confidentialityClause: draft.confidentialityClause,
-            terminationClause: draft.terminationClause,
-            customClauses: draft.customClauses,
-            aiProvider,
-            version: { increment: 1 },
-            clientSignedAt: null,
-            clientSignatureName: null,
-            freelancerSignedAt: null,
-            freelancerSignatureName: null,
-            milestones: {
-              create: draft.milestones.map((m, idx) => ({
-                orderIndex: idx + 1,
-                title: m.title,
-                description: m.description,
-                deliverables: m.deliverables,
-                acceptanceCriteria: m.acceptanceCriteria,
-                amount: m.amount,
-                estimatedDuration: m.estimatedDuration,
-              })),
-            },
-            messages: {
-              create: {
-                role: ContractMessageRole.ASSISTANT,
-                content: assistantReply,
-                contractSnapshot: {
-                  version: match.contract.version + 1,
-                  suggestedPrompts,
-                },
-              },
-            },
-          },
-          include: CONTRACT_INCLUDE,
-        });
-        return updated;
-      }
-
-      return tx.contract.create({
-        data: {
-          contractCode: generateContractCode(),
-          ideaSessionId: match.ideaSession.id,
-          freelancerMatchId: match.id,
-          conversationId: match.conversation?.id ?? null,
-          clientUserId: req.user.id,
-          freelancerUserId: match.freelancerUserId,
-          title: draft.title,
-          summary: draft.summary,
-          scopeOfWork: draft.scopeOfWork,
-          deliverables: draft.deliverables,
-          totalAmount: draft.totalAmount,
-          currency: draft.currency,
-          paymentStructure: draft.paymentStructure,
-          estimatedTimeline: draft.estimatedTimeline,
-          revisionPolicy: draft.revisionPolicy,
-          ipOwnershipClause: draft.ipOwnershipClause,
-          confidentialityClause: draft.confidentialityClause,
-          terminationClause: draft.terminationClause,
-          customClauses: draft.customClauses,
-          aiProvider,
-          milestones: {
-            create: draft.milestones.map((m, idx) => ({
-              orderIndex: idx + 1,
-              title: m.title,
-              description: m.description,
-              deliverables: m.deliverables,
-              acceptanceCriteria: m.acceptanceCriteria,
-              amount: m.amount,
-              estimatedDuration: m.estimatedDuration,
-            })),
-          },
-          messages: {
-            create: {
-              role: ContractMessageRole.ASSISTANT,
-              content: assistantReply,
-              contractSnapshot: {
-                version: 1,
-                suggestedPrompts,
-              },
-            },
-          },
-        },
-        include: CONTRACT_INCLUDE,
-      });
-    });
-
-    await recordAuditLog({
-      actorUserId: req.user.id,
-      action: match.contract ? 'CONTRACT_AI_REGENERATED' : 'CONTRACT_AI_GENERATED',
-      entityType: 'Contract',
-      entityId: saved.id,
-      metadata: {
-        contractCode: saved.contractCode,
-        totalAmount: saved.totalAmount,
-        milestoneCount: saved.milestones.length,
-        aiProvider,
-      },
       req,
     });
 
     res.status(match.contract ? 200 : 201).json({
       contract: formatContract(saved, req.user.id),
       alreadyExists: false,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Client endpoint: batch-drafts AI contracts for all accepted team members on a project who lack one.
+ */
+router.post('/generate-team', requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const parsed = generateTeamContractsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid team contract request',
+      });
+      return;
+    }
+
+    const { ideaSessionId, customInstructions } = parsed.data;
+    const session = await prisma.ideaSession.findUnique({
+      where: { id: ideaSessionId },
+      select: { id: true, clientUserId: true },
+    });
+    if (!session) {
+      res.status(404).json({ error: 'Project brief not found' });
+      return;
+    }
+    if (session.clientUserId !== req.user.id) {
+      res.status(403).json({ error: 'You do not own this project' });
+      return;
+    }
+
+    const acceptedMatches = await prisma.freelancerMatch.findMany({
+      where: {
+        ideaSessionId,
+        status: MatchStatus.ACCEPTED,
+        contract: { is: null },
+      },
+      include: {
+        ideaSession: {
+          include: {
+            client: {
+              include: { clientProfile: true },
+            },
+          },
+        },
+        freelancerUser: true,
+        freelancerProfile: true,
+        teamRole: true,
+        conversation: {
+          include: {
+            messages: {
+              orderBy: { createdAt: 'asc' },
+              take: 25,
+              include: { sender: { select: { id: true, fullName: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    if (acceptedMatches.length === 0) {
+      res.status(400).json({
+        error: 'No accepted team members without contracts were found for this project.',
+      });
+      return;
+    }
+
+    const created = [];
+    for (const match of acceptedMatches) {
+      const saved = await upsertContractFromMatch({
+        match,
+        clientUserId: req.user.id,
+        customInstructions: customInstructions ?? '',
+        req,
+      });
+      created.push(formatContract(saved, req.user.id));
+    }
+
+    res.status(201).json({
+      createdCount: created.length,
+      contracts: created,
     });
   } catch (err) {
     next(err);

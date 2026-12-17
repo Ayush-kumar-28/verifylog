@@ -93,6 +93,7 @@ export function ContractsWorkspace({
   const [selectedContractId, setSelectedContractId] = useState<string | null>(initialContractId);
   const [loading, setLoading] = useState(true);
   const [generatingMatchId, setGeneratingMatchId] = useState<string | null>(null);
+  const [generatingTeamSessionId, setGeneratingTeamSessionId] = useState<string | null>(null);
   const [customInstructions, setCustomInstructions] = useState('');
   const [aiInput, setAiInput] = useState('');
   const [sendingAi, setSendingAi] = useState(false);
@@ -221,6 +222,24 @@ export function ContractsWorkspace({
     [eligibleMatches],
   );
 
+  const pendingTeamProjects = useMemo(() => {
+    const grouped = new Map<string, { ideaSessionId: string; projectTitle: string; count: number }>();
+    for (const m of pendingMatchesWithoutContract) {
+      if (m.hiringMode !== 'TEAM') continue;
+      const existing = grouped.get(m.ideaSessionId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        grouped.set(m.ideaSessionId, {
+          ideaSessionId: m.ideaSessionId,
+          projectTitle: m.projectTitle,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(grouped.values()).filter((g) => g.count >= 2);
+  }, [pendingMatchesWithoutContract]);
+
   useEffect(() => {
     if (!activeContract) return;
     setEditTitle(activeContract.title);
@@ -279,6 +298,40 @@ export function ContractsWorkspace({
       setError(err instanceof Error ? err.message : 'Failed to generate AI contract');
     } finally {
       setGeneratingMatchId(null);
+    }
+  }
+
+  async function handleGenerateTeamContracts(ideaSessionId: string) {
+    setGeneratingTeamSessionId(ideaSessionId);
+    setError(null);
+    try {
+      const res = await apiRequest<{ createdCount: number; contracts: ContractRecord[] }>(
+        '/contracts/generate-team',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            ideaSessionId,
+            customInstructions: customInstructions.trim() || undefined,
+          }),
+        },
+      );
+      setCustomInstructions('');
+      if (res.contracts.length > 0) {
+        setContracts((prev) => {
+          const map = new Map(prev.map((c) => [c.id, c]));
+          for (const c of res.contracts) {
+            map.set(c.id, c);
+          }
+          return Array.from(map.values());
+        });
+        setSelectedContractId(res.contracts[0].id);
+        onContractsChanged?.();
+      }
+      await loadWorkspaceData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to draft team contracts');
+    } finally {
+      setGeneratingTeamSessionId(null);
     }
   }
 
@@ -554,11 +607,27 @@ export function ContractsWorkspace({
       {isClient && pendingMatchesWithoutContract.length > 0 && (
         <div className="rounded-2xl border border-indigo-500/40 bg-[#131622] p-4 space-y-3 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#00CFE8]" />
               <h3 className="text-xs font-bold uppercase tracking-wide text-white">
                 Accepted Matches Ready for AI Contract ({pendingMatchesWithoutContract.length})
               </h3>
+              {pendingTeamProjects.map((tp) => (
+                <button
+                  key={tp.ideaSessionId}
+                  type="button"
+                  disabled={generatingTeamSessionId === tp.ideaSessionId}
+                  onClick={() => void handleGenerateTeamContracts(tp.ideaSessionId)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 disabled:opacity-50 px-2.5 py-1 text-[11px] font-semibold text-[#4CE4F7] transition cursor-pointer"
+                >
+                  {generatingTeamSessionId === tp.ideaSessionId ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Wand2 className="w-3 h-3" />
+                  )}
+                  Draft All Team Contracts · {tp.projectTitle} ({tp.count})
+                </button>
+              ))}
             </div>
             <input
               type="text"

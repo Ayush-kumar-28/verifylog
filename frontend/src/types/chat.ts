@@ -42,3 +42,39 @@ export interface ChatConversation {
   counterparty: ChatCounterparty;
   lastMessage: ChatMessageItem | null;
 }
+
+export interface TeamChannelMember {
+  userId: string;
+  fullName: string;
+  role: RoleType;
+  teamRoleTitle: string;
+  headline: string;
+  avatarUrl: string | null;
+}
+
+export interface TeamMessageItem {
+  id: string;
+  ideaSessionId: string;
+  senderUserId: string;
+  senderName: string | null;
+  senderRole: RoleType | null;
+  senderRoleTitle: string | null;
+  senderAvatarUrl: string | null;
+  content: string;
+  createdAt: string;
+}
+
+export interface TeamChannel {
+  ideaSessionId: string;
+  projectTitle: string;
+  summary: string;
+  hiringMode: 'SINGLE' | 'TEAM';
+  platforms: string[];
+  clientTargetBudget: string | null;
+  estimatedTimeline: string | null;
+  rolesCount: number;
+  members: TeamChannelMember[];
+  unreadCount: number;
+  lastMessageAt: string;
+  lastMessage: TeamMessageItem | null;
+}

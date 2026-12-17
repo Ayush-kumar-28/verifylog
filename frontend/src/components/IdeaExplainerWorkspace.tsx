@@ -44,6 +44,7 @@ interface IdeaExplainerWorkspaceProps {
   searchQuery: string;
   onSessionChanged?: () => void;
   onFindFreelancers?: (sessionId: string) => void;
+  onBuildTeam?: (sessionId: string) => void;
 }
 
 type InspectorTab = 'blueprint' | 'milestones' | 'memory';
@@ -185,6 +186,7 @@ export function IdeaExplainerWorkspace({
   searchQuery,
   onSessionChanged,
   onFindFreelancers,
+  onBuildTeam,
 }: IdeaExplainerWorkspaceProps) {
   const [sessions, setSessions] = useState<IdeaSessionSummary[]>([]);
   const [activeSession, setActiveSession] = useState<IdeaSessionDetail | null>(null);
@@ -805,6 +807,16 @@ export function IdeaExplainerWorkspace({
                     >
                       <Users className="w-3.5 h-3.5" />
                       Find Freelancers
+                    </button>
+                  )}
+                  {activeSession.status === 'APPROVED' && onBuildTeam && (
+                    <button
+                      type="button"
+                      onClick={() => onBuildTeam(activeSession.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#00CFE8]/45 bg-[#00CFE8]/15 hover:bg-[#00CFE8]/25 px-3.5 py-2 text-xs font-semibold text-[#4CE4F7] transition cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Make a Team
                     </button>
                   )}
 

@@ -59,6 +59,7 @@ export function FreelancerDashboardPage() {
   const { user, refreshSession } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedTeamSessionId, setSelectedTeamSessionId] = useState<string | null>(null);
   const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [selectedMilestoneContractId, setSelectedMilestoneContractId] = useState<string | null>(null);
@@ -114,7 +115,12 @@ export function FreelancerDashboardPage() {
   useEffect(() => {
     const handle = createChatWebSocket({
       onEvent: (event) => {
-        if (event.type === 'message_created' || event.type === 'messages_read') {
+        if (
+          event.type === 'message_created' ||
+          event.type === 'messages_read' ||
+          event.type === 'team_message_created' ||
+          event.type === 'team_messages_read'
+        ) {
           refreshUnreadCount();
           return;
         }
@@ -157,6 +163,7 @@ export function FreelancerDashboardPage() {
       );
       loadDashboard();
       if (action === 'ACCEPT' && res.conversationId) {
+        setSelectedTeamSessionId(null);
         setSelectedConversationId(res.conversationId);
         setActiveNav('communication');
       }
@@ -567,6 +574,7 @@ export function FreelancerDashboardPage() {
       ) : activeNav === 'communication' ? (
         <CommunicationWorkspace
           initialConversationId={selectedConversationId}
+          initialTeamSessionId={selectedTeamSessionId}
           searchQuery={searchQuery}
           onUnreadCountChange={setChatUnreadCount}
           onOpenRelatedWorkspace={() => handleSelectNav('jobs')}
@@ -670,9 +678,15 @@ export function FreelancerDashboardPage() {
             searchQuery={searchQuery}
             onRespondToInvitation={handleRespondToInvitation}
             onOpenChat={(conversationId) => {
+              setSelectedTeamSessionId(null);
               if (conversationId) {
                 setSelectedConversationId(conversationId);
               }
+              setActiveNav('communication');
+            }}
+            onOpenTeamChat={(sessionId) => {
+              setSelectedConversationId(null);
+              setSelectedTeamSessionId(sessionId);
               setActiveNav('communication');
             }}
             onSwitchMode={(nextMode) => setActiveNav(nextMode)}

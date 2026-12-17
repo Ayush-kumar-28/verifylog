@@ -67,6 +67,10 @@ const respondInvitationSchema = z.object({
   action: z.enum(['ACCEPT', 'DECLINE']),
 });
 
+const assignMatchRoleSchema = z.object({
+  teamRoleId: z.string().min(1).nullable(),
+});
+
 function extractProjectBriefFields(session) {
   const brief = session.approvedBrief ?? session.structuredBrief ?? {};
   const memory = session.projectMemory ?? {};
@@ -95,6 +99,8 @@ function extractProjectBriefFields(session) {
 
 function formatTeamRoleRecord(role, sessionMatches = []) {
   const roleMatches = sessionMatches.filter((m) => m.teamRoleId === role.id);
+  const headcount = role.headcount ?? 1;
+  const acceptedCount = roleMatches.filter((m) => m.status === MatchStatus.ACCEPTED).length;
   return {
     id: role.id,
     ideaSessionId: role.ideaSessionId,
@@ -105,12 +111,13 @@ function formatTeamRoleRecord(role, sessionMatches = []) {
     budgetSharePct: role.budgetSharePct,
     allocatedBudget: role.allocatedBudget ?? null,
     estimatedDuration: role.estimatedDuration ?? null,
-    headcount: role.headcount ?? 1,
+    headcount,
     orderIndex: role.orderIndex,
     aiGenerated: role.aiGenerated,
     shortlistedCount: roleMatches.filter((m) => m.status === MatchStatus.SHORTLISTED).length,
     invitedCount: roleMatches.filter((m) => m.status === MatchStatus.INVITED).length,
-    acceptedCount: roleMatches.filter((m) => m.status === MatchStatus.ACCEPTED).length,
+    acceptedCount,
+    openSeats: Math.max(0, headcount - acceptedCount),
   };
 }
 
@@ -433,7 +440,7 @@ router.post(
         const preservedMatches = await tx.freelancerMatch.findMany({
           where: {
             ideaSessionId: session.id,
-            status: { in: [MatchStatus.INVITED, MatchStatus.ACCEPTED] },
+            status: { in: [MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED] },
           },
           select: { id: true, roleTitle: true },
         });
@@ -441,7 +448,9 @@ router.post(
         await tx.freelancerMatch.updateMany({
           where: {
             ideaSessionId: session.id,
-            status: { notIn: [MatchStatus.INVITED, MatchStatus.ACCEPTED] },
+            status: {
+              notIn: [MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED],
+            },
           },
           data: { teamRoleId: null, roleTitle: null },
         });
@@ -583,8 +592,11 @@ router.put(
       const totalBudget = resolveSessionTotalBudget(session);
       const brief = session.approvedBrief ?? session.structuredBrief ?? {};
       const timeline = brief.estimatedTimeline ?? session.timelineHint ?? '4 - 6 weeks';
+      const validInputRoles = parsed.data.roles.filter(
+        (r) => r && typeof r.title === 'string' && r.title.trim().length > 0,
+      );
       const normalizedRoles = normalizeTeamRoles(
-        parsed.data.roles.map((r) => ({ ...r, aiGenerated: false })),
+        validInputRoles.map((r) => ({ ...r, aiGenerated: false })),
         totalBudget,
         timeline,
       );
@@ -598,7 +610,7 @@ router.put(
         const keepIds = [];
         for (let idx = 0; idx < normalizedRoles.length; idx += 1) {
           const roleData = normalizedRoles[idx];
-          const existingId = parsed.data.roles[idx]?.id;
+          const existingId = validInputRoles[idx]?.id;
           const matchesExisting = existingId && session.teamRoles.some((tr) => tr.id === existingId);
 
           if (matchesExisting) {
@@ -909,7 +921,13 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
     await prisma.$transaction(async (tx) => {
       const existing = await tx.freelancerMatch.findMany({
         where: { ideaSessionId: session.id },
-        select: { id: true, freelancerProfileId: true, status: true, teamRoleId: true },
+        select: {
+          id: true,
+          freelancerProfileId: true,
+          status: true,
+          teamRoleId: true,
+          matchScore: true,
+        },
       });
       const existingByProfileId = new Map(
         existing.map((e) => [e.freelancerProfileId, e]),
@@ -933,13 +951,22 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
 
       for (const match of result.matches) {
         const prior = existingByProfileId.get(match.freelancerProfileId);
-        // Preserve already invited/accepted/shortlisted freelancers assigned to a different role
+        // Never resurrect or overwrite candidates who were dismissed or already declined
+        if (prior?.status === MatchStatus.DISMISSED || prior?.status === MatchStatus.DECLINED) {
+          continue;
+        }
+
+        // Preserve shortlisted/invited/accepted matches assigned to another role, and keep
+        // suggested matches on another role unless the new role is a stronger fit.
         const lockedToOtherRole =
           prior &&
           prior.teamRoleId &&
           targetRole &&
           prior.teamRoleId !== targetRole.id &&
-          [MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED].includes(prior.status);
+          ([MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED].includes(
+            prior.status,
+          ) ||
+            match.matchScore <= (prior.matchScore ?? 0));
 
         if (lockedToOtherRole) continue;
 
@@ -1031,6 +1058,363 @@ router.post('/sessions/:sessionId/run', requireAuth, requireRole(RoleType.CLIENT
       activeRoleId: targetRole?.id ?? null,
       aiProvider: result.aiProvider,
       totalEvaluated: result.totalEvaluated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Runs AI matching across ALL team roles on a project in one pass, distributing top candidates across open roles.
+ */
+router.post('/sessions/:sessionId/run-all', requireAuth, requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const clientUserId = req.user.id;
+    let session = await prisma.ideaSession.findUnique({
+      where: { id: req.params.sessionId },
+      include: { teamRoles: { orderBy: { orderIndex: 'asc' } } },
+    });
+
+    if (!session) {
+      res.status(404).json({ error: 'Project brief session not found' });
+      return;
+    }
+    if (session.clientUserId !== clientUserId) {
+      res.status(403).json({ error: 'You do not have access to this project brief' });
+      return;
+    }
+    if (
+      session.status !== IdeaStatus.APPROVED &&
+      session.status !== IdeaStatus.READY_FOR_MATCHING
+    ) {
+      res.status(400).json({
+        error: 'Approve the project brief in Idea Explain before running AI Freelancer Matching.',
+      });
+      return;
+    }
+
+    if (session.teamRoles.length === 0) {
+      const plan = await planProjectTeam({
+        session,
+        requestedMode: session.hiringMode === HiringMode.TEAM ? 'TEAM' : 'AUTO',
+      });
+      await prisma.$transaction(async (tx) => {
+        await tx.ideaSession.update({
+          where: { id: session.id },
+          data: { hiringMode: plan.hiringMode },
+        });
+        for (const r of plan.roles) {
+          await tx.projectTeamRole.create({
+            data: {
+              ideaSessionId: session.id,
+              roleKey: r.roleKey,
+              title: r.title,
+              responsibilities: r.responsibilities,
+              requiredSkills: r.requiredSkills,
+              budgetSharePct: r.budgetSharePct,
+              allocatedBudget: r.allocatedBudget,
+              estimatedDuration: r.estimatedDuration,
+              headcount: r.headcount,
+              orderIndex: r.orderIndex,
+              aiGenerated: true,
+            },
+          });
+        }
+      });
+      session = await prisma.ideaSession.findUnique({
+        where: { id: session.id },
+        include: { teamRoles: { orderBy: { orderIndex: 'asc' } } },
+      });
+    }
+
+    const candidates = await prisma.freelancerProfile.findMany({
+      where: {
+        isCompleted: true,
+        user: { isActive: true },
+      },
+      include: {
+        user: { select: { id: true, fullName: true } },
+      },
+    });
+
+    const roles = session.teamRoles;
+    const roleResults = [];
+    for (const role of roles) {
+      const result = await matchFreelancersForBrief({ session, candidates, teamRole: role });
+      roleResults.push({ role, matches: result.matches, aiProvider: result.aiProvider });
+    }
+
+    const existing = await prisma.freelancerMatch.findMany({
+      where: { ideaSessionId: session.id },
+      select: {
+        id: true,
+        freelancerProfileId: true,
+        status: true,
+        teamRoleId: true,
+      },
+    });
+    const existingByProfileId = new Map(existing.map((e) => [e.freelancerProfileId, e]));
+
+    // Round-robin pick best unique candidates across all roles so every role receives top matches
+    const assignedProfileIds = new Set(
+      existing
+        .filter((e) =>
+          [
+            MatchStatus.DISMISSED,
+            MatchStatus.DECLINED,
+            MatchStatus.SHORTLISTED,
+            MatchStatus.INVITED,
+            MatchStatus.ACCEPTED,
+          ].includes(e.status),
+        )
+        .map((e) => e.freelancerProfileId),
+    );
+
+    const assignments = [];
+    const maxSlotsPerRole = Math.max(4, Math.ceil(candidates.length / Math.max(1, roles.length)));
+    const rolePickCounts = new Map(roles.map((r) => [r.id, 0]));
+
+    for (let round = 0; round < maxSlotsPerRole; round += 1) {
+      let pickedAny = false;
+      for (const { role, matches: roleMatches, aiProvider } of roleResults) {
+        if ((rolePickCounts.get(role.id) ?? 0) >= maxSlotsPerRole) continue;
+        const nextCandidate = roleMatches.find(
+          (m) => !assignedProfileIds.has(m.freelancerProfileId),
+        );
+        if (!nextCandidate) continue;
+        assignedProfileIds.add(nextCandidate.freelancerProfileId);
+        rolePickCounts.set(role.id, (rolePickCounts.get(role.id) ?? 0) + 1);
+        assignments.push({ role, match: nextCandidate, aiProvider });
+        pickedAny = true;
+      }
+      if (!pickedAny) break;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const assignedIds = new Set(assignments.map((a) => a.match.freelancerProfileId));
+      const staleSuggestedIds = existing
+        .filter(
+          (e) =>
+            e.status === MatchStatus.SUGGESTED && !assignedIds.has(e.freelancerProfileId),
+        )
+        .map((e) => e.id);
+
+      if (staleSuggestedIds.length > 0) {
+        await tx.freelancerMatch.deleteMany({ where: { id: { in: staleSuggestedIds } } });
+      }
+
+      for (const { role, match, aiProvider } of assignments) {
+        const prior = existingByProfileId.get(match.freelancerProfileId);
+        await tx.freelancerMatch.upsert({
+          where: {
+            ideaSessionId_freelancerProfileId: {
+              ideaSessionId: session.id,
+              freelancerProfileId: match.freelancerProfileId,
+            },
+          },
+          create: {
+            ideaSessionId: session.id,
+            teamRoleId: role.id,
+            roleTitle: role.title,
+            freelancerProfileId: match.freelancerProfileId,
+            freelancerUserId: match.freelancerUserId,
+            matchScore: match.matchScore,
+            skillScore: match.skillScore,
+            rateFitScore: match.rateFitScore,
+            availabilityScore: match.availabilityScore,
+            matchedSkills: match.matchedSkills,
+            missingSkills: match.missingSkills,
+            explanation: match.explanation,
+            fitHighlights: match.fitHighlights,
+            rateFitSummary: match.rateFitSummary,
+            availabilitySummary: match.availabilitySummary,
+            aiProvider,
+            status: MatchStatus.SUGGESTED,
+          },
+          update: {
+            teamRoleId: role.id,
+            roleTitle: role.title,
+            matchScore: match.matchScore,
+            skillScore: match.skillScore,
+            rateFitScore: match.rateFitScore,
+            availabilityScore: match.availabilityScore,
+            matchedSkills: match.matchedSkills,
+            missingSkills: match.missingSkills,
+            explanation: match.explanation,
+            fitHighlights: match.fitHighlights,
+            rateFitSummary: match.rateFitSummary,
+            availabilitySummary: match.availabilitySummary,
+            aiProvider,
+            status:
+              prior?.status && prior.status !== MatchStatus.DISMISSED
+                ? prior.status
+                : MatchStatus.SUGGESTED,
+          },
+        });
+      }
+    });
+
+    const savedMatches = await prisma.freelancerMatch.findMany({
+      where: {
+        ideaSessionId: session.id,
+        status: { not: MatchStatus.DISMISSED },
+      },
+      orderBy: [{ matchScore: 'desc' }, { skillScore: 'desc' }],
+      include: {
+        teamRole: true,
+        freelancerProfile: true,
+        freelancerUser: { select: { id: true, fullName: true } },
+        conversation: { select: { id: true } },
+      },
+    });
+
+    await recordAuditLog({
+      actorUserId: clientUserId,
+      action: 'PROJECT_TEAM_MATCHED_ALL_ROLES',
+      entityType: 'IdeaSession',
+      entityId: session.id,
+      metadata: {
+        rolesCount: roles.length,
+        matchesReturned: savedMatches.length,
+      },
+      req,
+    });
+
+    res.json({
+      session: formatBriefSummary({
+        ...session,
+        _count: { freelancerMatches: savedMatches.length },
+        allMatchesForRoles: savedMatches,
+      }),
+      matches: savedMatches.map(formatMatchRecord),
+      totalEvaluated: candidates.length,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Returns the full Project Team Roster (roles, seats filled, assigned members, and readiness).
+ * Accessible to the project's client or any accepted freelancer on the team.
+ */
+router.get('/sessions/:sessionId/team', requireAuth, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const session = await prisma.ideaSession.findUnique({
+      where: { id: req.params.sessionId },
+      include: {
+        client: {
+          select: {
+            id: true,
+            fullName: true,
+            clientProfile: { select: { companyName: true, industry: true } },
+          },
+        },
+        teamRoles: { orderBy: { orderIndex: 'asc' } },
+        freelancerMatches: {
+          where: { status: { not: MatchStatus.DISMISSED } },
+          orderBy: [{ matchScore: 'desc' }],
+          include: {
+            teamRole: true,
+            freelancerProfile: true,
+            freelancerUser: { select: { id: true, fullName: true } },
+            conversation: { select: { id: true } },
+            contract: { select: { id: true, status: true, contractCode: true, totalAmount: true } },
+          },
+        },
+      },
+    });
+
+    if (!session) {
+      res.status(404).json({ error: 'Project not found' });
+      return;
+    }
+
+    const isClient = session.clientUserId === userId;
+    const viewerMatch = session.freelancerMatches.find(
+      (m) => m.freelancerUserId === userId && m.status === MatchStatus.ACCEPTED,
+    );
+    if (!isClient && !viewerMatch) {
+      res.status(403).json({ error: 'You do not have access to this project team' });
+      return;
+    }
+
+    const visibleStatuses = isClient
+      ? [MatchStatus.SHORTLISTED, MatchStatus.INVITED, MatchStatus.ACCEPTED]
+      : [MatchStatus.ACCEPTED];
+    const rosterMatches = session.freelancerMatches.filter((m) =>
+      visibleStatuses.includes(m.status),
+    );
+
+    const extracted = extractProjectBriefFields(session);
+    const totalBudgetNumeric = resolveSessionTotalBudget(session);
+
+    const roles = session.teamRoles.map((role) => {
+      const formattedRole = formatTeamRoleRecord(role, session.freelancerMatches);
+      const members = rosterMatches
+        .filter((m) => m.teamRoleId === role.id)
+        .map((m) => ({
+          ...formatMatchRecord(m),
+          contract: m.contract
+            ? {
+                id: m.contract.id,
+                contractCode: m.contract.contractCode,
+                status: m.contract.status,
+                totalAmount: m.contract.totalAmount,
+              }
+            : null,
+        }));
+      return {
+        ...formattedRole,
+        members,
+      };
+    });
+
+    const unassignedMembers = rosterMatches
+      .filter((m) => !m.teamRoleId)
+      .map((m) => ({
+        ...formatMatchRecord(m),
+        contract: m.contract
+          ? {
+              id: m.contract.id,
+              contractCode: m.contract.contractCode,
+              status: m.contract.status,
+              totalAmount: m.contract.totalAmount,
+            }
+          : null,
+      }));
+
+    const totalSeats = roles.reduce((sum, r) => sum + (r.headcount ?? 1), 0);
+    const filledSeats = roles.reduce((sum, r) => sum + (r.acceptedCount ?? 0), 0);
+    const invitedSeats = roles.reduce((sum, r) => sum + (r.invitedCount ?? 0), 0);
+    const openRolesCount = roles.filter((r) => (r.openSeats ?? 0) > 0).length;
+    const allocatedBudgetTotal = roles.reduce((sum, r) => sum + (r.allocatedBudget ?? 0), 0);
+
+    res.json({
+      project: {
+        id: session.id,
+        title: extracted.projectTitle,
+        hiringMode: session.hiringMode ?? HiringMode.SINGLE,
+        clientTargetBudget: extracted.clientTargetBudget,
+        estimatedBudgetRange: extracted.estimatedBudgetRange,
+        estimatedTimeline: extracted.estimatedTimeline,
+        clientName: session.client.fullName,
+        companyName: session.client.clientProfile?.companyName ?? null,
+      },
+      teamSummary: {
+        totalRoles: roles.length,
+        totalSeats,
+        filledSeats,
+        invitedSeats,
+        acceptedTotal: session.freelancerMatches.filter((m) => m.status === MatchStatus.ACCEPTED)
+          .length,
+        openRolesCount,
+        allocatedBudgetTotal,
+        targetBudgetNumeric: totalBudgetNumeric,
+      },
+      roles,
+      unassignedMembers,
     });
   } catch (err) {
     next(err);
@@ -1131,6 +1515,97 @@ router.patch('/matches/:matchId/status', requireAuth, requireRole(RoleType.CLIEN
 });
 
 /**
+ * Assigns or reassigns a matched/shortlisted/accepted freelancer to a specific project team role.
+ */
+router.patch('/matches/:matchId/role', requireAuth, requireRole(RoleType.CLIENT), async (req, res, next) => {
+  try {
+    const parsed = assignMatchRoleSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid team role assignment payload' });
+      return;
+    }
+
+    const existing = await prisma.freelancerMatch.findUnique({
+      where: { id: req.params.matchId },
+      include: {
+        ideaSession: { select: { id: true, clientUserId: true } },
+        contract: { select: { id: true, status: true } },
+      },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'Match record not found' });
+      return;
+    }
+    if (existing.ideaSession.clientUserId !== req.user.id) {
+      res.status(403).json({ error: 'You do not have access to this match' });
+      return;
+    }
+    if (
+      existing.contract &&
+      ['SIGNED_ACTIVE', 'COMPLETED'].includes(existing.contract.status)
+    ) {
+      res.status(409).json({
+        error: 'Cannot change team role after a contract has been signed.',
+      });
+      return;
+    }
+
+    let nextTeamRoleId = null;
+    let nextRoleTitle = null;
+    if (parsed.data.teamRoleId) {
+      const assignedRole = await prisma.projectTeamRole.findFirst({
+        where: { id: parsed.data.teamRoleId, ideaSessionId: existing.ideaSessionId },
+        select: { id: true, title: true },
+      });
+      if (!assignedRole) {
+        res.status(400).json({ error: 'Selected team role does not belong to this project' });
+        return;
+      }
+      nextTeamRoleId = assignedRole.id;
+      nextRoleTitle = assignedRole.title;
+    }
+
+    const updated = await prisma.freelancerMatch.update({
+      where: { id: existing.id },
+      data: {
+        teamRoleId: nextTeamRoleId,
+        roleTitle: nextRoleTitle,
+      },
+      include: {
+        teamRole: true,
+        freelancerProfile: true,
+        freelancerUser: { select: { id: true, fullName: true } },
+        conversation: { select: { id: true } },
+      },
+    });
+
+    await recordAuditLog({
+      actorUserId: req.user.id,
+      action: 'FREELANCER_MATCH_ROLE_ASSIGNED',
+      entityType: 'FreelancerMatch',
+      entityId: updated.id,
+      metadata: {
+        teamRoleId: nextTeamRoleId,
+        roleTitle: nextRoleTitle,
+      },
+      req,
+    });
+
+    if ([MatchStatus.INVITED, MatchStatus.ACCEPTED].includes(updated.status)) {
+      publishToUsers([updated.freelancerUserId], 'invitation_updated', {
+        matchId: updated.id,
+        ideaSessionId: updated.ideaSessionId,
+        status: updated.status,
+      });
+    }
+
+    res.json({ match: formatMatchRecord(updated) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * Freelancer endpoint: returns approved project briefs matched to the authenticated freelancer.
  */
 router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), async (req, res, next) => {
@@ -1154,6 +1629,26 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
                 },
               },
             },
+            teamRoles: {
+              orderBy: { orderIndex: 'asc' },
+              select: {
+                id: true,
+                title: true,
+                headcount: true,
+                budgetSharePct: true,
+                allocatedBudget: true,
+              },
+            },
+            freelancerMatches: {
+              where: { status: MatchStatus.ACCEPTED },
+              select: {
+                id: true,
+                teamRoleId: true,
+                roleTitle: true,
+                freelancerUserId: true,
+                freelancerUser: { select: { fullName: true } },
+              },
+            },
           },
         },
       },
@@ -1162,12 +1657,33 @@ router.get('/freelancer/jobs', requireAuth, requireRole(RoleType.FREELANCER), as
     res.json({
       jobs: matches.map((m) => {
         const extracted = extractProjectBriefFields(m.ideaSession);
+        const isTeam = m.ideaSession.hiringMode === HiringMode.TEAM;
+        const acceptedMatches = m.ideaSession.freelancerMatches ?? [];
+        const teamRoster = isTeam
+          ? (m.ideaSession.teamRoles ?? []).map((r) => {
+              const roleAccepted = acceptedMatches.filter((am) => am.teamRoleId === r.id);
+              return {
+                roleId: r.id,
+                roleTitle: r.title,
+                headcount: r.headcount ?? 1,
+                budgetSharePct: r.budgetSharePct,
+                allocatedBudget: r.allocatedBudget ?? null,
+                openSeats: Math.max(0, (r.headcount ?? 1) - roleAccepted.length),
+                acceptedMembers: roleAccepted.map((am) => ({
+                  userId: am.freelancerUserId,
+                  fullName: am.freelancerUser?.fullName ?? 'Teammate',
+                  isSelf: am.freelancerUserId === req.user.id,
+                })),
+              };
+            })
+          : [];
         return {
           matchId: m.id,
           status: m.status,
           teamRoleId: m.teamRoleId ?? null,
           roleTitle: m.teamRole?.title ?? m.roleTitle ?? null,
           hiringMode: m.ideaSession.hiringMode ?? HiringMode.SINGLE,
+          teamRoster,
           teamRole: m.teamRole
             ? {
                 id: m.teamRole.id,

@@ -70,12 +70,18 @@ export function summarizeFreelancerEarnings(releasedPayouts, now = new Date()) {
   };
 }
 
-export function summarizeFreelancerReviews(reviews, profile) {
-  const count = reviews.length;
-  const avgField = (key) =>
-    count > 0
-      ? Number((reviews.reduce((sum, r) => sum + (Number(r[key]) || 0), 0) / count).toFixed(1))
+export function summarizeFreelancerReviews(reviews, profile, aggregate = null) {
+  const aggCount = aggregate?._count?.id ?? 0;
+  const count = aggCount > 0 ? aggCount : reviews.length;
+  const avgField = (key) => {
+    const aggVal = aggregate?._avg?.[key];
+    if (typeof aggVal === 'number' && Number.isFinite(aggVal)) {
+      return Number(aggVal.toFixed(1));
+    }
+    return reviews.length > 0
+      ? Number((reviews.reduce((sum, r) => sum + (Number(r[key]) || 0), 0) / reviews.length).toFixed(1))
       : null;
+  };
 
   return {
     ratingAvg: count > 0 ? avgField('rating') : profile?.ratingAvg ?? null,
@@ -184,8 +190,6 @@ router.get('/client', requireAuth, requireRole(RoleType.CLIENT), async (req, res
       clientContracts,
       unreadMessagesCount,
       openDisputesCount,
-      releasedPayouts,
-      receivedReviews,
     ] = await Promise.all([
       prisma.clientProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -452,6 +456,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
       openDisputesCount,
       releasedPayouts,
       receivedReviews,
+      reviewAggregate,
     ] = await Promise.all([
       prisma.freelancerProfile.findUnique({ where: { userId } }),
       prisma.auditLog.findMany({
@@ -554,6 +559,16 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
           },
         },
       }),
+      prisma.projectReview.aggregate({
+        where: { revieweeUserId: userId },
+        _avg: {
+          rating: true,
+          communicationRating: true,
+          qualityRating: true,
+          timelinessRating: true,
+        },
+        _count: { id: true },
+      }),
     ]);
 
     const activeContracts = freelancerContracts.filter(
@@ -602,7 +617,7 @@ router.get('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
     );
 
     const earningsSummary = summarizeFreelancerEarnings(releasedPayouts);
-    const reviewStats = summarizeFreelancerReviews(receivedReviews, profile);
+    const reviewStats = summarizeFreelancerReviews(receivedReviews, profile, reviewAggregate);
     const formattedReviews = receivedReviews.map((r) => ({
       id: r.id,
       contractId: r.contractId,

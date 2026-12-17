@@ -152,6 +152,8 @@ model User {
   clientConversations     Conversation[]    @relation("ClientConversations")
   freelancerConversations Conversation[]    @relation("FreelancerConversations")
   sentChatMessages        ChatMessage[]
+  teamMessages            TeamMessage[]
+  teamChatReadStates      TeamChatReadState[]
   clientContracts         Contract[]            @relation("ClientContracts")
   freelancerContracts     Contract[]            @relation("FreelancerContracts")
   contractMessages             ContractMessage[]
@@ -267,6 +269,8 @@ model IdeaSession {
   teamRoles         ProjectTeamRole[]
   freelancerMatches FreelancerMatch[]
   conversations     Conversation[]
+  teamMessages      TeamMessage[]
+  teamReadStates    TeamChatReadState[]
   contracts         Contract[]
 
   @@index([clientUserId, updatedAt])
@@ -587,4 +591,31 @@ model ContractDispute {
   @@index([contractId, createdAt])
   @@index([status, updatedAt])
   @@index([openedByUserId])
+}
+
+model TeamMessage {
+  id            String   @id @default(cuid())
+  ideaSessionId String
+  senderUserId  String
+  content       String
+  createdAt     DateTime @default(now())
+
+  ideaSession IdeaSession @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  sender      User        @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([ideaSessionId, createdAt])
+  @@index([senderUserId])
+}
+
+model TeamChatReadState {
+  id            String   @id @default(cuid())
+  ideaSessionId String
+  userId        String
+  lastReadAt    DateTime @default(now())
+
+  ideaSession IdeaSession @relation(fields: [ideaSessionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ideaSessionId, userId])
+  @@index([userId])
 }

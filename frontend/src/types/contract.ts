@@ -140,6 +140,8 @@ export interface EligibleContractMatch {
   matchId: string;
   ideaSessionId: string;
   projectTitle: string;
+  hiringMode?: 'SINGLE' | 'TEAM';
+  teamRoleId?: string | null;
   clientTargetBudget: string | null;
   estimatedBudgetRange: string | null;
   estimatedTimeline: string | null;

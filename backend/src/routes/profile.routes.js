@@ -182,9 +182,18 @@ router.put('/freelancer', requireAuth, requireRole(RoleType.FREELANCER), async (
 
     const userId = req.user.id;
     const data = parsed.data;
-    const resolvedAvatarUrl = data.avatarUrl || buildDefaultFreelancerAvatarUrl(userId);
+    const existingProfile = await prisma.freelancerProfile.findUnique({
+      where: { userId },
+      select: { avatarUrl: true, backgroundImageUrl: true },
+    });
+    const resolvedAvatarUrl =
+      data.avatarUrl ||
+      existingProfile?.avatarUrl ||
+      buildDefaultFreelancerAvatarUrl(userId);
     const resolvedBackgroundUrl =
-      data.backgroundImageUrl || buildDefaultFreelancerCoverUrl(userId);
+      data.backgroundImageUrl ||
+      existingProfile?.backgroundImageUrl ||
+      buildDefaultFreelancerCoverUrl(userId);
 
     const profile = await prisma.freelancerProfile.upsert({
       where: { userId },

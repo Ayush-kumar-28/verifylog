@@ -50,7 +50,9 @@ export function ClientDashboardPage() {
   const { user } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedMatchSessionId, setSelectedMatchSessionId] = useState<string | null>(null);
+  const [selectedMatchRoleId, setSelectedMatchRoleId] = useState<string | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedTeamSessionId, setSelectedTeamSessionId] = useState<string | null>(null);
   const [selectedContractMatchId, setSelectedContractMatchId] = useState<string | null>(null);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
   const [selectedMilestoneContractId, setSelectedMilestoneContractId] = useState<string | null>(null);
@@ -67,6 +69,7 @@ export function ClientDashboardPage() {
   function handleSelectNav(navId: string) {
     if (navId === 'projects') {
       setSelectedMatchSessionId(null);
+      setSelectedMatchRoleId(null);
       setFindFreelancersMode('all-freelancers');
     }
     if (navId === 'contracts') {
@@ -82,16 +85,47 @@ export function ClientDashboardPage() {
     setActiveNav(navId);
   }
 
-  function handleOpenFindFreelancersForBrief(sessionId: string) {
+  function handleOpenFindFreelancersForBrief(sessionId: string, roleId?: string | null) {
     setSelectedMatchSessionId(sessionId);
+    setSelectedMatchRoleId(roleId ?? null);
+    setFindFreelancersMode('ai-match');
+    setActiveNav('projects');
+  }
+
+  async function handleBuildTeamForBrief(sessionId: string) {
+    try {
+      const existing = await apiRequest<{
+        session: { hiringMode?: 'SINGLE' | 'TEAM'; teamRoles?: Array<{ id: string }> };
+      }>(`/matching/sessions/${sessionId}`);
+      if (
+        existing.session?.hiringMode !== 'TEAM' ||
+        (existing.session?.teamRoles?.length ?? 0) === 0
+      ) {
+        await apiRequest(`/matching/sessions/${sessionId}/team/plan`, {
+          method: 'POST',
+          body: JSON.stringify({ mode: 'TEAM' }),
+        });
+      }
+    } catch {
+      // Fall through to team workspace even if planning request fails
+    }
+    setSelectedMatchSessionId(sessionId);
+    setSelectedMatchRoleId(null);
     setFindFreelancersMode('ai-match');
     setActiveNav('projects');
   }
 
   function handleOpenChat(conversationId?: string | null) {
+    setSelectedTeamSessionId(null);
     if (conversationId) {
       setSelectedConversationId(conversationId);
     }
+    setActiveNav('communication');
+  }
+
+  function handleOpenTeamChat(sessionId: string) {
+    setSelectedConversationId(null);
+    setSelectedTeamSessionId(sessionId);
     setActiveNav('communication');
   }
 
@@ -128,6 +162,8 @@ export function ClientDashboardPage() {
         if (
           event.type === 'message_created' ||
           event.type === 'messages_read' ||
+          event.type === 'team_message_created' ||
+          event.type === 'team_messages_read' ||
           event.type === 'invitation_updated' ||
           event.type === 'contract_updated' ||
           event.type === 'milestone_updated' ||
@@ -477,7 +513,8 @@ export function ClientDashboardPage() {
         <IdeaExplainerWorkspace
           searchQuery={searchQuery}
           onSessionChanged={loadDashboard}
-          onFindFreelancers={handleOpenFindFreelancersForBrief}
+          onFindFreelancers={(sessionId) => handleOpenFindFreelancersForBrief(sessionId)}
+          onBuildTeam={(sessionId) => void handleBuildTeamForBrief(sessionId)}
         />
       ) : activeNav === 'client-projects' ? (
         <ClientProjectsWorkspace
@@ -485,18 +522,23 @@ export function ClientDashboardPage() {
           onOpenIdeaExplain={() => handleSelectNav('idea-explain')}
           onOpenFindFreelancers={handleOpenFindFreelancersForBrief}
           onOpenChat={handleOpenChat}
+          onOpenTeamChat={handleOpenTeamChat}
+          onOpenContracts={(matchId) => handleOpenContracts(matchId, null)}
         />
       ) : activeNav === 'projects' ? (
         <FindFreelancersWorkspace
           initialSessionId={selectedMatchSessionId}
+          initialRoleId={selectedMatchRoleId}
           initialMode={findFreelancersMode}
           searchQuery={searchQuery}
           onOpenIdeaExplain={() => handleSelectNav('idea-explain')}
           onOpenChat={handleOpenChat}
+          onOpenTeamChat={handleOpenTeamChat}
         />
       ) : activeNav === 'communication' ? (
         <CommunicationWorkspace
           initialConversationId={selectedConversationId}
+          initialTeamSessionId={selectedTeamSessionId}
           searchQuery={searchQuery}
           onUnreadCountChange={setChatUnreadCount}
           onOpenRelatedWorkspace={() => handleSelectNav('client-projects')}
