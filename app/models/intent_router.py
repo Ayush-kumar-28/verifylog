@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 import time
 import joblib
 import numpy as np
@@ -135,6 +136,7 @@ class IntentRouter:
     def __init__(self, model_path: Path, confidence_threshold: float = 0.78):
         self.model_path = model_path
         self.confidence_threshold = confidence_threshold
+        self._lock = threading.Lock()
         self.pipeline: Pipeline | None = None
         self.classes: list[str] = []
         self._load_or_train()
@@ -162,18 +164,26 @@ class IntentRouter:
         self.train(SEED_INTENT_EXAMPLES, persist=True)
 
     def train(self, examples: list[tuple[str, str]], persist: bool = True) -> dict:
-        texts = [text.strip() for text, _ in examples if text and text.strip()]
-        labels = [label.strip() for text, label in examples if text and text.strip()]
+        cleaned = [(text.strip(), label.strip()) for text, label in examples if text and text.strip() and label and label.strip()]
+        texts = [t for t, _ in cleaned]
+        labels = [l for _, l in cleaned]
+        unique_classes = sorted(set(labels))
+        if len(unique_classes) < 2:
+            raise ValueError("Training requires examples from at least 2 distinct intent classes.")
+
         pipeline = self._build_pipeline()
         pipeline.fit(texts, labels)
-        self.pipeline = pipeline
-        self.classes = [str(c) for c in pipeline.classes_]
+        classes = [str(c) for c in pipeline.classes_]
+
+        with self._lock:
+            self.pipeline = pipeline
+            self.classes = classes
 
         if persist:
             self.model_path.parent.mkdir(parents=True, exist_ok=True)
             joblib.dump(pipeline, self.model_path)
 
-        return {"sampleCount": len(texts), "classes": self.classes}
+        return {"sampleCount": len(texts), "classes": classes}
 
     def predict(
         self,
@@ -183,7 +193,10 @@ class IntentRouter:
         session_status: str = "IN_DISCOVERY",
     ) -> dict:
         start = time.perf_counter()
-        assert self.pipeline is not None
+        with self._lock:
+            pipeline = self.pipeline
+            classes = self.classes
+        assert pipeline is not None
         cleaned = (text or "").strip()
         if not cleaned:
             return {
@@ -195,14 +208,14 @@ class IntentRouter:
                 "latencyMs": 0.0,
             }
 
-        probs = self.pipeline.predict_proba([cleaned])[0]
+        probs = pipeline.predict_proba([cleaned])[0]
         order = np.argsort(probs)[::-1]
         best_idx = int(order[0])
-        best_intent = str(self.classes[best_idx])
+        best_intent = str(classes[best_idx])
         confidence = float(probs[best_idx])
 
         top_candidates = [
-            {"intent": str(self.classes[int(idx)]), "confidence": round(float(probs[int(idx)]), 4)}
+            {"intent": str(classes[int(idx)]), "confidence": round(float(probs[int(idx)]), 4)}
             for idx in order[:3]
         ]
 

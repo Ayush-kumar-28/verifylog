@@ -150,3 +150,50 @@ def test_team_predictor_and_verification_triage():
         assert strong.status_code == 200
         assert strong.json()["verdict"] == "PASS"
         assert strong.json()["needsLlmAudit"] is False
+
+        # Prior work logs should supply valid links/files and invalid URLs should not count as artifacts
+        from_logs = client.post(
+            "/v1/verification/triage",
+            json={
+                "milestone": {
+                    "title": "Stripe Webhook",
+                    "acceptanceCriteria": ["Webhook updates order status"],
+                },
+                "submission": {
+                    "summary": "Completed webhook handler and verified order status updates in staging.",
+                    "deliverableLinks": ["not-a-valid-url"],
+                },
+                "priorWorkLogs": [
+                    {
+                        "summary": "Webhook integration log",
+                        "deliverableLinks": ["https://github.com/example/repo/pull/99"],
+                        "attachedFiles": [{"name": "webhook-pass.png"}],
+                    }
+                ],
+            },
+        )
+        assert from_logs.status_code == 200
+        assert from_logs.json()["verdict"] == "PASS"
+
+
+def test_embedder_stopwords_and_train_validation():
+    from app.models.embeddings import SemanticEmbedder
+
+    embedder = SemanticEmbedder(backend="tfidf")
+    sims = embedder.similarity_against_many("the and for", ["it is to", "do be", ""])
+    assert len(sims) == 3
+    assert all(0.0 <= s <= 1.0 for s in sims)
+    assert sims[2] == 0.0
+
+    with TestClient(app) as client:
+        bad_train = client.post(
+            "/v1/intent/train",
+            json={
+                "examples": [
+                    {"text": "hello", "intent": "ACKNOWLEDGMENT_ONLY"},
+                    {"text": "ok", "intent": "ACKNOWLEDGMENT_ONLY"},
+                ]
+            },
+        )
+        assert bad_train.status_code == 400
+

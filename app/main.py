@@ -6,7 +6,7 @@ os.environ.setdefault("LOKY_MAX_CPU_COUNT", str(os.cpu_count() or 4))
 
 from contextlib import asynccontextmanager
 from typing import Any
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from app.config import settings
@@ -144,10 +144,13 @@ def classify_intent(req: IntentClassifyRequest) -> dict[str, Any]:
 def train_intent(req: IntentTrainRequest) -> dict[str, Any]:
     registry.ensure_loaded()
     assert registry.intent_router is not None
-    result = registry.intent_router.train(
-        [(ex.text, ex.intent) for ex in req.examples],
-        persist=True,
-    )
+    try:
+        result = registry.intent_router.train(
+            [(ex.text, ex.intent) for ex in req.examples],
+            persist=True,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
     return {"status": "trained", **result}
 
 

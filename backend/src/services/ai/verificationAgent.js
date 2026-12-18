@@ -351,42 +351,48 @@ export async function verifyMilestoneWork({ contract, milestone, submission, pri
     })),
   };
 
-  const mlTriage = await triageVerificationWithMl(payload);
-  if (mlTriage && mlTriage.needsLlmAudit === false) {
-    const normalizedMl = normalizeVerificationReport(
+  const buildMlReport = (triage) => {
+    const preliminary = normalizeVerificationReport(
       {
-        score: mlTriage.mlScore,
-        verdict: mlTriage.verdict,
-        checklist: mlTriage.checklist,
-        summary: localReport.summary,
-        strengths: localReport.strengths,
-        gaps: localReport.gaps,
+        score: triage.mlScore,
+        verdict: triage.verdict,
+        checklist: triage.checklist,
       },
       localReport,
       expectedCriteria,
     );
+    const metCount = preliminary.checklist.filter((c) => c.met).length;
+    const totalCount = preliminary.checklist.length;
+    const summary =
+      preliminary.verdict === 'PASS'
+        ? `Submission verifies all ${totalCount} milestone criteria (${preliminary.score}% confidence) with deliverable evidence ready for client sign-off.`
+        : preliminary.verdict === 'NEEDS_REVISION'
+          ? `Submission addresses ${metCount} of ${totalCount} criteria (${preliminary.score}% confidence), but needs additional evidence or deliverable links before approval.`
+          : `Submission lacks sufficient technical evidence (${preliminary.score}% confidence, ${metCount}/${totalCount} criteria matched). Add implementation notes and verifiable links.`;
+    const gaps =
+      preliminary.verdict === 'PASS'
+        ? []
+        : preliminary.checklist
+            .filter((c) => !c.met)
+            .map((c) => `Criterion needs clearer proof: ${c.criterion}`)
+            .slice(0, 5);
     return {
-      ...normalizedMl,
-      aiProvider: `hybrid-ml:${mlTriage.backend || 'verification-triage'}`,
+      ...preliminary,
+      summary,
+      gaps: gaps.length > 0 || preliminary.verdict === 'PASS' ? gaps : localReport.gaps,
+      aiProvider: `hybrid-ml:${triage.backend || 'verification-triage'}`,
     };
+  };
+
+  const mlTriage = await triageVerificationWithMl(payload);
+  if (mlTriage && mlTriage.needsLlmAudit === false) {
+    return buildMlReport(mlTriage);
   }
 
   const llmResult = await callVerificationLlm(payload);
   if (!llmResult) {
     if (mlTriage) {
-      const normalizedMl = normalizeVerificationReport(
-        {
-          score: mlTriage.mlScore,
-          verdict: mlTriage.verdict,
-          checklist: mlTriage.checklist,
-        },
-        localReport,
-        expectedCriteria,
-      );
-      return {
-        ...normalizedMl,
-        aiProvider: `hybrid-ml:${mlTriage.backend || 'verification-triage'}`,
-      };
+      return buildMlReport(mlTriage);
     }
     return localReport;
   }

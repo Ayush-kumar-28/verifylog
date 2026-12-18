@@ -1344,7 +1344,6 @@ router.post('/sessions/:sessionId/run-all', requireAuth, requireRole(RoleType.CL
         teamRoleId: true,
       },
     });
-    const existingByProfileId = new Map(existing.map((e) => [e.freelancerProfileId, e]));
 
     // Round-robin pick best unique candidates across all roles so every role receives top matches
     const assignedProfileIds = new Set(

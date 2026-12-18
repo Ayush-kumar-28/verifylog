@@ -26,14 +26,51 @@ export function extractJsonObject(text) {
   if (!text || typeof text !== 'string') return null;
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1].trim() : text.trim();
+
   const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) return null;
-  try {
-    return JSON.parse(candidate.slice(start, end + 1));
-  } catch {
-    return null;
+  if (start === -1) return null;
+
+  // Fast path: full span from first '{' to last '}'
+  const last = candidate.lastIndexOf('}');
+  if (last > start) {
+    try {
+      return JSON.parse(candidate.slice(start, last + 1));
+    } catch {
+      // Fall through to balanced-brace scanner in case trailing prose contains '}'
+    }
   }
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < candidate.length; i += 1) {
+    const ch = candidate[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          return JSON.parse(candidate.slice(start, i + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 function getOrderedGeminiModels(extraModels = []) {
@@ -121,6 +158,24 @@ async function requestGeminiWithFallbacks({
           }),
         },
       });
+      if (res.status === 400 && !modelsRejectingThinkingConfig.has(model)) {
+        modelsRejectingThinkingConfig.add(model);
+        res = await sendGeminiRequest({
+          model,
+          systemPrompt,
+          userContent,
+          timeoutMs,
+          bodyExtra: {
+            tools: [{ google_search: {} }],
+            generationConfig: buildGeminiConfig({
+              model,
+              temperature,
+              maxOutputTokens,
+              includeJsonMime: true,
+            }),
+          },
+        });
+      }
       if (res.status === 400) {
         modelsRejectingSearchWithJsonMime.add(model);
       }
@@ -255,6 +310,16 @@ export async function invokeJsonLlm({
           markModelCooldown(model, TRANSIENT_COOLDOWN_MS);
           console.warn(`[${tag}] Gemini model ${model} returned ${res.status}; cooling down 2m`);
           continue;
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          console.warn(`[${tag}] Gemini auth/permission error (${res.status}); stopping Gemini retries`);
+          break;
+        }
+
+        if (res.status === 400) {
+          console.warn(`[${tag}] Gemini model ${model} rejected request payload (400); stopping retries`);
+          break;
         }
       } catch (err) {
         markModelCooldown(model, TRANSIENT_COOLDOWN_MS);

@@ -464,7 +464,7 @@ export async function matchFreelancersForBrief({ session, candidates, teamRole =
     try {
       const mlResult = await rankCandidatesWithMl(promptObj);
       let llmResult = null;
-      if (mlResult?.rankings && !env.mlMatcherUseLlm) {
+      if (Array.isArray(mlResult?.rankings) && mlResult.rankings.length > 0 && !env.mlMatcherUseLlm) {
         llmResult = {
           parsed: { rankings: mlResult.rankings },
           provider: `hybrid-ml:${mlResult.backend || 'semantic-ranker'}`,

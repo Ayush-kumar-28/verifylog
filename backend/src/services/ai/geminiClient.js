@@ -1020,9 +1020,12 @@ const CREATIVE_OR_OPEN_INTENTS = new Set([
 export async function invokeGeminiScoper(ctx, qe) {
   const fallback = buildLocalConversationalReply(ctx, qe);
 
-  // Hybrid fast-path: let local Python ML gate routine scoping turns in < 15 ms
+  // Hybrid fast-path: let local Python ML gate routine scoping turns only when it agrees
+  // with deterministic slot/intent routing; escalate disagreements & creative turns to the LLM.
   const canTryMlFastPath =
     ctx.history.length > 0 &&
+    !qe.isOffScopeBriefAction &&
+    Boolean(qe.intent) &&
     !CREATIVE_OR_OPEN_INTENTS.has(qe.intent) &&
     (qe.responseType === 'NEXT_QUESTION' ||
       ctx.sessionStatus === 'BRIEF_READY' ||
@@ -1035,7 +1038,11 @@ export async function invokeGeminiScoper(ctx, qe) {
       responseType: qe.responseType,
       sessionStatus: ctx.sessionStatus ?? 'IN_DISCOVERY',
     });
-    if (mlIntent?.shouldSkipLlm && !CREATIVE_OR_OPEN_INTENTS.has(mlIntent.intent)) {
+    if (
+      mlIntent?.shouldSkipLlm &&
+      !CREATIVE_OR_OPEN_INTENTS.has(mlIntent.intent) &&
+      mlIntent.intent === qe.intent
+    ) {
       const hybridProvider = `hybrid-ml:${mlIntent.backend || 'intent-router'}`;
       return {
         rawLlm: null,

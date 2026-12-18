@@ -1,7 +1,21 @@
 from __future__ import annotations
 
 import time
+from urllib.parse import urlparse
 from app.models.embeddings import SemanticEmbedder
+
+
+def _is_valid_http_url(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    raw = value.strip()
+    if not raw:
+        return False
+    try:
+        parsed = urlparse(raw)
+        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+    except Exception:
+        return False
 
 
 class VerificationTriage:
@@ -24,15 +38,36 @@ class VerificationTriage:
         if not criteria:
             criteria = [str(milestone.get("title") or "Milestone deliverable")]
 
-        links = [str(u).strip() for u in (submission.get("deliverableLinks") or []) if str(u).strip()]
+        prior_links = [
+            u
+            for log in prior_logs
+            if isinstance(log, dict)
+            for u in (log.get("deliverableLinks") or [])
+        ]
+        links = [
+            str(u).strip()
+            for u in ([*(submission.get("deliverableLinks") or []), *prior_links])
+            if _is_valid_http_url(u)
+        ]
+
+        prior_files = [
+            f
+            for log in prior_logs
+            if isinstance(log, dict)
+            for f in (log.get("attachedFiles") or [])
+        ]
         files = [
             str(f.get("name") or "").strip()
-            for f in (submission.get("attachedFiles") or [])
+            for f in ([*(submission.get("attachedFiles") or []), *prior_files])
             if isinstance(f, dict) and str(f.get("name") or "").strip()
         ]
+
         prior_text = " ".join(
-            f"{log.get('summary') or ''} {log.get('evidenceNotes') or ''}" for log in prior_logs
-        )
+            f"{log.get('summary') or ''} {log.get('evidenceNotes') or ''}"
+            for log in prior_logs
+            if isinstance(log, dict)
+        ).strip()
+
         evidence_corpus = " ".join(
             [
                 str(submission.get("summary") or ""),
@@ -45,14 +80,19 @@ class VerificationTriage:
 
         sims = self.embedder.similarity_against_many(evidence_corpus, criteria)
         has_artifact = len(links) > 0 or len(files) > 0
-        evidence_len = len(str(submission.get("summary") or "").strip()) + len(
-            str(submission.get("evidenceNotes") or "").strip()
+        evidence_len = (
+            len(str(submission.get("summary") or "").strip())
+            + len(str(submission.get("evidenceNotes") or "").strip())
+            + len(prior_text)
         )
+
+        # Normalized L2 TF-IDF cosine tends to be slightly lower than unnormalized FeatureUnion dot products
+        sim_threshold = 0.14 if self.embedder.backend_name == "tfidf-word-char" else 0.22
 
         checklist = []
         met_count = 0
         for criterion, sim in zip(criteria, sims):
-            met = bool(sim >= 0.16 and (has_artifact or evidence_len >= 60))
+            met = bool(sim >= sim_threshold and (has_artifact or evidence_len >= 60))
             if met:
                 met_count += 1
             checklist.append(
@@ -72,7 +112,7 @@ class VerificationTriage:
         avg_sim = sum(sims) / max(1, len(sims))
         artifact_bonus = 18.0 if has_artifact else 0.0
         detail_bonus = 12.0 if evidence_len >= 80 else (5.0 if evidence_len >= 30 else 0.0)
-        raw_score = ratio * 55.0 + min(1.0, avg_sim * 2.2) * 15.0 + artifact_bonus + detail_bonus
+        raw_score = ratio * 55.0 + min(1.0, avg_sim * 2.5) * 15.0 + artifact_bonus + detail_bonus
         ml_score = int(round(max(10.0, min(98.0, raw_score))))
 
         if ml_score >= 80 and met_count == len(criteria) and has_artifact:
